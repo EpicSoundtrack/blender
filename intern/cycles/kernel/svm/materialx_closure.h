@@ -250,10 +250,10 @@ ccl_device_noinline int svm_node_materialx_closure_bsdf(
         fresnel->thin_film.ior = (sd->flag & SD_BACKFACING) ? thinfilm_ior / ior : thinfilm_ior;
         /* setup bsdf */
         if (type == CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID) {
-          sd->flag |= bsdf_microfacet_beckmann_glass_setup(bsdf, materialx_alpha);
+          sd->flag |= bsdf_microfacet_beckmann_glass_setup(bsdf);
         }
         else {
-          sd->flag |= bsdf_microfacet_ggx_glass_setup(bsdf, materialx_alpha);
+          sd->flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
         }
         const bool is_multiggx = (type == CLOSURE_BSDF_MICROFACET_MULTI_GGX_GLASS_ID);
         bsdf_microfacet_setup_fresnel_generalized_schlick(kg, bsdf, sd->wi, fresnel, is_multiggx);

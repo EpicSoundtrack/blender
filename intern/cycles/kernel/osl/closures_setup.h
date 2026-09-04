@@ -491,7 +491,7 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   /* Beckmann */
   if (closure->distribution == make_string("beckmann", 14712237670914973463ull)) {
     if (has_reflection && has_transmission) {
-      sd->flag |= bsdf_microfacet_beckmann_glass_setup(bsdf, materialx_anisotropic);
+      sd->flag |= bsdf_microfacet_beckmann_glass_setup(bsdf);
     }
     else if (has_transmission) {
       sd->flag |= bsdf_microfacet_beckmann_refraction_setup(bsdf);
@@ -503,7 +503,7 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
   /* GGX (either single- or multi-scattering) */
   else {
     if (has_reflection && has_transmission) {
-      sd->flag |= bsdf_microfacet_ggx_glass_setup(bsdf, materialx_anisotropic);
+      sd->flag |= bsdf_microfacet_ggx_glass_setup(bsdf);
     }
     else if (has_transmission) {
       sd->flag |= bsdf_microfacet_ggx_refraction_setup(bsdf);

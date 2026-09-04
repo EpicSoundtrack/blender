@@ -741,13 +741,15 @@ ccl_device Spectrum bsdf_microfacet_eval(KernelGlobals kg,
   float lambdaI;
   float lambdaO;
 
-  if (alpha_x == alpha_y) { /* Isotropic. */
+  if (alpha_x == alpha_y) {
+    /* Isotropic. */
     const float alpha2 = alpha_x * alpha_y;
     D = bsdf_D<m_type>(alpha2, cos_NH);
     lambdaI = bsdf_lambda<m_type>(alpha2, cos_NI);
     lambdaO = bsdf_lambda<m_type>(alpha2, cos_NO);
   }
-  else { /* Anisotropic. */
+  else {
+    /* Anisotropic. */
     float3 X;
     float3 Y;
     make_orthonormals_tangent(N, bsdf->T, &X, &Y);
@@ -803,14 +805,11 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
   /* Half vector. */
   float3 H;
   /* Needed for anisotropic microfacets later. */
-  float3 local_H;
-  float3 local_I;
+  float3 local_H, local_I, X, Y;
   if (m_singular) {
     H = N;
   }
   else {
-    float3 X;
-    float3 Y;
     if (alpha_x == alpha_y) {
       make_orthonormals(N, &X, &Y);
     }
@@ -879,21 +878,13 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
     *pdf *= 1e6f;
     *eval *= 1e6f;
   }
-  else if (CLOSURE_IS_GLASS(bsdf->type) && alpha_x != alpha_y) {
-    /* At extreme aspect ratios, storing wo as float3 loses information about
-     * the sampled half vector. Report the BSDF and PDF for the represented
-     * direction, including its Fresnel lobe probability and Jacobian, exactly
-     * as evaluation does. This does not restore continuous direction precision.
-     * The sampling hemisphere/Ng checks and singular cases remain above. */
-    *pdf = 0.0f;
-    *eval = bsdf_microfacet_eval<m_type>(kg, sc, wi, *wo, pdf);
-  }
   else {
     float D;
     float lambdaI;
     float lambdaO;
 
-    if (alpha_x == alpha_y) { /* Isotropic. */
+    if (alpha_x == alpha_y) {
+      /* Isotropic. */
       const float alpha2 = alpha_x * alpha_y;
       const float cos_NH = local_H.z;
       const float cos_NO = dot(N, *wo);
@@ -902,10 +893,9 @@ ccl_device int bsdf_microfacet_sample(KernelGlobals kg,
       lambdaO = bsdf_lambda<m_type>(alpha2, cos_NO);
       lambdaI = bsdf_lambda<m_type>(alpha2, cos_NI);
     }
-    else { /* Anisotropic. */
-      const float3 local_O = do_refract ?
-                                 refract_angle(local_I, local_H, cos_HO, m_inv_eta) :
-                                 2.0f * cos_HI * local_H - local_I;
+    else {
+      /* Anisotropic. */
+      const float3 local_O = make_float3(dot(X, *wo), dot(Y, *wo), cos_NO);
 
       D = bsdf_aniso_D<m_type>(alpha_x, alpha_y, local_H);
 
@@ -1063,8 +1053,7 @@ ccl_device void bsdf_microfacet_setup_fresnel_dielectric(KernelGlobals kg,
  *
  * Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs
  * E. Heitz, Research Report 2014
- *
- * Reflection and transmission share the anisotropic distribution and Smith terms. */
+ */
 
 ccl_device int bsdf_microfacet_ggx_setup(ccl_private MicrofacetBsdf *bsdf)
 {
@@ -1081,7 +1070,7 @@ ccl_device int bsdf_microfacet_ggx_setup(ccl_private MicrofacetBsdf *bsdf)
 ccl_device int bsdf_microfacet_ggx_refraction_setup(ccl_private MicrofacetBsdf *bsdf)
 {
   bsdf->alpha_x = saturatef(bsdf->alpha_x);
-  bsdf->alpha_y = bsdf->alpha_x;
+  bsdf->alpha_y = saturatef(bsdf->alpha_y);
 
   bsdf->fresnel_type = MicrofacetFresnel::NONE;
   bsdf->energy_scale = 1.0f;
@@ -1090,12 +1079,10 @@ ccl_device int bsdf_microfacet_ggx_refraction_setup(ccl_private MicrofacetBsdf *
   return SD_BSDF | SD_BSDF_HAS_TRANSMISSION | bsdf_microfacet_eval_flag(bsdf);
 }
 
-/* `materialx_anisotropic`: MaterialX lowering only. Stock glass closures are isotropic. */
-ccl_device int bsdf_microfacet_ggx_glass_setup(ccl_private MicrofacetBsdf *bsdf,
-                                               const bool materialx_anisotropic = false)
+ccl_device int bsdf_microfacet_ggx_glass_setup(ccl_private MicrofacetBsdf *bsdf)
 {
   bsdf->alpha_x = saturatef(bsdf->alpha_x);
-  bsdf->alpha_y = materialx_anisotropic ? saturatef(bsdf->alpha_y) : bsdf->alpha_x;
+  bsdf->alpha_y = saturatef(bsdf->alpha_y);
 
   bsdf->fresnel_type = MicrofacetFresnel::DIELECTRIC;
   bsdf->energy_scale = 1.0f;
@@ -1158,7 +1145,7 @@ ccl_device int bsdf_microfacet_beckmann_setup(ccl_private MicrofacetBsdf *bsdf)
 ccl_device int bsdf_microfacet_beckmann_refraction_setup(ccl_private MicrofacetBsdf *bsdf)
 {
   bsdf->alpha_x = saturatef(bsdf->alpha_x);
-  bsdf->alpha_y = bsdf->alpha_x;
+  bsdf->alpha_y = saturatef(bsdf->alpha_y);
 
   bsdf->fresnel_type = MicrofacetFresnel::NONE;
   bsdf->type = CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID;
@@ -1166,11 +1153,10 @@ ccl_device int bsdf_microfacet_beckmann_refraction_setup(ccl_private MicrofacetB
   return SD_BSDF | SD_BSDF_HAS_TRANSMISSION | bsdf_microfacet_eval_flag(bsdf);
 }
 
-ccl_device int bsdf_microfacet_beckmann_glass_setup(ccl_private MicrofacetBsdf *bsdf,
-                                                    const bool materialx_anisotropic = false)
+ccl_device int bsdf_microfacet_beckmann_glass_setup(ccl_private MicrofacetBsdf *bsdf)
 {
   bsdf->alpha_x = saturatef(bsdf->alpha_x);
-  bsdf->alpha_y = materialx_anisotropic ? saturatef(bsdf->alpha_y) : bsdf->alpha_x;
+  bsdf->alpha_y = saturatef(bsdf->alpha_y);
 
   bsdf->fresnel_type = MicrofacetFresnel::DIELECTRIC;
   bsdf->type = CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID;

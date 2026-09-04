@@ -379,8 +379,12 @@ TEST(materialx_graph, stock_bsdf_hidden_materialx_sockets_default_to_stock)
   EXPECT_LT(metallic->get_alpha_x(), 0.0f);
   EXPECT_LT(metallic->get_alpha_y(), 0.0f);
   const GlassBsdfNode *stock_glass = graph.create_node<GlassBsdfNode>();
-  for (const char *name : {"alpha_x", "alpha_y", "rotation", "tangent"}) {
+  for (const char *name : {"alpha_x", "alpha_y"}) {
     EXPECT_EQ(stock_glass->type->find_input(ustring(name)), nullptr) << name;
+  }
+  /* Stock Glass gained anisotropy (Rotation and Tangent) with upstream anisotropic glass. */
+  for (const char *name : {"rotation", "tangent"}) {
+    EXPECT_NE(stock_glass->type->find_input(ustring(name)), nullptr) << name;
   }
   EXPECT_EQ(stock_glass->shader_node_type(), NODE_CLOSURE_BSDF);
   const MaterialXGlassBsdfNode *glass = graph.create_node<MaterialXGlassBsdfNode>();
