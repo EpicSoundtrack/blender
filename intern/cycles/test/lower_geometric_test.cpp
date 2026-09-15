@@ -324,7 +324,8 @@ TEST(materialx_graph, attribute_readers_use_materialx_only_exact_mode)
 {
   ShaderGraph stock_graph;
   const AttributeNode *stock = stock_graph.create_node<AttributeNode>();
-  EXPECT_FALSE(stock->get_use_fallback());
+  EXPECT_EQ(stock->get_missing(), zero_float3());
+  EXPECT_FLOAT_EQ(stock->get_missing_alpha(), 1.0f);
   EXPECT_FALSE(stock->get_use_materialx_exact());
 
   materialx::Node scalar;
@@ -429,30 +430,23 @@ TEST(materialx_graph, lowers_geomprop_and_primvar_readers_to_authored_fallbacks)
                                                      color_fallback;
   }
   ASSERT_NE(float_fallback, nullptr);
-  EXPECT_TRUE(float_fallback->get_use_fallback());
-  EXPECT_EQ(float_fallback->get_fallback_color(), make_float3(0.625f));
-  EXPECT_FLOAT_EQ(float_fallback->get_fallback_alpha(), 0.625f);
+  EXPECT_EQ(float_fallback->get_missing(), make_float3(0.625f));
+  EXPECT_FLOAT_EQ(float_fallback->get_missing_alpha(), 0.625f);
   ASSERT_NE(color3_fallback, nullptr);
-  EXPECT_TRUE(color3_fallback->get_use_fallback());
-  EXPECT_EQ(color3_fallback->get_fallback_color(), make_float3(0.2f, 0.4f, 0.6f));
-  EXPECT_FLOAT_EQ(color3_fallback->get_fallback_alpha(), 1.0f);
+  EXPECT_EQ(color3_fallback->get_missing(), make_float3(0.2f, 0.4f, 0.6f));
+  EXPECT_FLOAT_EQ(color3_fallback->get_missing_alpha(), 1.0f);
   ASSERT_NE(uv_fallback, nullptr);
-  EXPECT_TRUE(uv_fallback->get_use_fallback());
-  EXPECT_EQ(uv_fallback->get_fallback_color(), make_float3(0.5f, 0.25f, 0.0f));
+  EXPECT_EQ(uv_fallback->get_missing(), make_float3(0.5f, 0.25f, 0.0f));
   ASSERT_NE(primvar_float_fallback, nullptr);
-  EXPECT_TRUE(primvar_float_fallback->get_use_fallback());
-  EXPECT_EQ(primvar_float_fallback->get_fallback_color(), make_float3(0.375f));
-  EXPECT_FLOAT_EQ(primvar_float_fallback->get_fallback_alpha(), 0.375f);
+  EXPECT_EQ(primvar_float_fallback->get_missing(), make_float3(0.375f));
+  EXPECT_FLOAT_EQ(primvar_float_fallback->get_missing_alpha(), 0.375f);
   ASSERT_NE(primvar_uv_fallback, nullptr);
-  EXPECT_TRUE(primvar_uv_fallback->get_use_fallback());
-  EXPECT_EQ(primvar_uv_fallback->get_fallback_color(), make_float3(0.75f, 0.125f, 0.0f));
+  EXPECT_EQ(primvar_uv_fallback->get_missing(), make_float3(0.75f, 0.125f, 0.0f));
   ASSERT_NE(primvar_fallback, nullptr);
-  EXPECT_TRUE(primvar_fallback->get_use_fallback());
-  EXPECT_EQ(primvar_fallback->get_fallback_color(), make_float3(0.1f, 0.2f, 0.3f));
+  EXPECT_EQ(primvar_fallback->get_missing(), make_float3(0.1f, 0.2f, 0.3f));
   ASSERT_NE(color_fallback, nullptr);
-  EXPECT_TRUE(color_fallback->get_use_fallback());
-  EXPECT_EQ(color_fallback->get_fallback_color(), make_float3(0.4f, 0.5f, 0.6f));
-  EXPECT_FLOAT_EQ(color_fallback->get_fallback_alpha(), 0.7f);
+  EXPECT_EQ(color_fallback->get_missing(), make_float3(0.4f, 0.5f, 0.6f));
+  EXPECT_FLOAT_EQ(color_fallback->get_missing_alpha(), 0.7f);
 }
 
 /* Regression, measured 2026-09-15. ND_extract_color4(index=3) resolves a
@@ -503,8 +497,7 @@ TEST(materialx_graph, lowers_extract_alpha_off_geompropvalue_color4_to_the_attri
   EXPECT_EQ(attribute->get_attribute(), ustring("mtlx_present"));
   /* The MaterialX `default` becomes the AttributeNode fallback, so an ABSENT
    * geomprop yields it -- while a PRESENT one is still read off the mesh. */
-  EXPECT_TRUE(attribute->get_use_fallback());
-  EXPECT_FLOAT_EQ(attribute->get_fallback_alpha(), 0.4f);
+  EXPECT_FLOAT_EQ(attribute->get_missing_alpha(), 0.4f);
 
   ASSERT_NE(add, nullptr);
   ASSERT_NE(add->input("Value1")->link, nullptr);

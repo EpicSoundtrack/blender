@@ -240,15 +240,17 @@ bool set_attribute_fallback(const Node &node,
                             AttributeNode *attribute,
                             const LowerContext &ctx)
 {
-  attribute->set_use_fallback(true);
+  /* The attribute defaults to a zero color and an alpha of 1; the default case below keeps
+   * a zero alpha. */
+  attribute->set_missing_alpha(0.0f);
   switch (type) {
     case Type::Float: {
       const float *fallback = ctx.require(node.fallback_inputs, "out", node, "fallback");
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(make_float3(*fallback));
-      attribute->set_fallback_alpha(*fallback);
+      attribute->set_missing(make_float3(*fallback));
+      attribute->set_missing_alpha(*fallback);
       break;
     }
     case Type::Vector2: {
@@ -256,8 +258,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(make_float3(fallback->x, fallback->y, 0.0f));
-      attribute->set_fallback_alpha(1.0f);
+      attribute->set_missing(make_float3(fallback->x, fallback->y, 0.0f));
+      attribute->set_missing_alpha(1.0f);
       break;
     }
     case Type::Vector3: {
@@ -265,8 +267,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(*fallback);
-      attribute->set_fallback_alpha(1.0f);
+      attribute->set_missing(*fallback);
+      attribute->set_missing_alpha(1.0f);
       break;
     }
     case Type::Color3: {
@@ -274,8 +276,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(*fallback);
-      attribute->set_fallback_alpha(1.0f);
+      attribute->set_missing(*fallback);
+      attribute->set_missing_alpha(1.0f);
       break;
     }
     case Type::Color4: {
@@ -283,8 +285,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(make_float3(fallback->x, fallback->y, fallback->z));
-      attribute->set_fallback_alpha(fallback->w);
+      attribute->set_missing(make_float3(fallback->x, fallback->y, fallback->z));
+      attribute->set_missing_alpha(fallback->w);
       break;
     }
     case Type::Vector4: {
@@ -292,8 +294,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(make_float3(fallback->x, fallback->y, fallback->z));
-      attribute->set_fallback_alpha(fallback->w);
+      attribute->set_missing(make_float3(fallback->x, fallback->y, fallback->z));
+      attribute->set_missing_alpha(fallback->w);
       break;
     }
     case Type::Boolean:
@@ -302,8 +304,8 @@ bool set_attribute_fallback(const Node &node,
       if (fallback == nullptr) {
         return false;
       }
-      attribute->set_fallback_color(make_float3(float(*fallback)));
-      attribute->set_fallback_alpha(float(*fallback));
+      attribute->set_missing(make_float3(float(*fallback)));
+      attribute->set_missing_alpha(float(*fallback));
       break;
     }
     default:
@@ -630,9 +632,8 @@ bool lower_create_geometric(const Node &node, const LowerContext &ctx)
       attribute->set_use_materialx_exact(true);
       attribute->name = i == 0 ? node.name : node.name + ".fallback_one";
       attribute->set_attribute(ustring(*attribute_name));
-      attribute->set_use_fallback(true);
-      attribute->set_fallback_color(make_float3(float(i)));
-      attribute->set_fallback_alpha(float(i));
+      attribute->set_missing(make_float3(float(i)));
+      attribute->set_missing_alpha(float(i));
       lowered_nodes.emplace(attribute->name, attribute);
       readers[i] = attribute;
     }
@@ -682,9 +683,8 @@ bool lower_create_geometric(const Node &node, const LowerContext &ctx)
       attribute->set_use_materialx_exact(true);
       attribute->name = i == 0 ? node.name : node.name + ".fallback_one";
       attribute->set_attribute(ustring(*attribute_name));
-      attribute->set_use_fallback(true);
-      attribute->set_fallback_color(make_float3(float(i)));
-      attribute->set_fallback_alpha(float(i));
+      attribute->set_missing(make_float3(float(i)));
+      attribute->set_missing_alpha(float(i));
       lowered_nodes.emplace(attribute->name, attribute);
     }
     MathNode *absent = graph->create_node<MathNode>();

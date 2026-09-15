@@ -297,21 +297,20 @@ static_assert(sizeof(SVMNodeLightPath) % sizeof(uint) == 0);
 /* NODE_ATTR / NODE_ATTR_DERIVATIVE */
 /* MaterialX lowering only; 0 keeps the stock attribute behavior. */
 enum NodeAttributeMaterialXFlags : uint8_t {
-  /* A missing attribute reads the authored MaterialX default (fallback). */
-  NODE_ATTR_MATERIALX_FALLBACK = 1,
   /* Store scalar/alpha outputs without re-averaging a replicated value. */
-  NODE_ATTR_MATERIALX_EXACT = 2,
+  NODE_ATTR_MATERIALX_EXACT = 1,
 };
 
 struct SVMNodeAttr {
   int attr;
+  SVMInputFloat3 missing;
+  SVMInputFloat missing_alpha;
   SVMStackOffset out_offset;
   NodeAttributeOutputType output_type;
   NodeBumpOffset bump_offset;
   uint8_t store_derivatives;
   float bump_filter_width;
   uint8_t materialx_flags;
-  packed_float4 fallback;
 };
 static_assert(alignof(SVMNodeAttr) <= alignof(uint));
 static_assert(sizeof(SVMNodeAttr) % sizeof(uint) == 0);
@@ -850,6 +849,8 @@ static_assert(sizeof(SVMNodeTexGradient) % sizeof(uint) == 0);
 struct SVMNodeTexImage {
   int id;
   uint projection; /* NodeImageProjection */
+  SVMInputFloat3 missing;
+  SVMInputFloat missing_alpha;
   uint8_t flags;
   SVMStackOffset co;
   SVMStackOffset out_offset;
@@ -862,6 +863,8 @@ static_assert(sizeof(SVMNodeTexImage) % sizeof(uint) == 0);
 struct SVMNodeTexImageBox {
   int id;
   float blend;
+  SVMInputFloat3 missing;
+  SVMInputFloat missing_alpha;
   uint8_t flags;
   SVMStackOffset co;
   SVMStackOffset out_offset;
@@ -874,6 +877,8 @@ static_assert(sizeof(SVMNodeTexImageBox) % sizeof(uint) == 0);
 struct SVMNodeTexEnvironment {
   int id;
   NodeEnvironmentProjection projection;
+  SVMInputFloat3 missing;
+  SVMInputFloat missing_alpha;
   uint8_t flags;
   SVMStackOffset co;
   SVMStackOffset out_offset;

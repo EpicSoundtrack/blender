@@ -1667,12 +1667,30 @@ TEST(materialx_attribute_store, preserves_preconverted_color_mean_fallback_alpha
   const float mean = average(rgb);  // Surface conversion already averages Color3 once.
   svm_node_attr_store(NODE_ATTR_OUTPUT_FLOAT, stack, 0, make_float3(mean), true);
   EXPECT_EQ(bits(stack[0]), bits(mean));
+  /* The missing-attribute value of the surface evaluation: the kernel globals are not read
+   * for a missing attribute that is neither the lamp UV nor the generated coordinates. */
   const float4 fallback = make_float4(1.0f, 2.0f, 4.0f, 0.375f);
-  const float3 scalar = svm_node_attr_fallback_value<float3>(NODE_ATTR_OUTPUT_FLOAT, fallback);
+  SVMNodeAttr node{};
+  node.attr = ATTR_STD_NUM;
+  node.missing = SVMInputFloat3{{std::bit_cast<uint>(fallback.x)},
+                                {std::bit_cast<uint>(fallback.y)},
+                                {std::bit_cast<uint>(fallback.z)}};
+  node.missing_alpha = SVMInputFloat{std::bit_cast<uint>(fallback.w)};
+  ShaderData sd{};
+  sd.object = OBJECT_NONE;
+  sd.type = PRIMITIVE_TRIANGLE;
+  const AttributeDescriptor absent = attribute_not_found();
+  const float3 scalar = svm_node_attr_surface_eval<float3>(
+      nullptr, &sd, stack, node, NODE_ATTR_OUTPUT_FLOAT, absent, true);
+  EXPECT_EQ(bits(scalar.x), bits(mean));
   svm_node_attr_store(NODE_ATTR_OUTPUT_FLOAT, stack, 0, scalar, true);
   EXPECT_EQ(bits(stack[0]), bits(scalar.x));
-  svm_node_attr_store(NODE_ATTR_OUTPUT_FLOAT_ALPHA, stack, 0,
-      svm_node_attr_fallback_value<float3>(NODE_ATTR_OUTPUT_FLOAT_ALPHA, fallback), true);
+  svm_node_attr_store(NODE_ATTR_OUTPUT_FLOAT_ALPHA,
+                      stack,
+                      0,
+                      svm_node_attr_surface_eval<float3>(
+                          nullptr, &sd, stack, node, NODE_ATTR_OUTPUT_FLOAT_ALPHA, absent, true),
+                      true);
   EXPECT_EQ(bits(stack[0]), bits(fallback.w));
   svm_node_attr_store(NODE_ATTR_OUTPUT_FLOAT3, stack, 0, rgb, true);
   EXPECT_EQ(bits(stack[0]), bits(rgb.x));
@@ -1692,23 +1710,32 @@ TEST_F(materialx_principled_kernel, scalar_attribute_special_branches_preserve_f
   sd.dv.dx = 0.5f; sd.dv.dy = 0.125f;
   sd.P = make_float3(1.0f, 2.0f, 4.0f);
   const AttributeDescriptor missing = attribute_not_found();
+  float eval_stack[SVM_STACK_SIZE] = {};
   for (const int attr : {int(ATTR_STD_UV), int(ATTR_STD_GENERATED)}) {
     SVMNodeAttr node{};
     node.attr = attr;
     sd.type = attr == ATTR_STD_UV ? PRIMITIVE_LAMP : PRIMITIVE_TRIANGLE;
-    const float3 raw = svm_node_attr_surface_eval<float3>(&kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT3, missing);
-    const dual3 raw_dual = svm_node_attr_surface_eval<dual3>(&kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT3, missing);
+    const float3 raw = svm_node_attr_surface_eval<float3>(
+        &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT3, missing);
+    const dual3 raw_dual = svm_node_attr_surface_eval<dual3>(
+        &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT3, missing);
     const float historical_scalar = average(raw);
     const dual1 historical_dual = average(raw_dual);
     for (const auto output : {NODE_ATTR_OUTPUT_FLOAT, NODE_ATTR_OUTPUT_FLOAT_ALPHA}) {
       float stack[SVM_STACK_SIZE] = {};
-      const float3 converted = svm_node_attr_surface_eval<float3>(&kg, &sd, node, output, missing, true);
+      const float3 converted = svm_node_attr_surface_eval<float3>(
+          &kg, &sd, eval_stack, node, output, missing, true);
       svm_node_attr_store(output, stack, 0, converted, true);
       EXPECT_EQ(bits(stack[0]), bits(historical_scalar));
       /* Stock (non-MaterialX) path: unaveraged evaluation, averaging store. */
-      svm_node_attr_store(output, stack, 0, svm_node_attr_surface_eval<float3>(&kg, &sd, node, output, missing));
+      svm_node_attr_store(
+          output,
+          stack,
+          0,
+          svm_node_attr_surface_eval<float3>(&kg, &sd, eval_stack, node, output, missing));
       EXPECT_EQ(bits(stack[0]), bits(historical_scalar));
-      const dual3 converted_dual = svm_node_attr_surface_eval<dual3>(&kg, &sd, node, output, missing, true);
+      const dual3 converted_dual = svm_node_attr_surface_eval<dual3>(
+          &kg, &sd, eval_stack, node, output, missing, true);
       svm_node_attr_store(output, stack, 0, converted_dual, true);
       EXPECT_EQ(bits(stack[0]), bits(historical_dual.val));
       EXPECT_EQ(bits(stack[1]), bits(historical_dual.dx));
@@ -1792,6 +1819,7 @@ TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_lin
   sd.dv.dy = 0.125f;
   SVMNodeAttr node{};
   node.attr = ATTR_STD_NUM;
+  float eval_stack[SVM_STACK_SIZE] = {};
 
   int stock_rounded = 0;
   int fractal_changed_by_stock = 0;
@@ -1811,15 +1839,15 @@ TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_lin
             continue;
           }
           const float stock = svm_node_attr_surface_eval<float3>(
-                                  &kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc)
+                                  &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc)
                                   .x;
           const float exact = svm_node_attr_surface_eval<float3>(
-                                  &kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc, true)
+                                  &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc, true)
                                   .x;
           const dual3 stock_dual = svm_node_attr_surface_eval<dual3>(
-              &kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc);
+              &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc);
           const dual3 exact_dual = svm_node_attr_surface_eval<dual3>(
-              &kg, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc, true);
+              &kg, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc, true);
           ASSERT_EQ(bits(exact), bits(c)) << "u " << sd.u << " v " << sd.v << " c " << c;
           ASSERT_EQ(bits(exact_dual.val.x), bits(c));
           /* Derivatives stay the stock barycentric ones. */
@@ -1882,9 +1910,10 @@ TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_lin
     desc.type = NODE_ATTR_FLOAT;
     desc.offset = offset;
     EXPECT_EQ(bits(svm_node_attr_surface_eval<float3>(
-                       &kg2, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc, true)
+                       &kg2, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc, true)
                        .x),
-              bits(svm_node_attr_surface_eval<float3>(&kg2, &sd, node, NODE_ATTR_OUTPUT_FLOAT, desc)
+              bits(svm_node_attr_surface_eval<float3>(
+                       &kg2, &sd, eval_stack, node, NODE_ATTR_OUTPUT_FLOAT, desc)
                        .x));
   }
   globals.attributes_float = {};
@@ -2008,7 +2037,7 @@ TEST_F(materialx_principled_kernel, geomcolor_color4_absent_set_reads_default_pr
     sd.type = PRIMITIVE_TRIANGLE;
     sd.u = 0.3f;
     sd.v = 0.2f;
-    const auto run = [&](const Record &record, const bool present, const bool drop_fallback) {
+    const auto run = [&](const Record &record, const bool present, const bool stock_missing) {
       AttributeMap map[2 * ATTR_PRIM_TYPES] = {};
       if (present) {
         for (int prim_type = 0; prim_type < ATTR_PRIM_TYPES; prim_type++) {
@@ -2023,8 +2052,8 @@ TEST_F(materialx_principled_kernel, geomcolor_color4_absent_set_reads_default_pr
       globals.attributes_map.width = int(std::size(map));
       ThreadKernelGlobalsCPU kg(globals, nullptr, profiler, 0);
       SVMNodeAttr data = record.data;
-      if (drop_fallback) {
-        data.materialx_flags &= ~uint8_t(NODE_ATTR_MATERIALX_FALLBACK);
+      if (stock_missing) {
+        data.missing_alpha.bits = bits(1.0f);
       }
       std::array<float, SVM_STACK_SIZE> stack{};
       stack.fill(NAN);
@@ -2041,17 +2070,16 @@ TEST_F(materialx_principled_kernel, geomcolor_color4_absent_set_reads_default_pr
     for (const Record &record : records) {
       const bool alpha = record.data.output_type == NODE_ATTR_OUTPUT_FLOAT_ALPHA;
       SCOPED_TRACE(alpha ? "Alpha" : "Color");
-      EXPECT_TRUE(record.data.materialx_flags & NODE_ATTR_MATERIALX_FALLBACK);
-      EXPECT_EQ(bits(record.data.fallback.x), 0u);
-      EXPECT_EQ(bits(record.data.fallback.y), 0u);
-      EXPECT_EQ(bits(record.data.fallback.z), 0u);
-      EXPECT_EQ(bits(record.data.fallback.w), 0u);
+      EXPECT_EQ(record.data.missing.x.bits, 0u);
+      EXPECT_EQ(record.data.missing.y.bits, 0u);
+      EXPECT_EQ(record.data.missing.z.bits, 0u);
+      EXPECT_EQ(record.data.missing_alpha.bits, 0u);
       const auto absent = run(record, false, false);
       const auto present = run(record, true, false);
       if (alpha) {
         EXPECT_EQ(bits(absent[0]), 0u);
         EXPECT_EQ(bits(present[0]), bits(stored.w));
-        /* The pre-fix sentinel: no fallback flag -> Alpha 1 for an absent set. */
+        /* The pre-fix sentinel: the stock missing alpha of 1 for an absent set. */
         EXPECT_EQ(bits(run(record, false, true)[0]), bits(1.0f));
       }
       else {
@@ -2214,7 +2242,7 @@ TEST_F(materialx_principled_kernel, four_component_reader_absent_primvar_reads_n
       sd.type = PRIMITIVE_TRIANGLE;
       sd.u = 0.3f;
       sd.v = 0.2f;
-      const auto run = [&](const Record &record, const bool present, const bool drop_fallback) {
+      const auto run = [&](const Record &record, const bool present, const bool stock_missing) {
         AttributeMap map[2 * ATTR_PRIM_TYPES] = {};
         if (present) {
           for (int prim_type = 0; prim_type < ATTR_PRIM_TYPES; prim_type++) {
@@ -2229,8 +2257,8 @@ TEST_F(materialx_principled_kernel, four_component_reader_absent_primvar_reads_n
         globals.attributes_map.width = int(std::size(map));
         ThreadKernelGlobalsCPU kg(globals, nullptr, profiler, 0);
         SVMNodeAttr data = record.data;
-        if (drop_fallback) {
-          data.materialx_flags &= ~uint8_t(NODE_ATTR_MATERIALX_FALLBACK);
+        if (stock_missing) {
+          data.missing_alpha.bits = bits(1.0f);
         }
         std::array<float, SVM_STACK_SIZE> stack{};
         stack.fill(NAN);
@@ -2248,17 +2276,16 @@ TEST_F(materialx_principled_kernel, four_component_reader_absent_primvar_reads_n
       for (const Record &record : records) {
         const bool alpha = record.data.output_type == NODE_ATTR_OUTPUT_FLOAT_ALPHA;
         SCOPED_TRACE(alpha ? "Alpha" : "three components");
-        EXPECT_TRUE(record.data.materialx_flags & NODE_ATTR_MATERIALX_FALLBACK);
-        EXPECT_EQ(bits(record.data.fallback.x), bits(expected.x));
-        EXPECT_EQ(bits(record.data.fallback.y), bits(expected.y));
-        EXPECT_EQ(bits(record.data.fallback.z), bits(expected.z));
-        EXPECT_EQ(bits(record.data.fallback.w), bits(expected.w));
+        EXPECT_EQ(record.data.missing.x.bits, bits(expected.x));
+        EXPECT_EQ(record.data.missing.y.bits, bits(expected.y));
+        EXPECT_EQ(record.data.missing.z.bits, bits(expected.z));
+        EXPECT_EQ(record.data.missing_alpha.bits, bits(expected.w));
         const auto absent = run(record, false, false);
         const auto present = run(record, true, false);
         if (alpha) {
           EXPECT_EQ(bits(absent[0]), bits(expected.w));
           EXPECT_EQ(bits(present[0]), bits(stored.w));
-          /* The missing-attribute sentinel without a fallback: Alpha 1. */
+          /* The stock missing alpha of 1, without the authored default. */
           EXPECT_EQ(bits(run(record, false, true)[0]), bits(1.0f));
         }
         else {

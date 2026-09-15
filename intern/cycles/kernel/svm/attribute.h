@@ -47,23 +47,6 @@ ccl_device AttributeDescriptor svm_node_attr_init(KernelGlobals kg,
 /* Store attribute to the stack. Float3Type is float3 or dual3. */
 
 template<typename Float3Type>
-ccl_device_inline Float3Type svm_node_attr_fallback_value(const NodeAttributeOutputType type,
-                                                          const float4 fallback)
-{
-  using FloatType = dual_scalar_t<Float3Type>;
-  const FloatType x = FloatType(fallback.x);
-  const FloatType y = FloatType(fallback.y);
-  const FloatType z = FloatType(fallback.z);
-  if (type == NODE_ATTR_OUTPUT_FLOAT3) {
-    return make_float3(x, y, z);
-  }
-  if (type == NODE_ATTR_OUTPUT_FLOAT_ALPHA) {
-    return make_float3(FloatType(fallback.w));
-  }
-  return make_float3((x + y + z) * (1.0f / 3.0f));
-}
-
-template<typename Float3Type>
 ccl_device_inline void svm_node_attr_store(const NodeAttributeOutputType type,
                                            ccl_private float *stack,
                                            const uint out_offset,
@@ -97,6 +80,7 @@ template<typename Float3Type>
 ccl_device_inline Float3Type
 svm_node_attr_surface_eval(KernelGlobals kg,
                            ccl_private ShaderData *sd,
+                           ccl_private float *ccl_restrict stack,
                            const ccl_global SVMNodeAttr &ccl_restrict node,
                            const NodeAttributeOutputType type,
                            const AttributeDescriptor desc,
@@ -123,6 +107,17 @@ svm_node_attr_surface_eval(KernelGlobals kg,
       return make_float3(average(f));
     }
     return f;
+  }
+
+  if (!is_attribute_found(desc)) {
+    if (type == NODE_ATTR_OUTPUT_FLOAT_ALPHA) {
+      return make_float3(FloatType(stack_load(stack, node.missing_alpha)));
+    }
+    const Float3Type missing(stack_load(stack, node.missing));
+    if (materialx_exact && type != NODE_ATTR_OUTPUT_FLOAT3) {
+      return make_float3(average(missing));
+    }
+    return missing;
   }
 
   /* Surface attribute fetch with output type conversion. */
@@ -202,16 +197,8 @@ ccl_device_noinline void svm_node_attr_surface(KernelGlobals kg,
   const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
 
   const bool materialx_exact = node.materialx_flags & NODE_ATTR_MATERIALX_EXACT;
-  if (!is_attribute_found(desc) && (node.materialx_flags & NODE_ATTR_MATERIALX_FALLBACK)) {
-    svm_node_attr_store(type,
-                        stack,
-                        node.out_offset,
-                        svm_node_attr_fallback_value<float3>(type, node.fallback),
-                        materialx_exact);
-    return;
-  }
-
-  float3 data = svm_node_attr_surface_eval<float3>(kg, sd, node, type, desc, materialx_exact);
+  float3 data = svm_node_attr_surface_eval<float3>(
+      kg, sd, stack, node, type, desc, materialx_exact);
   svm_node_attr_store(type, stack, node.out_offset, data, materialx_exact);
 }
 
@@ -227,16 +214,7 @@ ccl_device_noinline void svm_node_attr_derivative(KernelGlobals kg,
   const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
 
   const bool materialx_exact = node.materialx_flags & NODE_ATTR_MATERIALX_EXACT;
-  if (!is_attribute_found(desc) && (node.materialx_flags & NODE_ATTR_MATERIALX_FALLBACK)) {
-    svm_node_attr_store(type,
-                        stack,
-                        node.out_offset,
-                        svm_node_attr_fallback_value<dual3>(type, node.fallback),
-                        materialx_exact);
-    return;
-  }
-
-  dual3 data = svm_node_attr_surface_eval<dual3>(kg, sd, node, type, desc, materialx_exact);
+  dual3 data = svm_node_attr_surface_eval<dual3>(kg, sd, stack, node, type, desc, materialx_exact);
   if (node.bump_offset == NODE_BUMP_OFFSET_DX) {
     data.val += data.dx * node.bump_filter_width;
   }
@@ -263,14 +241,18 @@ ccl_device_noinline void svm_node_attr_volume(KernelGlobals kg,
 
   NodeAttributeOutputType type = NODE_ATTR_OUTPUT_FLOAT;
   const AttributeDescriptor desc = svm_node_attr_init(kg, sd, node, &type);
-
-  if (!is_attribute_found(desc) && (node.materialx_flags & NODE_ATTR_MATERIALX_FALLBACK)) {
-    const float3 data = svm_node_attr_fallback_value<float3>(type, node.fallback);
-    if (type == NODE_ATTR_OUTPUT_FLOAT3) {
-      stack_store_float3(stack, node.out_offset, data);
+  if (!is_attribute_found(desc)) {
+    if (type == NODE_ATTR_OUTPUT_FLOAT) {
+      const float3 missing = stack_load(stack, node.missing);
+      stack_store_float(stack, node.out_offset, average(missing));
+    }
+    else if (type == NODE_ATTR_OUTPUT_FLOAT3) {
+      const float3 missing = stack_load(stack, node.missing);
+      stack_store_float3(stack, node.out_offset, missing);
     }
     else {
-      stack_store_float(stack, node.out_offset, data.x);
+      const float f = stack_load(stack, node.missing_alpha);
+      stack_store_float(stack, node.out_offset, f);
     }
     return;
   }

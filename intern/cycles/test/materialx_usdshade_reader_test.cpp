@@ -10191,12 +10191,9 @@ float3 batch38_eval(ShaderOutput *output)
   if (auto *attribute = dynamic_cast<AttributeNode *>(node); attribute && batch39_attributes) {
     const auto found = batch39_attributes->find(attribute->get_attribute().string());
     const bool present = found != batch39_attributes->end();
-    const float3 value = present ? found->second :
-                         attribute->get_use_fallback() ? attribute->get_fallback_color() :
-                                                         zero_float3();
+    const float3 value = present ? found->second : attribute->get_missing();
     if (socket == "Alpha") {
-      return make_float3(present ? 1.0f :
-                         attribute->get_use_fallback() ? attribute->get_fallback_alpha() : 0.0f);
+      return make_float3(present ? 1.0f : attribute->get_missing_alpha());
     }
     return socket == "Fac" ? make_float3(value.x) : value;
   }

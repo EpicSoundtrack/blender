@@ -587,10 +587,8 @@ TEST(materialx_usdshade_reader, usd_primvar_reader_boolean_connected_fallback_an
     ASSERT_NE(sum, nullptr);
     EXPECT_EQ(a0->get_attribute(), ustring("materialx_absent_primvar"));
     EXPECT_EQ(a1->get_attribute(), ustring("materialx_absent_primvar"));
-    EXPECT_TRUE(a0->get_use_fallback());
-    EXPECT_TRUE(a1->get_use_fallback());
-    EXPECT_EQ(a0->get_fallback_color(), make_float3(0.0f));
-    EXPECT_EQ(a1->get_fallback_color(), make_float3(1.0f));
+    EXPECT_EQ(a0->get_missing(), make_float3(0.0f));
+    EXPECT_EQ(a1->get_missing(), make_float3(1.0f));
     EXPECT_EQ(absent->get_math_type(), NODE_MATH_SUBTRACT);
     EXPECT_EQ(absent->input("Value1")->link, a1->output("Fac"));
     EXPECT_EQ(absent->input("Value2")->link, a0->output("Fac"));
@@ -737,11 +735,8 @@ TEST(materialx_usdshade_reader, integer_private_words_absent_reader_selects_fall
           }
           if (auto *attribute = dynamic_cast<AttributeNode *>(source)) {
             const auto found = present.find(attribute->get_attribute().string());
-            const bool fallback = attribute->get_use_fallback();
             if (output->name() == "Alpha") {
-              return found != present.end() ? 1.0f :
-                     fallback               ? attribute->get_fallback_alpha() :
-                                              0.0f;
+              return found != present.end() ? 1.0f : attribute->get_missing_alpha();
             }
             ADD_FAILURE() << "unexpected attribute output " << output->name().string();
             return NAN;
@@ -757,8 +752,7 @@ TEST(materialx_usdshade_reader, integer_private_words_absent_reader_selects_fall
               return NAN;
             }
             const auto found = present.find(attribute->get_attribute().string());
-            const float3 fallback = attribute->get_use_fallback() ? attribute->get_fallback_color() :
-                                                                    zero_float3();
+            const float3 fallback = attribute->get_missing();
             const float x = found != present.end() ? found->second.first : fallback.x;
             const float y = found != present.end() ? found->second.second : fallback.y;
             return output->name() == "X" ? x : output->name() == "Y" ? y : 0.0f;
@@ -909,9 +903,8 @@ TEST(materialx_usdshade_reader, reads_four_component_attribute_reader_semantic_a
       attribute_node = node->name == "under_test" ? dynamic_cast<AttributeNode *>(node) : attribute_node;
     }
     ASSERT_NE(attribute_node, nullptr);
-    EXPECT_TRUE(attribute_node->get_use_fallback());
-    EXPECT_EQ(attribute_node->get_fallback_color(), make_float3(-0.75f));
-    EXPECT_FLOAT_EQ(attribute_node->get_fallback_alpha(), -0.75f);
+    EXPECT_EQ(attribute_node->get_missing(), make_float3(-0.75f));
+    EXPECT_FLOAT_EQ(attribute_node->get_missing_alpha(), -0.75f);
   }
 }
 
@@ -1791,11 +1784,10 @@ TEST(materialx_usdshade_reader, geomcolor_color4_absent_set_falls_back_to_nodede
       ASSERT_NE(attribute, nullptr);
       EXPECT_EQ(attribute->get_attribute(), ustring(expected));
       EXPECT_TRUE(attribute->get_use_materialx_exact());
-      EXPECT_TRUE(attribute->get_use_fallback());
-      EXPECT_EQ(bits(attribute->get_fallback_color().x), 0u);
-      EXPECT_EQ(bits(attribute->get_fallback_color().y), 0u);
-      EXPECT_EQ(bits(attribute->get_fallback_color().z), 0u);
-      EXPECT_EQ(bits(attribute->get_fallback_alpha()), 0u);
+      EXPECT_EQ(bits(attribute->get_missing().x), 0u);
+      EXPECT_EQ(bits(attribute->get_missing().y), 0u);
+      EXPECT_EQ(bits(attribute->get_missing().z), 0u);
+      EXPECT_EQ(bits(attribute->get_missing_alpha()), 0u);
       /* extract(index 3) reads this same node's Alpha socket. */
       EXPECT_FALSE(attribute->output("Alpha")->links.empty());
     }
@@ -1899,11 +1891,10 @@ TEST(materialx_usdshade_reader, four_component_reader_without_default_records_no
       ASSERT_NE(attribute, nullptr);
       EXPECT_EQ(attribute->get_attribute(), ustring("materialx_absent_primvar"));
       EXPECT_TRUE(attribute->get_use_materialx_exact());
-      EXPECT_TRUE(attribute->get_use_fallback());
-      EXPECT_EQ(bits(attribute->get_fallback_color().x), bits(expected.x));
-      EXPECT_EQ(bits(attribute->get_fallback_color().y), bits(expected.y));
-      EXPECT_EQ(bits(attribute->get_fallback_color().z), bits(expected.z));
-      EXPECT_EQ(bits(attribute->get_fallback_alpha()), bits(expected.w));
+      EXPECT_EQ(bits(attribute->get_missing().x), bits(expected.x));
+      EXPECT_EQ(bits(attribute->get_missing().y), bits(expected.y));
+      EXPECT_EQ(bits(attribute->get_missing().z), bits(expected.z));
+      EXPECT_EQ(bits(attribute->get_missing_alpha()), bits(expected.w));
       /* extract(index 3) reads this same node's Alpha socket. */
       EXPECT_FALSE(attribute->output("Alpha")->links.empty());
     }

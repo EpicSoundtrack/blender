@@ -807,16 +807,14 @@ bool lower_create_integer_predicate_condition(const Node &node, const LowerConte
          * agrees in Alpha wherever the words exist and exceeds the first
          * (fallback 0, words (0, 0)) by exactly 1 where they do not, so
          * word = W0 + absent * fallback_word (exact). */
-        attribute->set_use_fallback(true);
-        attribute->set_fallback_color(zero_float3());
-        attribute->set_fallback_alpha(0.0f);
+        attribute->set_missing(zero_float3());
+        attribute->set_missing_alpha(0.0f);
         AttributeNode *one = graph->create_node<AttributeNode>();
         one->set_use_materialx_exact(true);
         one->name = node.name + ".i32." + operand + ".attribute_one";
         one->set_attribute(ustring(alias->second));
-        one->set_use_fallback(true);
-        one->set_fallback_color(one_float3());
-        one->set_fallback_alpha(1.0f);
+        one->set_missing(one_float3());
+        one->set_missing_alpha(1.0f);
         ctx.lowered_nodes.emplace(one->name, one);
         MathNode *absent = make_math(string(operand) + ".absent", NODE_MATH_SUBTRACT);
         graph->connect(one->output("Alpha"), absent->input("Value1"));
