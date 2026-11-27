@@ -12,12 +12,14 @@ set(INC_SYS
 set(SRC
   authority.cpp
   graph.cpp
+  nodedef_registry.cpp
   sha256.cpp
 )
 
 set(SRC_HEADERS
   authority.h
   graph.h
+  nodedef_registry.h
   sha256.h
 )
 
@@ -28,10 +30,12 @@ set(LIB
 if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
+    read_registry.cpp
     usdshade_reader.cpp
   )
   list(APPEND SRC_HEADERS
     authority_pipeline.h
+    read_registry.h
     usdshade_reader.h
   )
   list(APPEND LIB

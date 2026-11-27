@@ -4,6 +4,8 @@
 
 #include "materialx/usdshade_reader.h"
 
+#include "materialx/read_registry.h"
+
 #ifdef WITH_MATERIALX
 #  include <MaterialXCore/Document.h>
 #  include <MaterialXCore/Interface.h>
@@ -8822,6 +8824,17 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Vector4, ctx, result)) {
+      return finish(false);
+    }
+    return finish(true);
+  }
+
   if (triplanarprojection_id_type(nodedef, nullptr, nullptr)) {
     if (!read_triplanarprojection_shader(
             source_shader, nodedef, shader_path, graph, depth, result, error_message))
@@ -13855,6 +13868,17 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Color4, ctx, result)) {
+      return finish(false);
+    }
+    return finish(true);
+  }
+
   if (triplanarprojection_id_type(nodedef, nullptr, nullptr)) {
     if (!read_triplanarprojection_shader(
             source_shader, nodedef, shader_path, graph, depth, result, error_message))
@@ -17019,6 +17043,17 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     tiled.outputs["out"] = Type::Color3;
     *result = {tiled.name, "out", Type::Color3};
     graph->nodes.push_back(std::move(tiled));
+    return finish(true);
+  }
+
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, nullptr};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Color3, ctx, result)) {
+      return finish(false);
+    }
     return finish(true);
   }
 
@@ -21680,6 +21715,16 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
   node.name = unique_node_name(*graph, source.GetPrim().GetName().GetString(), path);
   node.nodedef = nodedef;
   node.outputs["out"] = Type::Vector2;
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, nullptr};
+    if (!handlers->read(source, nodedef, path, Type::Vector2, ctx, result)) {
+      return finish(false);
+    }
+    return finish(true);
+  }
   if (triplanarprojection_id_type(nodedef, nullptr, nullptr)) {
     if (!read_triplanarprojection_shader(
             source, nodedef, path, graph, depth, result, error_message))
@@ -23535,6 +23580,17 @@ bool read_float_output(const pxr::UsdShadeInput &input,
   Node node;
   node.name = unique_node_name(*graph, source.GetPrim().GetName().GetString(), shader_path);
   node.nodedef = nodedef;
+
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, nullptr};
+    if (!handlers->read(source, nodedef, shader_path, Type::Float, ctx, result)) {
+      return finish(false);
+    }
+    return finish(true);
+  }
 
   if (triplanarprojection_id_type(nodedef, nullptr, nullptr)) {
     if (!read_triplanarprojection_shader(
@@ -26510,6 +26566,16 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
   node.name = unique_node_name(*graph, source.GetPrim().GetName().GetString(), path);
   node.nodedef = nodedef;
   node.outputs["out"] = Type::Vector3;
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, nullptr};
+    if (!handlers->read(source, nodedef, path, Type::Vector3, ctx, result)) {
+      return finish(false);
+    }
+    return finish(true);
+  }
   if (triplanarprojection_id_type(nodedef, nullptr, nullptr)) {
     if (!read_triplanarprojection_shader(
             source, nodedef, path, graph, depth, result, error_message))

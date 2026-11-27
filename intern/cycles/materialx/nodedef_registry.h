@@ -1,0 +1,180 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+#include "materialx/graph.h"
+
+#include "util/map.h"
+#include "util/param.h"
+#include "util/string.h"
+#include "util/types_image.h"
+
+CCL_NAMESPACE_BEGIN
+
+class ShaderGraph;
+class ShaderNode;
+class ShaderOutput;
+
+namespace materialx {
+
+/* Per-NodeDef dispatch registry.
+ *
+ * validate() and lower_nodes() in graph.cpp dispatch on Node::nodedef through
+ * four per-NodeDef sites: the validate() admission chain, the creation and
+ * connection passes of lower_nodes(), and lowered_output()'s per-producer
+ * output resolution. A NodeDef family registered here supplies one handler
+ * per site and is dispatched through the registry instead of those chains;
+ * unregistered NodeDefs fall through to the existing chains unchanged.
+ *
+ * The contexts below are the shared-service surface for family files: until
+ * a lower_core.cpp is carved out, graph.cpp defines their members next to
+ * the file-internal helpers they forward to. */
+
+/* Read-only resolution state available inside lowered_output(). */
+struct ResolveContext {
+  const unordered_map<string, const Node *> &nodes_by_name;
+  const unordered_map<string, ShaderNode *> &lowered_nodes;
+
+  /* nullptr when `key` is absent. */
+  template<class Map>
+  static const typename Map::mapped_type *find(const Map &map, const string &key)
+  {
+    const auto it = map.find(key);
+    return it == map.end() ? nullptr : &it->second;
+  }
+
+  /* Forward to graph.cpp's lowered_output() / lowered_color4_alpha_output() /
+   * lowered_vector4_w_output(). */
+  ShaderOutput *resolve(const Link &link) const;
+  ShaderOutput *resolve_color4_alpha(const Link &link) const;
+  ShaderOutput *resolve_vector4_w(const Link &link) const;
+};
+
+/* State available to a family validate handler. Rejection is `return false`;
+ * validate()'s loop head has already recorded the node under consideration,
+ * exactly as for a chain-branch rejection. */
+struct ValidateContext {
+  const unordered_map<string, const Node *> &nodes_by_name;
+
+  template<class Map>
+  static const typename Map::mapped_type *find(const Map &map, const string &key)
+  {
+    const auto it = map.find(key);
+    return it == map.end() ? nullptr : &it->second;
+  }
+
+  /* Forward to graph.cpp's validate_link(). */
+  bool valid_link(const Link &link, Type expected_type) const;
+  /* Forward to graph.cpp's finite_value() overloads. */
+  bool finite(const float2 &value) const;
+  bool finite(const float3 &value) const;
+  bool finite(const float4 &value) const;
+  /* Forward to graph.cpp's non_color_image_colorspace_valid(). */
+  bool valid_non_color_colorspace(const string &colorspace) const;
+};
+
+/* State available to family lower_create / lower_connect handlers. A handler
+ * returning false aborts lower_nodes(), which rolls the destination graph
+ * back; the handler must first route its reason through fail()/require() so
+ * the caller-visible error message is never empty. */
+struct LowerContext {
+  ShaderGraph *graph;
+  const unordered_map<string, const Node *> &nodes_by_name;
+  unordered_map<string, ShaderNode *> &lowered_nodes;
+  string *error_message;
+
+  bool fail(const string &reason) const
+  {
+    if (error_message) {
+      *error_message = reason;
+    }
+    return false;
+  }
+
+  template<class Map>
+  static const typename Map::mapped_type *find(const Map &map, const string &key)
+  {
+    const auto it = map.find(key);
+    return it == map.end() ? nullptr : &it->second;
+  }
+
+  /* nullptr AND a routed failure message when `key` is absent: the checked
+   * replacement for the raw `.at()` idiom (an unguarded `.at()` here would
+   * throw and abort the renderer instead of failing the lowering). */
+  template<class Map>
+  const typename Map::mapped_type *require(const Map &map,
+                                           const string &key,
+                                           const Node &node,
+                                           const char *what) const
+  {
+    const typename Map::mapped_type *value = find(map, key);
+    if (value == nullptr) {
+      fail("MaterialX node '" + node.name + "' (" + node.nodedef + "): missing " + what + " '" +
+           key + "'");
+    }
+    return value;
+  }
+
+  /* Checked lowered_nodes lookup, the connection pass's dominant idiom. */
+  ShaderNode *require_lowered(const string &key, const Node &node) const
+  {
+    ShaderNode *const *lowered = find(lowered_nodes, key);
+    if (lowered == nullptr) {
+      fail("MaterialX node '" + node.name + "' (" + node.nodedef +
+           "): missing lowered node '" + key + "'");
+      return nullptr;
+    }
+    return *lowered;
+  }
+
+  ResolveContext resolve_context() const
+  {
+    return {nodes_by_name, lowered_nodes};
+  }
+
+  /* Forward to graph.cpp's lowered_output() family (see ResolveContext). */
+  ShaderOutput *resolve_output(const Link &link) const;
+  ShaderOutput *resolve_color4_alpha(const Link &link) const;
+  ShaderOutput *resolve_vector4_w(const Link &link) const;
+  /* Forward to graph.cpp's non_color_image_colorspace() / image_filter(). */
+  ustring non_color_colorspace(const Node &node, const string &key) const;
+  InterpolationType image_interpolation(const string &filtertype) const;
+};
+
+struct NodeDefHandlers {
+  /* Reject with `return false`, or accept. Replaces one validate() chain
+   * branch (shared cross-node admission passes still run for every node). */
+  bool (*validate)(const Node &node, const ValidateContext &ctx);
+  /* Pass 1: create Cycles node(s), register them in ctx.lowered_nodes.
+   * Replaces one lower_nodes() creation-pass branch. */
+  bool (*lower_create)(const Node &node, const LowerContext &ctx);
+  /* Pass 2: wire node.links through ctx.resolve_output().
+   * Replaces one lower_nodes() connection-pass branch. */
+  bool (*lower_connect)(const Node &node, const LowerContext &ctx);
+  /* Map a Link on this nodedef to the producing ShaderOutput. Replaces this
+   * nodedef's lowered_output() branches; nullptr from the handler mirrors
+   * the chains' trailing `return nullptr`. */
+  ShaderOutput *(*resolve_output)(const Link &link, const Node &source, const ResolveContext &ctx);
+};
+
+class NodeDefRegistry {
+ public:
+  /* A duplicate id is a programming error: assert. */
+  void add(const char *nodedef_id, const NodeDefHandlers &handlers);
+  /* nullptr if unregistered. */
+  const NodeDefHandlers *find(const string &nodedef_id) const;
+
+ private:
+  unordered_map<string, NodeDefHandlers> handlers_;
+};
+
+/* The registry, built once from the explicit per-family registration
+ * functions declared in nodedef_families.h (deterministic order, no static
+ * initializers). */
+const NodeDefRegistry &nodedef_registry();
+
+}  // namespace materialx
+
+CCL_NAMESPACE_END

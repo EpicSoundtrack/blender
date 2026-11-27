@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #include "materialx/graph.h"
+#include "materialx/nodedef_registry.h"
 
 #include <algorithm>
 #include <climits>
@@ -8051,6 +8052,7 @@ bool validate(const Graph &source,
     }
   }
 
+  const ValidateContext validate_ctx{*nodes_by_name};
   for (const Node &node : source.nodes) {
     considering(node);
     if (!node.float4_inputs.empty() && node.nodedef != image_color4_id &&
@@ -8103,6 +8105,17 @@ bool validate(const Graph &source,
         !is_vector4_split(node.nodedef) && switch_output_type(node.nodedef) != Type::Vector4)
     {
       return false;
+    }
+    /* Registered NodeDefs validate through the registry (the shared
+     * admission checks above still apply to them); unregistered ids fall
+     * through to the per-NodeDef chain below unchanged. */
+    if (const NodeDefHandlers *handlers = nodedef_registry().find(node.nodedef);
+        handlers && handlers->validate)
+    {
+      if (!handlers->validate(node, validate_ctx)) {
+        return false;
+      }
+      continue;
     }
     if (is_vector4_norm_or_metric_math(node.nodedef)) {
       const bool unary = vector4_math_is_unary(node.nodedef);
@@ -16460,6 +16473,13 @@ ShaderOutput *lowered_output(const Link &link,
 {
   const Node &source = *nodes_by_name.at(link.source_node);
   ShaderNode *lowered = lowered_nodes.at(link.source_node);
+  /* Registered NodeDefs resolve their outputs through the registry;
+   * unregistered ids fall through to the chains below unchanged. */
+  if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
+      handlers && handlers->resolve_output)
+  {
+    return handlers->resolve_output(link, source, ResolveContext{nodes_by_name, lowered_nodes});
+  }
   if (is_linked_attribute_fallback(source)) {
     return lowered_nodes.at(link.source_node + ".fallback_result")
         ->output(primary_output_type(source) == Type::Float ? "Value" : "Vector");
@@ -17251,6 +17271,75 @@ float vector4_channel_value(const float4 &value, const char *channel)
 }
 
 }  // namespace
+
+/* Shared-service members of the registry contexts (nodedef_registry.h).
+ * They forward to this file's internal helpers; when a lower_core.cpp is
+ * carved out, the helpers move there and these forwarders follow. */
+
+ShaderOutput *ResolveContext::resolve(const Link &link) const
+{
+  return lowered_output(link, nodes_by_name, lowered_nodes);
+}
+
+ShaderOutput *ResolveContext::resolve_color4_alpha(const Link &link) const
+{
+  return lowered_color4_alpha_output(link, nodes_by_name, lowered_nodes);
+}
+
+ShaderOutput *ResolveContext::resolve_vector4_w(const Link &link) const
+{
+  return lowered_vector4_w_output(link, nodes_by_name, lowered_nodes);
+}
+
+bool ValidateContext::valid_link(const Link &link, const Type expected_type) const
+{
+  return validate_link(link, expected_type, nodes_by_name);
+}
+
+bool ValidateContext::finite(const float2 &value) const
+{
+  return finite_value(value);
+}
+
+bool ValidateContext::finite(const float3 &value) const
+{
+  return finite_value(value);
+}
+
+bool ValidateContext::finite(const float4 &value) const
+{
+  return finite_value(value);
+}
+
+bool ValidateContext::valid_non_color_colorspace(const string &colorspace) const
+{
+  return non_color_image_colorspace_valid(colorspace);
+}
+
+ShaderOutput *LowerContext::resolve_output(const Link &link) const
+{
+  return lowered_output(link, nodes_by_name, lowered_nodes);
+}
+
+ShaderOutput *LowerContext::resolve_color4_alpha(const Link &link) const
+{
+  return lowered_color4_alpha_output(link, nodes_by_name, lowered_nodes);
+}
+
+ShaderOutput *LowerContext::resolve_vector4_w(const Link &link) const
+{
+  return lowered_vector4_w_output(link, nodes_by_name, lowered_nodes);
+}
+
+ustring LowerContext::non_color_colorspace(const Node &node, const string &key) const
+{
+  return non_color_image_colorspace(node, key);
+}
+
+InterpolationType LowerContext::image_interpolation(const string &filtertype) const
+{
+  return image_filter(filtertype);
+}
 
 bool validate(const Graph &source)
 {
@@ -18130,7 +18219,19 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
     CombineXYZNode *axis = nullptr;
   };
   unordered_map<string, NormalMapScaleNodes> normalmap_scale_nodes;
+  const LowerContext lower_ctx{graph, nodes_by_name, lowered_nodes, error_message};
   for (const Node &node : source.nodes) {
+    /* Registered NodeDefs create their Cycles nodes through the registry;
+     * unregistered ids fall through to the chain below unchanged. A false
+     * return has already routed its reason through the context. */
+    if (const NodeDefHandlers *handlers = nodedef_registry().find(node.nodedef);
+        handlers && handlers->lower_create)
+    {
+      if (!handlers->lower_create(node, lower_ctx)) {
+        return rollback();
+      }
+      continue;
+    }
     ShaderNode *lowered = nullptr;
     bool preserve_lowered_name = false;
     /* These Vector4/Color4 adapter branches are hoisted out of the main
@@ -29242,6 +29343,16 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
   }
 
   for (const Node &node : source.nodes) {
+    /* Registered NodeDefs wire their links through the registry; unregistered
+     * ids fall through to the chain below unchanged. */
+    if (const NodeDefHandlers *handlers = nodedef_registry().find(node.nodedef);
+        handlers && handlers->lower_connect)
+    {
+      if (!handlers->lower_connect(node, lower_ctx)) {
+        return rollback();
+      }
+      continue;
+    }
     if (is_varying_add_integer(node)) {
       /* Batch 39: feed the word carry network (see lower()) from each operand's
        * exact words: a literal's split ValueNodes or the producer's ".i32.*". */
