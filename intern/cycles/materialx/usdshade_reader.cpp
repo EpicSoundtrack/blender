@@ -1289,7 +1289,8 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
                          Link *result,
                          std::unordered_set<string> *active_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected = nullptr);
 
 bool is_contrast_float(const string &nodedef)
 {
@@ -2045,6 +2046,54 @@ const char *value_dot_id_for_type(const pxr::SdfValueTypeName &type)
     return dot_matrix44_id;
   }
   return nullptr;
+}
+
+/* Resolve a manifest-selected shader output into the producing shader the
+ * typed readers dispatch on, eliding an identity dot exactly like
+ * read_value_source_eliding_identity_dot() does for a connected input.
+ * This is a pure UsdShade query: nothing is authored anywhere. */
+bool selected_value_source_eliding_identity_dot(const pxr::UsdShadeOutput &selected,
+                                                const Type type,
+                                                Graph *graph,
+                                                Link *literal_result,
+                                                pxr::UsdShadeShader *shader,
+                                                string *error_message)
+{
+  const pxr::UsdShadeShader first(selected.GetPrim());
+  if (!first) {
+    set_error(error_message,
+              "Selected output does not belong to a shader: " +
+                  selected.GetAttr().GetPath().GetString());
+    return false;
+  }
+  const char *dot_id = value_dot_id_for_type(selected.GetTypeName());
+  if (!dot_id) {
+    *shader = first;
+    return true;
+  }
+  pxr::TfToken first_id;
+  if (first.GetShaderId(&first_id) && first_id.GetString() == dot_id) {
+    IdentityDotResolution resolution;
+    if (!resolve_identity_dot(first, dot_id, selected.GetTypeName(), &resolution, error_message)) {
+      return false;
+    }
+    if (resolution.is_literal) {
+      return read_value_dot_literal_output(
+          resolution, selected.GetTypeName(), type, graph, literal_result, error_message);
+    }
+    *shader = resolution.shader;
+    return true;
+  }
+  *shader = first;
+  return true;
+}
+
+/* The source output name a typed reader dispatches on when its value arrives
+ * through a connected input. Identical to the historical inline idiom. */
+string connected_source_output_name(const pxr::UsdShadeInput &input)
+{
+  const auto sources = input.GetConnectedSources();
+  return sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
 }
 
 bool is_matrix33_literal_arithmetic(const string &nodedef)
@@ -3923,7 +3972,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
                        std::unordered_map<string, string> *emitted_shaders,
                        std::unordered_map<string, string> *emitted_color4_shaders,
                        int depth,
-                       string *error_message);
+                       string *error_message,
+                       const pxr::UsdShadeOutput *selected = nullptr);
 
 bool read_float_output(const pxr::UsdShadeInput &input,
                        Graph *graph,
@@ -3938,19 +3988,22 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
                          Link *result,
                          std::unordered_set<string> *active_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected = nullptr);
 
 bool read_normalmap_output(const pxr::UsdShadeInput &input,
                            Graph *graph,
                            Link *result,
                            std::unordered_map<string, string> *emitted_shaders,
-                           string *error_message);
+                           string *error_message,
+                           const pxr::UsdShadeShader *selected_shader = nullptr);
 
 bool read_default_basis_bump_output(const pxr::UsdShadeInput &input,
                                     Graph *graph,
                                     Link *result,
                                     std::unordered_map<string, string> *emitted_shaders,
-                                    string *error_message);
+                                    string *error_message,
+                                    const pxr::UsdShadeShader *selected_shader = nullptr);
 
 /**
  * Read a vector3 / vector2 / color3 input that may be authored EITHER as a
@@ -3999,7 +4052,8 @@ bool read_color_output(const pxr::UsdShadeInput &input,
                        std::unordered_map<string, string> *emitted_color4_shaders,
                        int depth,
                        string *error_message,
-                       std::unordered_map<string, string> *emitted_float_shaders = nullptr);
+                       std::unordered_map<string, string> *emitted_float_shaders = nullptr,
+                       const pxr::UsdShadeOutput *selected = nullptr);
 
 bool read_color_output(const pxr::UsdShadeInput &input,
                        Graph *graph,
@@ -4014,7 +4068,8 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
                         std::unordered_set<string> *active_shaders,
                         std::unordered_map<string, string> *emitted_shaders,
                         int depth,
-                        string *error_message);
+                        string *error_message,
+                        const pxr::UsdShadeOutput *selected = nullptr);
 
 /** Task 4: four-component observation, Vector4 side. Mirrors
  *  `read_color4_output`'s signature exactly; scoped to literal/attribute
@@ -4026,7 +4081,8 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected = nullptr);
 
 /** Task 5: boolean/integer exact-domain observation. Both are scoped to
  *  their literal `ND_constant_*` NodeDef only in this pass -- see the
@@ -4037,7 +4093,8 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected = nullptr);
 
 bool read_integer_output(const pxr::UsdShadeInput &input,
                          Graph *graph,
@@ -4045,7 +4102,8 @@ bool read_integer_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected = nullptr);
 
 /* Batch 29 (port of candidate read_attribute_fallback_operand, geo2 GEO9/UV17):
  * a named-attribute fallback is a regular nonuniform MaterialX operand. A
@@ -4141,7 +4199,8 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
                           std::unordered_set<string> *active_shaders,
                           std::unordered_map<string, string> *emitted_shaders,
                           int depth,
-                          string *error_message);
+                          string *error_message,
+                          const pxr::UsdShadeOutput *selected = nullptr);
 
 /* Batch 14 (b11x V1): try to read a CONNECTED ND_divide_matrix44 'in2' as a
  * static affine literal through the full16 fold. Returns 1 when the literal
@@ -4159,7 +4218,8 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
                           std::unordered_set<string> *active_shaders,
                           std::unordered_map<string, string> *emitted_shaders,
                           int depth,
-                          string *error_message);
+                          string *error_message,
+                          const pxr::UsdShadeOutput *selected = nullptr);
 
 bool read_float_operand(const pxr::UsdShadeShader &shader,
                         const string &nodedef,
@@ -7522,21 +7582,27 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          const int depth,
-                         string *error_message)
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Vector4 graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Float4 :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float4))
+  {
     set_error(error_message, "MaterialX Vector4 input must use Float4");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Vector4, graph, &dot_literal, &source_shader, error_message))
+  if (selected ?
+          !selected_value_source_eliding_identity_dot(
+              *selected, Type::Vector4, graph, &dot_literal, &source_shader, error_message) :
+          !read_value_source_eliding_identity_dot(
+              input, Type::Vector4, graph, &dot_literal, &source_shader, error_message))
   {
     return false;
   }
@@ -9320,21 +9386,27 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          const int depth,
-                         string *error_message)
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Boolean graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Bool) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Bool :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Bool))
+  {
     set_error(error_message, "MaterialX Boolean input must use Bool");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Boolean, graph, &dot_literal, &source_shader, error_message))
+  if (selected ?
+          !selected_value_source_eliding_identity_dot(
+              *selected, Type::Boolean, graph, &dot_literal, &source_shader, error_message) :
+          !read_value_source_eliding_identity_dot(
+              input, Type::Boolean, graph, &dot_literal, &source_shader, error_message))
   {
     return false;
   }
@@ -9361,8 +9433,8 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
   const string nodedef = source_id.GetString();
 
   if (nodedef == open_pbr_to_standard_surface_id) {
-    const auto sources = input.GetConnectedSources();
-    const string output_name = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string output_name = selected ? selected->GetBaseName().GetString() :
+                                          connected_source_output_name(input);
     return finish(read_open_pbr_to_standard_surface_output(source_shader,
                                                            output_name,
                                                            graph,
@@ -9376,8 +9448,8 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
   }
 
   if (nodedef == standard_surface_to_open_pbr_id) {
-    const auto sources = input.GetConnectedSources();
-    const string output_name = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string output_name = selected ? selected->GetBaseName().GetString() :
+                                          connected_source_output_name(input);
     return finish(read_standard_surface_to_open_pbr_output(source_shader,
                                                            output_name,
                                                            graph,
@@ -9861,21 +9933,27 @@ bool read_integer_output(const pxr::UsdShadeInput &input,
                          std::unordered_set<string> *active_shaders,
                          std::unordered_map<string, string> *emitted_shaders,
                          const int depth,
-                         string *error_message)
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Integer graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Int) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Int :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Int))
+  {
     set_error(error_message, "MaterialX Integer input must use Int");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Integer, graph, &dot_literal, &source_shader, error_message))
+  if (selected ?
+          !selected_value_source_eliding_identity_dot(
+              *selected, Type::Integer, graph, &dot_literal, &source_shader, error_message) :
+          !read_value_source_eliding_identity_dot(
+              input, Type::Integer, graph, &dot_literal, &source_shader, error_message))
   {
     return false;
   }
@@ -10397,27 +10475,42 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
                           std::unordered_set<string> *active_shaders,
                           std::unordered_map<string, string> *emitted_shaders,
                           const int depth,
-                          string *error_message)
+                          string *error_message,
+                          const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Matrix33 graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Matrix3d) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Matrix3d :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Matrix3d))
+  {
     set_error(error_message, "MaterialX Matrix33 input must use Matrix3d");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
-  if (!connected_shader(input, nullptr, &source_shader, error_message)) {
+  if (selected) {
+    source_shader = pxr::UsdShadeShader(selected->GetPrim());
+    if (!source_shader) {
+      set_error(error_message,
+                "Selected output does not belong to a shader: " +
+                    selected->GetAttr().GetPath().GetString());
+      return false;
+    }
+  }
+  else if (!connected_shader(input, nullptr, &source_shader, error_message)) {
     return false;
   }
   IdentityDotResolution dot_resolution;
   bool literal_dot = false;
   pxr::TfToken dot_source_id;
   if (source_shader.GetShaderId(&dot_source_id) && dot_source_id.GetString() == dot_matrix33_id) {
-    if (!resolve_identity_dot(
-            source_shader, dot_matrix33_id, input.GetTypeName(), &dot_resolution, error_message))
+    if (!resolve_identity_dot(source_shader,
+                              dot_matrix33_id,
+                              selected ? selected->GetTypeName() : input.GetTypeName(),
+                              &dot_resolution,
+                              error_message))
     {
       return false;
     }
@@ -10685,27 +10778,42 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
                           std::unordered_set<string> *active_shaders,
                           std::unordered_map<string, string> *emitted_shaders,
                           const int depth,
-                          string *error_message)
+                          string *error_message,
+                          const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Matrix44 graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Matrix4d) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Matrix4d :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Matrix4d))
+  {
     set_error(error_message, "MaterialX Matrix44 input must use Matrix4d");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
-  if (!connected_shader(input, nullptr, &source_shader, error_message)) {
+  if (selected) {
+    source_shader = pxr::UsdShadeShader(selected->GetPrim());
+    if (!source_shader) {
+      set_error(error_message,
+                "Selected output does not belong to a shader: " +
+                    selected->GetAttr().GetPath().GetString());
+      return false;
+    }
+  }
+  else if (!connected_shader(input, nullptr, &source_shader, error_message)) {
     return false;
   }
   IdentityDotResolution dot_resolution;
   bool literal_dot = false;
   pxr::TfToken dot_source_id;
   if (source_shader.GetShaderId(&dot_source_id) && dot_source_id.GetString() == dot_matrix44_id) {
-    if (!resolve_identity_dot(
-            source_shader, dot_matrix44_id, input.GetTypeName(), &dot_resolution, error_message))
+    if (!resolve_identity_dot(source_shader,
+                              dot_matrix44_id,
+                              selected ? selected->GetTypeName() : input.GetTypeName(),
+                              &dot_resolution,
+                              error_message))
     {
       return false;
     }
@@ -11317,21 +11425,26 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
                         std::unordered_set<string> *active_shaders,
                         std::unordered_map<string, string> *emitted_shaders,
                         const int depth,
-                        string *error_message)
+                        string *error_message,
+                        const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX Color4 graph nesting exceeds maximum depth");
     return false;
   }
-  if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
+  if (selected ? selected->GetTypeName() != pxr::SdfValueTypeNames->Color4f :
+                 (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Color4f))
+  {
     set_error(error_message, "MaterialX Color4 input must use Color4f");
     return false;
   }
 
   pxr::UsdShadeShader source_shader;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Color4, graph, &dot_literal, &source_shader, error_message))
+  if (selected ? !selected_value_source_eliding_identity_dot(
+                     *selected, Type::Color4, graph, &dot_literal, &source_shader, error_message) :
+                 !read_value_source_eliding_identity_dot(
+                     input, Type::Color4, graph, &dot_literal, &source_shader, error_message))
   {
     return false;
   }
@@ -11445,8 +11558,8 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
   }
 
   if (nodedef == gltf_colorimage_id) {
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output != "outa") {
       set_error(error_message,
                 string(gltf_colorimage_id) + " selected unsupported Color4 output '" +
@@ -13683,8 +13796,8 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
      * output at all -- only ND_UsdUVTexture (v2.2) does -- so a v2.3 node reaching
      * here (Color4-typed connection) or any output name other than 'rgba' falls
      * through to the generic error below rather than being silently accepted. */
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output == "rgba") {
       Link texture;
       if (!compose_usd_uv_texture_color4(
@@ -15742,7 +15855,8 @@ bool read_color_output(const pxr::UsdShadeInput &input,
                        std::unordered_map<string, string> *emitted_color4_shaders,
                        const int depth,
                        string *error_message,
-                       std::unordered_map<string, string> *emitted_float_shaders)
+                       std::unordered_map<string, string> *emitted_float_shaders,
+                       const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX color graph nesting exceeds maximum depth");
@@ -15763,8 +15877,10 @@ bool read_color_output(const pxr::UsdShadeInput &input,
 
   pxr::UsdShadeShader source_shader;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Color3, graph, &dot_literal, &source_shader, error_message))
+  if (selected ? !selected_value_source_eliding_identity_dot(
+                     *selected, Type::Color3, graph, &dot_literal, &source_shader, error_message) :
+                 !read_value_source_eliding_identity_dot(
+                     input, Type::Color3, graph, &dot_literal, &source_shader, error_message))
   {
     return false;
   }
@@ -15789,8 +15905,8 @@ bool read_color_output(const pxr::UsdShadeInput &input,
   pxr::TfToken source_id;
   source_shader.GetShaderId(&source_id);
   const string nodedef = source_id.GetString();
-  const auto sources = input.GetConnectedSources();
-  const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+  const string source_output = selected ? selected->GetBaseName().GetString() :
+                                          connected_source_output_name(input);
 
   if (nodedef == standard_surface_to_gltf_pbr_id) {
     return finish(read_standard_surface_to_gltf_output(source_shader,
@@ -18769,8 +18885,8 @@ bool read_color_output(const pxr::UsdShadeInput &input,
   }
 
   if (nodedef == usd_uv_texture_id || nodedef == usd_uv_texture_23_id) {
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output == "rgb") {
       Link texture;
       if (!compose_usd_uv_texture_color4(
@@ -18990,7 +19106,8 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
                          Link *result,
                          std::unordered_set<string> *active_shaders,
                          int depth,
-                         string *error_message);
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected);
 
 /* Defaults verified against MaterialX stdlib_defs.mtlx. A typed USD input with
  * no value opinion still uses its NodeDef default; UsdAttribute::Get() alone
@@ -21521,7 +21638,8 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
                          Link *result,
                          std::unordered_set<string> *active_shaders,
                          const int depth,
-                         string *error_message)
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX vector2 graph nesting exceeds maximum depth");
@@ -21529,9 +21647,13 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
   }
   pxr::UsdShadeShader source;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Vector2, graph, &dot_literal, &source, error_message))
+  if (selected ? !selected_value_source_eliding_identity_dot(
+                     *selected, Type::Vector2, graph, &dot_literal, &source, error_message) :
+                 !read_value_source_eliding_identity_dot(
+                     input, Type::Vector2, graph, &dot_literal, &source, error_message))
+  {
     return false;
+  }
   if (!dot_literal.source_node.empty()) {
     *result = dot_literal;
     return true;
@@ -22640,8 +22762,8 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     }
   }
   else if (nodedef == chiang_hair_roughness_id) {
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output != "roughness_R" && source_output != "roughness_TT" &&
         source_output != "roughness_TRT")
     {
@@ -23346,7 +23468,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
                        std::unordered_map<string, string> *emitted_shaders,
                        std::unordered_map<string, string> *emitted_color4_shaders,
                        const int depth,
-                       string *error_message)
+                       string *error_message,
+                       const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX float graph nesting exceeds maximum depth");
@@ -23355,8 +23478,10 @@ bool read_float_output(const pxr::UsdShadeInput &input,
 
   pxr::UsdShadeShader source;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Float, graph, &dot_literal, &source, error_message))
+  if (selected ? !selected_value_source_eliding_identity_dot(
+                     *selected, Type::Float, graph, &dot_literal, &source, error_message) :
+                 !read_value_source_eliding_identity_dot(
+                     input, Type::Float, graph, &dot_literal, &source, error_message))
   {
     return false;
   }
@@ -23365,8 +23490,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
     return true;
   }
   const string shader_path = source.GetPath().GetString();
-  const auto sources = input.GetConnectedSources();
-  const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+  const string source_output = selected ? selected->GetBaseName().GetString() :
+                                          connected_source_output_name(input);
   const string emitted_key = shader_path + "." + source_output;
   const auto emitted = emitted_shaders->find(emitted_key);
   if (emitted != emitted_shaders->end()) {
@@ -24728,8 +24853,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
     }
   }
   else if (nodedef == separate2_vector2_id) {
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output != "outx" && source_output != "outy") {
       set_error(error_message, "ND_separate2_vector2 requires outx or outy output");
       return finish(false);
@@ -26322,7 +26447,8 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
                          Link *result,
                          std::unordered_set<string> *active_shaders,
                          const int depth,
-                         string *error_message)
+                         string *error_message,
+                         const pxr::UsdShadeOutput *selected)
 {
   if (depth > 64) {
     set_error(error_message, "MaterialX vector graph nesting exceeds maximum depth");
@@ -26330,9 +26456,13 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
   }
   pxr::UsdShadeShader source;
   Link dot_literal;
-  if (!read_value_source_eliding_identity_dot(
-          input, Type::Vector3, graph, &dot_literal, &source, error_message))
+  if (selected ? !selected_value_source_eliding_identity_dot(
+                     *selected, Type::Vector3, graph, &dot_literal, &source, error_message) :
+                 !read_value_source_eliding_identity_dot(
+                     input, Type::Vector3, graph, &dot_literal, &source, error_message))
+  {
     return false;
+  }
   if (!dot_literal.source_node.empty()) {
     *result = dot_literal;
     return true;
@@ -26354,8 +26484,8 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
   source.GetShaderId(&id);
   const string nodedef = id.GetString();
   if (nodedef == standard_surface_to_usd_id) {
-    const auto sources = input.GetConnectedSources();
-    const string source_output = sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
     if (source_output != "normal_out") {
       set_error(error_message, nodedef + " requires vector3 output 'normal_out'");
       return finish(false);
@@ -26790,8 +26920,9 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       }
     }
     else {
-      if (input.GetConnectedSources().size() != 1 ||
-          input.GetConnectedSources()[0].sourceName != pxr::TfToken("out"))
+      if (selected ? selected->GetBaseName() != pxr::TfToken("out") :
+                     (input.GetConnectedSources().size() != 1 ||
+                      input.GetConnectedSources()[0].sourceName != pxr::TfToken("out")))
       {
         set_error(error_message, string(gltf_normalmap_vector3_id) + " requires output 'out'");
         return finish(false);
@@ -28494,8 +28625,12 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
      * basis inputs and a literal scale-less/unsupported form stay refusals. */
     std::unordered_map<string, string> emitted_bump_shaders;
     Link bump_result;
-    if (!read_default_basis_bump_output(
-            input, graph, &bump_result, &emitted_bump_shaders, error_message))
+    if (!read_default_basis_bump_output(input,
+                                        graph,
+                                        &bump_result,
+                                        &emitted_bump_shaders,
+                                        error_message,
+                                        selected ? &source : nullptr))
     {
       return finish(false);
     }
@@ -28509,8 +28644,12 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
      * used as a connected source anywhere else a vector3 is required. */
     std::unordered_map<string, string> emitted_normalmap_shaders;
     Link normalmap_result;
-    if (!read_normalmap_output(
-            input, graph, &normalmap_result, &emitted_normalmap_shaders, error_message))
+    if (!read_normalmap_output(input,
+                               graph,
+                               &normalmap_result,
+                               &emitted_normalmap_shaders,
+                               error_message,
+                               selected ? &source : nullptr))
     {
       return finish(false);
     }
@@ -28536,10 +28675,14 @@ bool read_normalmap_output(const pxr::UsdShadeInput &input,
                            Graph *graph,
                            Link *result,
                            std::unordered_map<string, string> *emitted_shaders,
-                           string *error_message)
+                           string *error_message,
+                           const pxr::UsdShadeShader *selected_shader)
 {
   pxr::UsdShadeShader normalmap;
-  if (!connected_shader(input, nullptr, &normalmap, error_message)) {
+  if (selected_shader) {
+    normalmap = *selected_shader;
+  }
+  else if (!connected_shader(input, nullptr, &normalmap, error_message)) {
     return false;
   }
   pxr::TfToken normalmap_id;
@@ -28759,10 +28902,14 @@ bool read_default_basis_bump_output(const pxr::UsdShadeInput &input,
                                     Graph *graph,
                                     Link *result,
                                     std::unordered_map<string, string> *emitted_shaders,
-                                    string *error_message)
+                                    string *error_message,
+                                    const pxr::UsdShadeShader *selected_shader)
 {
   pxr::UsdShadeShader bump;
-  if (!connected_shader(input, bump_vector3_id, &bump, error_message)) {
+  if (selected_shader) {
+    bump = *selected_shader;
+  }
+  else if (!connected_shader(input, bump_vector3_id, &bump, error_message)) {
     return false;
   }
   const string path = bump.GetPath().GetString();
@@ -35959,54 +36106,114 @@ const pxr::SdfValueTypeName &manifest_output_usd_type(const Type type)
  * reader functions applies. No device ABI is added or widened -- the same
  * four already-tested typed IR paths are reused unchanged.
  */
-bool dispatch_typed_output(const pxr::UsdShadeInput &probe_input,
+bool dispatch_typed_output(const pxr::UsdShadeOutput &selected_output,
                            const Type type,
                            Graph *graph,
                            Link *result,
                            string *error_message)
 {
+  /* The typed readers consume the manifest selection directly through their
+   * `selected` query parameter; `no_input` is never dereferenced on that
+   * path. Nothing is authored into any stage or layer to resolve outputs. */
+  const pxr::UsdShadeInput no_input;
   std::unordered_set<string> active_shaders;
   switch (type) {
     case Type::Float: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_float_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      std::unordered_map<string, string> emitted_color4_shaders;
+      return read_float_output(no_input,
+                               graph,
+                               result,
+                               &active_shaders,
+                               &emitted_shaders,
+                               &emitted_color4_shaders,
+                               0,
+                               error_message,
+                               &selected_output);
     }
-    case Type::Color3:
-      return read_color_output(probe_input, graph, result, &active_shaders, 0, error_message);
+    case Type::Color3: {
+      std::unordered_map<string, string> emitted_color4_shaders;
+      return read_color_output(no_input,
+                               graph,
+                               result,
+                               &active_shaders,
+                               &emitted_color4_shaders,
+                               0,
+                               error_message,
+                               nullptr,
+                               &selected_output);
+    }
     case Type::Vector2:
-      return read_vector2_output(probe_input, graph, result, &active_shaders, 0, error_message);
+      return read_vector2_output(
+          no_input, graph, result, &active_shaders, 0, error_message, &selected_output);
     case Type::Vector3:
-      return read_vector3_output(probe_input, graph, result, &active_shaders, 0, error_message);
+      return read_vector3_output(
+          no_input, graph, result, &active_shaders, 0, error_message, &selected_output);
     case Type::Color4: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_color4_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_color4_output(no_input,
+                                graph,
+                                result,
+                                &active_shaders,
+                                &emitted_shaders,
+                                0,
+                                error_message,
+                                &selected_output);
     }
     case Type::Vector4: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_vector4_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_vector4_output(no_input,
+                                 graph,
+                                 result,
+                                 &active_shaders,
+                                 &emitted_shaders,
+                                 0,
+                                 error_message,
+                                 &selected_output);
     }
     case Type::Boolean: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_boolean_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_boolean_output(no_input,
+                                 graph,
+                                 result,
+                                 &active_shaders,
+                                 &emitted_shaders,
+                                 0,
+                                 error_message,
+                                 &selected_output);
     }
     case Type::Integer: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_integer_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_integer_output(no_input,
+                                 graph,
+                                 result,
+                                 &active_shaders,
+                                 &emitted_shaders,
+                                 0,
+                                 error_message,
+                                 &selected_output);
     }
     case Type::Matrix33: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_matrix33_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_matrix33_output(no_input,
+                                  graph,
+                                  result,
+                                  &active_shaders,
+                                  &emitted_shaders,
+                                  0,
+                                  error_message,
+                                  &selected_output);
     }
     case Type::Matrix44: {
       std::unordered_map<string, string> emitted_shaders;
-      return read_matrix44_output(
-          probe_input, graph, result, &active_shaders, &emitted_shaders, 0, error_message);
+      return read_matrix44_output(no_input,
+                                  graph,
+                                  result,
+                                  &active_shaders,
+                                  &emitted_shaders,
+                                  0,
+                                  error_message,
+                                  &selected_output);
     }
     default:
       set_error(error_message, "Manifest output type is not supported by Phase 1 admission");
@@ -36089,33 +36296,10 @@ bool resolve_manifest_outputs(const pxr::UsdShadeMaterial &material,
   vector<Link> local_results;
   local_results.reserve(selected_outputs.size());
 
-  // Own only a fresh local probe prefix; never overwrite composed/user specs.
-  const pxr::SdfPath probe_root("/MaterialXManifestProbe");
-  const pxr::UsdEditTarget probe_target = stage->GetEditTarget();
-  const pxr::SdfPath probe_spec_path = probe_target.MapToSpecPath(probe_root);
-  const auto probe_layer = probe_target.GetLayer();
-  if (!probe_layer || !probe_layer->PermissionToEdit() || probe_spec_path.IsEmpty() ||
-      stage->GetPrimAtPath(probe_root) || probe_layer->GetPrimAtPath(probe_spec_path))
-  {
-    set_error(error_message, "Manifest probe prefix is occupied or edit target is not writable");
-    return false;
-  }
-  struct ScopedManifestProbe {
-    pxr::UsdStageWeakPtr stage;
-    pxr::UsdEditTarget target;
-    pxr::SdfPath root;
-    bool authored = false;
-    ~ScopedManifestProbe()
-    {
-      if (authored) {
-        // Removal authors only into the captured layer; context restores caller target.
-        const pxr::UsdEditContext cleanup_context(stage, target);
-        stage->RemovePrim(root);
-      }
-    }
-  } probe_scope{stage, probe_target, probe_root};
-
-  int probe_counter = 0;
+  /* Output resolution is a pure read: every selected output is resolved
+   * through UsdShade API queries on the composed stage. Nothing is authored
+   * into any layer, no edit target is consulted, and the input layer stack is
+   * byte-identical after this call (proved by gtest). */
   for (const SelectedOutput &selected : selected_outputs) {
     switch (selected.type) {
       case Type::Float:
@@ -36185,28 +36369,10 @@ bool resolve_manifest_outputs(const pxr::UsdShadeMaterial &material,
       return false;
     }
 
-    /* Reuse the existing, already-tested typed readers by constructing a
-     * transient probe input wired directly to the selected node/output. */
-    const pxr::SdfPath probe_path = pxr::SdfPath("/MaterialXManifestProbe/Probe" +
-                                                 std::to_string(probe_counter++));
-    probe_scope.authored = true;  // Cover even a partially failed Define.
-    pxr::UsdShadeShader probe = pxr::UsdShadeShader::Define(stage, probe_path);
-    if (!probe) {
-      set_error(error_message, "Could not allocate a manifest probe shader");
-      return false;
-    }
-    pxr::UsdShadeInput probe_input = probe.CreateInput(pxr::TfToken("in"), expected_usd_type);
-    if (!probe_input.ConnectToSource(node_shader.ConnectableAPI(),
-                                     pxr::TfToken(selected.output_name)))
-    {
-      set_error(error_message,
-                "Could not bind manifest probe to selected output: " + selected.node_path + "." +
-                    selected.output_name);
-      return false;
-    }
-
+    /* Reuse the existing, already-tested typed readers by handing them the
+     * selected output directly as a UsdShade query object. */
     Link resolved;
-    if (!dispatch_typed_output(probe_input, selected.type, &local_graph, &resolved, error_message))
+    if (!dispatch_typed_output(node_output, selected.type, &local_graph, &resolved, error_message))
     {
       return false;
     }

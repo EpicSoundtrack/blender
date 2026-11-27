@@ -29546,8 +29546,8 @@ TEST(materialx_usdshade_reader, reads_matrix_dot_defaults_and_literals_through_v
                       .ConnectToSource(observer.ConnectableAPI(), pxr::TfToken("out")));
       ASSERT_TRUE(material.CreateSurfaceOutput().ConnectToSource(
           surface.ConnectableAPI(), pxr::TfToken("out")));
-      /* resolve_manifest_outputs authors its own /MaterialXManifestProbe.
-       * Compare the original authored graph, excluding that helper prim. */
+      /* resolve_manifest_outputs is side-effect-free; snapshot /Looks so the
+       * authored graph can be compared before and after the read. */
       const auto export_authored_looks = [&]() {
         const pxr::SdfLayerRefPtr snapshot = pxr::SdfLayer::CreateAnonymous();
         string text;
@@ -29593,9 +29593,9 @@ TEST(materialx_usdshade_reader, reads_matrix_dot_defaults_and_literals_through_v
         EXPECT_FLOAT_EQ(w->get_value(), mode == 6 ? 88.0f : 3.0f);
       }
       if (mode == 6) {
-        /* The manifest helper restarts /MaterialXManifestProbe/Probe0 on each
-         * call. Use the identical original /Looks snapshot in a fresh stage
-         * so the previous vector4 probe cannot shadow this Matrix44 probe. */
+        /* Use the identical original /Looks snapshot in a fresh stage so this
+         * Matrix44 selection is evaluated in isolation from the previous
+         * vector4 read. */
         const pxr::SdfLayerRefPtr standalone_layer = pxr::SdfLayer::CreateAnonymous();
         ASSERT_TRUE(standalone_layer->ImportFromString(before));
         const pxr::UsdStageRefPtr standalone_stage = pxr::UsdStage::Open(standalone_layer);
@@ -29782,8 +29782,8 @@ TEST(materialx_usdshade_reader, rejects_malformed_matrix_dot_vector_observers)
                       .ConnectToSource(observer.ConnectableAPI(), pxr::TfToken("out")));
       ASSERT_TRUE(material.CreateSurfaceOutput().ConnectToSource(
           surface.ConnectableAPI(), pxr::TfToken("out")));
-      /* resolve_manifest_outputs authors its own /MaterialXManifestProbe.
-       * Compare the original authored graph, excluding that helper prim. */
+      /* resolve_manifest_outputs is side-effect-free; snapshot /Looks so the
+       * authored graph can be compared before and after the read. */
       const auto export_authored_looks = [&]() {
         const pxr::SdfLayerRefPtr snapshot = pxr::SdfLayer::CreateAnonymous();
         string text;
@@ -41826,8 +41826,12 @@ TEST(materialx_usdshade_reader, bounds_full16_closure_and_preserves_plain_defaul
 }
 
 
-TEST(materialx_usdshade_reader, manifest_probe_cleanup_preserves_stage_on_success_failure_and_collision)
+TEST(materialx_usdshade_reader, manifest_read_is_side_effect_free_on_success_failure_and_user_prims)
 {
+  /* Acceptance-plan item 1.7 (audit C-09): output resolution never authors
+   * into the stage. The historical probe prefix /MaterialXManifestProbe is
+   * ordinary user content now -- a prim there cannot collide with a read --
+   * and both layers plus the edit target are untouched in every mode. */
   for (int mode = 0; mode < 6; mode++) {
     SCOPED_TRACE(mode);
     const ManifestFixture fixture = build_manifest_fixture();
@@ -41837,14 +41841,14 @@ TEST(materialx_usdshade_reader, manifest_probe_cleanup_preserves_stage_on_succes
     }
     if (mode == 4 || mode == 5) fixture.stage->SetEditTarget(fixture.stage->GetSessionLayer());
     if (mode == 3) {
-      // A weaker/root user prim must not be overwritten from the session target.
+      // A user prim at the old prefix plus a session edit target: both ignored.
       fixture.stage->DefinePrim(prefix.AppendChild(pxr::TfToken("UserOwned")));
       fixture.stage->SetEditTarget(fixture.stage->GetSessionLayer());
     }
     vector<materialx::SelectedOutput> selected = {
         {fixture.vector4_path, "ND_constant_vector4", "out", materialx::Type::Vector4}};
     if (mode == 1 || mode == 5) {
-      // A later unsupported projective selection fails after the first probe succeeded.
+      // A later unsupported projective selection fails after the first resolved.
       auto matrix = pxr::UsdShadeShader(fixture.stage->GetPrimAtPath(pxr::SdfPath(fixture.matrix44_path)));
       ASSERT_TRUE(matrix.GetInput(pxr::TfToken("value"))
                       .Set(pxr::GfMatrix4d(1,0,0,0.5, 0,1,0,0, 0,0,1,0, 0,0,0,1)));
@@ -41859,8 +41863,8 @@ TEST(materialx_usdshade_reader, manifest_probe_cleanup_preserves_stage_on_succes
     string error;
     const bool ok = materialx::resolve_manifest_outputs(fixture.material, "mtlx", selected,
                                                        &graph, &results, &error);
-    EXPECT_EQ(ok, mode == 0 || mode == 4) << error;
-    if (mode == 2 || mode == 3) EXPECT_NE(error.find("occupied"), string::npos);
+    EXPECT_EQ(ok, mode != 1 && mode != 5) << error;
+    if (mode == 1 || mode == 5) EXPECT_NE(error.find("affine"), string::npos) << error;
     string root_after, session_after;
     ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&root_after));
     ASSERT_TRUE(fixture.stage->GetSessionLayer()->ExportToString(&session_after));
@@ -41869,6 +41873,41 @@ TEST(materialx_usdshade_reader, manifest_probe_cleanup_preserves_stage_on_succes
     EXPECT_EQ(fixture.stage->GetEditTarget(), target_before);
     EXPECT_EQ(bool(fixture.stage->GetPrimAtPath(prefix)), mode == 2 || mode == 3);
   }
+}
+
+TEST(materialx_usdshade_reader, manifest_read_keeps_input_layer_byte_identical)
+{
+  /* Acceptance-plan item 1.7 (audit C-09): serialize the input layer stack
+   * before and after a read covering every manifest-admitted output type and
+   * require byte-identical text. A reader that authors even a transient prim
+   * (the removed /MaterialXManifestProbe mechanism) fails this comparison. */
+  const ManifestFixture fixture = build_manifest_fixture();
+  string root_before, session_before;
+  ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&root_before));
+  ASSERT_TRUE(fixture.stage->GetSessionLayer()->ExportToString(&session_before));
+
+  const vector<materialx::SelectedOutput> selected = {
+      {fixture.multiply_path, "ND_multiply_float", "out", materialx::Type::Float},
+      {fixture.color4_path, "ND_constant_color4", "out", materialx::Type::Color4},
+      {fixture.vector4_path, "ND_constant_vector4", "out", materialx::Type::Vector4},
+      {fixture.boolean_path, "ND_constant_boolean", "out", materialx::Type::Boolean},
+      {fixture.integer_path, "ND_constant_integer", "out", materialx::Type::Integer},
+      {fixture.matrix33_path, "ND_constant_matrix33", "out", materialx::Type::Matrix33},
+      {fixture.matrix44_path, "ND_constant_matrix44", "out", materialx::Type::Matrix44},
+  };
+  materialx::Graph graph;
+  vector<materialx::Link> results;
+  string error;
+  ASSERT_TRUE(materialx::resolve_manifest_outputs(
+      fixture.material, "mtlx", selected, &graph, &results, &error))
+      << error;
+  ASSERT_EQ(results.size(), selected.size());
+
+  string root_after, session_after;
+  ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&root_after));
+  ASSERT_TRUE(fixture.stage->GetSessionLayer()->ExportToString(&session_after));
+  EXPECT_EQ(root_after, root_before);
+  EXPECT_EQ(session_after, session_before);
 }
 
 namespace {
