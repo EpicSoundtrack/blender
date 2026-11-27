@@ -25740,6 +25740,11 @@ struct ManifestFixture {
   pxr::UsdShadeMaterial material;
   string multiply_path;
   string standalone_path;
+  /** Color3/Vector2/Vector3 canaries, so the byte-identity test can select
+   *  every manifest-admitted output type. */
+  string color3_path;
+  string vector2_path;
+  string vector3_path;
   /** Task 4: four-component observation canaries, reachable from the same
    *  authenticated surface terminal as the rest of the fixture. */
   string color4_path;
@@ -25768,6 +25773,12 @@ ManifestFixture build_manifest_fixture(const char *context_name = "mtlx")
       fixture.stage, pxr::SdfPath("/Looks/TestMaterial/RoughnessSecond"));
   pxr::UsdShadeShader standalone = pxr::UsdShadeShader::Define(
       fixture.stage, pxr::SdfPath("/Looks/TestMaterial/Standalone"));
+  pxr::UsdShadeShader color3 = pxr::UsdShadeShader::Define(
+      fixture.stage, pxr::SdfPath("/Looks/TestMaterial/Color3Canary"));
+  pxr::UsdShadeShader vector2 = pxr::UsdShadeShader::Define(
+      fixture.stage, pxr::SdfPath("/Looks/TestMaterial/Vector2Canary"));
+  pxr::UsdShadeShader vector3 = pxr::UsdShadeShader::Define(
+      fixture.stage, pxr::SdfPath("/Looks/TestMaterial/Vector3Canary"));
   pxr::UsdShadeShader color4 = pxr::UsdShadeShader::Define(
       fixture.stage, pxr::SdfPath("/Looks/TestMaterial/Color4Canary"));
   pxr::UsdShadeShader vector4 = pxr::UsdShadeShader::Define(
@@ -25794,6 +25805,18 @@ ManifestFixture build_manifest_fixture(const char *context_name = "mtlx")
   standalone.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_constant_float")));
   standalone.CreateInput(pxr::TfToken("value"), pxr::SdfValueTypeNames->Float).Set(0.42f);
   standalone.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float);
+  color3.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_constant_color3")));
+  color3.CreateInput(pxr::TfToken("value"), pxr::SdfValueTypeNames->Color3f)
+      .Set(pxr::GfVec3f(0.4f, 0.5f, 0.6f));
+  color3.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Color3f);
+  vector2.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_constant_vector2")));
+  vector2.CreateInput(pxr::TfToken("value"), pxr::SdfValueTypeNames->Float2)
+      .Set(pxr::GfVec2f(0.25f, 0.75f));
+  vector2.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float2);
+  vector3.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_constant_vector3")));
+  vector3.CreateInput(pxr::TfToken("value"), pxr::SdfValueTypeNames->Float3)
+      .Set(pxr::GfVec3f(1.5f, 2.5f, 3.5f));
+  vector3.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float3);
   color4.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_constant_color4")));
   color4.CreateInput(pxr::TfToken("value"), pxr::SdfValueTypeNames->Color4f)
       .Set(pxr::GfVec4f(0.1f, 0.2f, 0.3f, 0.7f));
@@ -25825,6 +25848,14 @@ ManifestFixture build_manifest_fixture(const char *context_name = "mtlx")
           .ConnectToSource(second.ConnectableAPI(), pxr::TfToken("out")) &&
       surface.CreateInput(pxr::TfToken("specular_roughness"), pxr::SdfValueTypeNames->Float)
           .ConnectToSource(multiply.ConnectableAPI(), pxr::TfToken("out")) &&
+      /* Wire the Color3/Vector2/Vector3 canaries as reachable (but otherwise
+       * inert) surface inputs, matching the `specular_roughness` pattern. */
+      surface.CreateInput(pxr::TfToken("unused_color3"), pxr::SdfValueTypeNames->Color3f)
+          .ConnectToSource(color3.ConnectableAPI(), pxr::TfToken("out")) &&
+      surface.CreateInput(pxr::TfToken("unused_vector2"), pxr::SdfValueTypeNames->Float2)
+          .ConnectToSource(vector2.ConnectableAPI(), pxr::TfToken("out")) &&
+      surface.CreateInput(pxr::TfToken("unused_vector3"), pxr::SdfValueTypeNames->Float3)
+          .ConnectToSource(vector3.ConnectableAPI(), pxr::TfToken("out")) &&
       /* Task 4: wire the Color4/Vector4 canaries as reachable (but
        * otherwise inert) surface inputs -- the manifest resolver's
        * reachability walk is structural, not type-aware, so any connected
@@ -25857,6 +25888,9 @@ ManifestFixture build_manifest_fixture(const char *context_name = "mtlx")
 
   fixture.multiply_path = "/Looks/TestMaterial/RoughnessMultiply";
   fixture.standalone_path = "/Looks/TestMaterial/Standalone";
+  fixture.color3_path = "/Looks/TestMaterial/Color3Canary";
+  fixture.vector2_path = "/Looks/TestMaterial/Vector2Canary";
+  fixture.vector3_path = "/Looks/TestMaterial/Vector3Canary";
   fixture.color4_path = "/Looks/TestMaterial/Color4Canary";
   fixture.vector4_path = "/Looks/TestMaterial/Vector4Canary";
   fixture.boolean_path = "/Looks/TestMaterial/BooleanCanary";
@@ -41955,9 +41989,11 @@ TEST(materialx_usdshade_reader, manifest_read_is_side_effect_free_on_success_fai
 TEST(materialx_usdshade_reader, manifest_read_keeps_input_layer_byte_identical)
 {
   /* Acceptance-plan item 1.7 (audit C-09): serialize the input layer stack
-   * before and after a read covering every manifest-admitted output type and
-   * require byte-identical text. A reader that authors even a transient prim
-   * (the removed /MaterialXManifestProbe mechanism) fails this comparison. */
+   * before and after a read selecting all ten manifest-admitted output types
+   * (Float, Color3, Vector2, Vector3, Color4, Vector4, Boolean, Integer,
+   * Matrix33, Matrix44) and require byte-identical text. A reader that
+   * authors even a transient prim (the removed /MaterialXManifestProbe
+   * mechanism) fails this comparison. */
   const ManifestFixture fixture = build_manifest_fixture();
   string root_before, session_before;
   ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&root_before));
@@ -41965,6 +42001,9 @@ TEST(materialx_usdshade_reader, manifest_read_keeps_input_layer_byte_identical)
 
   const vector<materialx::SelectedOutput> selected = {
       {fixture.multiply_path, "ND_multiply_float", "out", materialx::Type::Float},
+      {fixture.color3_path, "ND_constant_color3", "out", materialx::Type::Color3},
+      {fixture.vector2_path, "ND_constant_vector2", "out", materialx::Type::Vector2},
+      {fixture.vector3_path, "ND_constant_vector3", "out", materialx::Type::Vector3},
       {fixture.color4_path, "ND_constant_color4", "out", materialx::Type::Color4},
       {fixture.vector4_path, "ND_constant_vector4", "out", materialx::Type::Vector4},
       {fixture.boolean_path, "ND_constant_boolean", "out", materialx::Type::Boolean},
