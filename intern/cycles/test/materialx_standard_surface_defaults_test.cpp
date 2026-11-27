@@ -16,6 +16,7 @@
 #include "materialx/usdshade_reader.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "scene/shader_nodes_materialx.h"
 #include "materialx/sha256.h"
 
 CCL_NAMESPACE_BEGIN

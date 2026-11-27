@@ -42,6 +42,7 @@
 #include "scene/scene.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "scene/shader_nodes_materialx.h"
 #include "util/color.h"
 #include "util/colorspace.h"
 #include "util/half.h"

@@ -33,6 +33,7 @@
 #include "scene/scene.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "scene/shader_nodes_materialx.h"
 #include "util/profiling.h"
 #include "util/stats.h"
 #include "util/color.h"

@@ -26,6 +26,7 @@
 #include "scene/shader.tables"  // Actual production LUTs; never synthetic zero tables.
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "scene/shader_nodes_materialx.h"
 #include "scene/svm.h"
 #include "testing/testing.h"
 #include "util/colorspace.h"

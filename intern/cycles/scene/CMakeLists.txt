@@ -49,6 +49,7 @@ set(SRC
   shader.cpp
   shader_graph.cpp
   shader_nodes.cpp
+  shader_nodes_materialx.cpp
   stats.cpp
   svm.cpp
   tables.cpp
@@ -88,6 +89,7 @@ set(SRC_HEADERS
   shader.h
   shader_graph.h
   shader_nodes.h
+  shader_nodes_materialx.h
   stats.h
   svm.h
   tables.h

@@ -16,6 +16,7 @@
 
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "scene/shader_nodes_materialx.h"
 #include "util/colorspace.h"
 #include "util/path.h"
 #include "util/set.h"
