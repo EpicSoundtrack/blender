@@ -26022,6 +26022,82 @@ TEST(materialx_usdshade_reader, rejects_manifest_output_with_wrong_output_name_w
   EXPECT_TRUE(results.empty());
 }
 
+TEST(materialx_usdshade_reader,
+     rejects_manifest_selection_of_user_authored_extra_output_on_single_output_nodedef)
+{
+  /* ND_multiply_float declares exactly one output ("out"). A user-authored
+   * extra output of the right type on that prim exists and type-checks, but
+   * the pre-manifest probe path refused it through resolve_connected_shader's
+   * multi-output NodeDef gate; the manifest path must refuse it the same way.
+   * (The legitimate multi-output case is pinned by
+   * resolves_ordered_multi_output_separate3_into_one_receipt above.) */
+  const ManifestFixture fixture = build_manifest_fixture();
+  pxr::UsdShadeShader multiply(
+      fixture.stage->GetPrimAtPath(pxr::SdfPath(fixture.multiply_path)));
+  ASSERT_TRUE(multiply);
+  ASSERT_TRUE(multiply.CreateOutput(pxr::TfToken("extra"), pxr::SdfValueTypeNames->Float));
+
+  const vector<materialx::SelectedOutput> selected = {
+      {fixture.multiply_path, "ND_multiply_float", "extra", materialx::Type::Float},
+  };
+  materialx::Graph graph;
+  vector<materialx::Link> results;
+  string error;
+  EXPECT_FALSE(
+      materialx::resolve_manifest_outputs(fixture.material, "mtlx", selected, &graph, &results, &error));
+  EXPECT_NE(error.find("multi-output"), string::npos) << error;
+  EXPECT_NE(error.find("extra"), string::npos) << error;
+  EXPECT_TRUE(graph.nodes.empty());
+  EXPECT_TRUE(results.empty());
+}
+
+TEST(materialx_usdshade_reader,
+     rejects_manifest_selection_of_dot_fronted_bump_and_normalmap)
+{
+  /* An identity ND_dot_vector3 in front of ND_bump_vector3 or ND_normalmap_float
+   * is refused on the connected-input path (the bump/normalmap sub-readers
+   * re-resolve the raw input and the dot's NodeDef mismatches). The manifest
+   * path must refuse the same chain instead of accepting the post-elision
+   * shader. */
+  for (const char *target_id : {"ND_bump_vector3", "ND_normalmap_float"}) {
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
+    ASSERT_TRUE(stage);
+    const pxr::UsdShadeMaterial material = pxr::UsdShadeMaterial::Define(
+        stage, pxr::SdfPath("/Looks/DotFronted"));
+    pxr::UsdShadeShader surface = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/DotFronted/OpenPBR"));
+    pxr::UsdShadeShader target = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/DotFronted/Target"));
+    pxr::UsdShadeShader dot = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/DotFronted/Dot"));
+    surface.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_open_pbr_surface_surfaceshader")));
+    surface.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Token);
+    target.CreateIdAttr(pxr::VtValue(pxr::TfToken(target_id)));
+    target.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float3);
+    dot.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_dot_vector3")));
+    ASSERT_TRUE(dot.CreateInput(pxr::TfToken("in"), pxr::SdfValueTypeNames->Float3)
+                    .ConnectToSource(target.ConnectableAPI(), pxr::TfToken("out")));
+    dot.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float3);
+    ASSERT_TRUE(surface.CreateInput(pxr::TfToken("unused_vector3"), pxr::SdfValueTypeNames->Float3)
+                    .ConnectToSource(dot.ConnectableAPI(), pxr::TfToken("out")));
+    ASSERT_TRUE(material.CreateSurfaceOutput(pxr::TfToken("mtlx"))
+                    .ConnectToSource(surface.ConnectableAPI(), pxr::TfToken("out")));
+
+    const vector<materialx::SelectedOutput> selected = {
+        {"/Looks/DotFronted/Dot", "ND_dot_vector3", "out", materialx::Type::Vector3},
+    };
+    materialx::Graph graph;
+    vector<materialx::Link> results;
+    string error;
+    EXPECT_FALSE(materialx::resolve_manifest_outputs(
+        material, "mtlx", selected, &graph, &results, &error))
+        << target_id;
+    EXPECT_NE(error.find("identity dot"), string::npos) << target_id << ": " << error;
+    EXPECT_NE(error.find(target_id), string::npos) << target_id << ": " << error;
+    EXPECT_TRUE(results.empty()) << target_id;
+  }
+}
+
 TEST(materialx_usdshade_reader, rejects_manifest_output_with_wrong_type_without_mutating_graph)
 {
   const ManifestFixture fixture = build_manifest_fixture();

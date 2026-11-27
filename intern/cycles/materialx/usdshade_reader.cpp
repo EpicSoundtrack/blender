@@ -1411,6 +1411,26 @@ const char *translation_float_passthrough_input(const string &nodedef, const str
   return nullptr;
 }
 
+/* NodeDefs whose outputs other than "out" are legitimate connection sources.
+ * The MaterialX 1.39 library nodes this reader supports with more than one
+ * declared output: the channel separators, the hair parameterization helpers,
+ * artistic_ior, the USD/glTF texture bundle nodes, UsdTransform2d, and the
+ * bxdf translation graphs. Every other supported NodeDef declares exactly one
+ * output ("out"), so any other output name on such a prim is user-authored
+ * and refused. Shared by resolve_connected_shader() and
+ * resolve_manifest_outputs() so both paths enforce the same gate. */
+bool is_multi_output_source_nodedef(const string &nodedef)
+{
+  return nodedef == separate3_vector3_id || nodedef == separate3_color3_id ||
+         nodedef == separate2_vector2_id || nodedef == separate4_color4_id ||
+         nodedef == separate4_vector4_id || nodedef == chiang_hair_roughness_id ||
+         nodedef == chiang_hair_absorption_from_color_id || nodedef == artistic_ior_id ||
+         nodedef == deon_hair_absorption_from_melanin_id || nodedef == usd_uv_texture_id ||
+         nodedef == usd_uv_texture_23_id || nodedef == usd_transform2d_shader_id ||
+         nodedef == gltf_colorimage_id || nodedef == gltf_anisotropy_image_id ||
+         is_translation_nodedef(nodedef);
+}
+
 bool is_supported_transform_space(const string &space)
 {
   return space == "world" || space == "object" || space == "camera";
@@ -1564,21 +1584,7 @@ bool resolve_connected_shader(const pxr::UsdShadeConnectableAPI &source,
   pxr::TfToken source_id;
   if (!source_shader.GetShaderId(&source_id) ||
       (source_name.GetString() != string(expected_output_name) &&
-       source_id.GetString() != separate3_vector3_id &&
-       source_id.GetString() != separate3_color3_id &&
-       source_id.GetString() != separate2_vector2_id &&
-       source_id.GetString() != separate4_color4_id &&
-       source_id.GetString() != separate4_vector4_id &&
-       source_id.GetString() != chiang_hair_roughness_id &&
-       source_id.GetString() != chiang_hair_absorption_from_color_id &&
-       source_id.GetString() != artistic_ior_id &&
-       source_id.GetString() != deon_hair_absorption_from_melanin_id &&
-       source_id.GetString() != usd_uv_texture_id &&
-       source_id.GetString() != usd_uv_texture_23_id &&
-       source_id.GetString() != usd_transform2d_shader_id &&
-       source_id.GetString() != gltf_colorimage_id &&
-       source_id.GetString() != gltf_anisotropy_image_id &&
-       !is_translation_nodedef(source_id.GetString())) ||
+       !is_multi_output_source_nodedef(source_id.GetString())) ||
       (expected_id != nullptr && source_id.GetString() != expected_id))
   {
     set_error(error_message,
@@ -28623,6 +28629,17 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
      * (already used for standard_surface normal terminals); reuse it so a
      * bump output is also admitted anywhere a vector3 is consumed. Authored
      * basis inputs and a literal scale-less/unsupported form stay refusals. */
+    if (selected && source.GetPrim() != selected->GetPrim()) {
+      /* A dot-fronted bump chain is refused on the connected-input path:
+       * read_default_basis_bump_output() re-resolves the raw input there and
+       * the dot's NodeDef mismatches ND_bump_vector3. Keep the manifest path
+       * identically fail-closed instead of accepting the post-elision shader:
+       * the manifest must select the bump output itself. */
+      set_error(error_message,
+                "Manifest selection of " + nodedef +
+                    " through an identity dot is not supported; select the node output directly");
+      return finish(false);
+    }
     std::unordered_map<string, string> emitted_bump_shaders;
     Link bump_result;
     if (!read_default_basis_bump_output(input,
@@ -28642,6 +28659,16 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
      * an OpenPBR normal/coat_normal terminal input (read_normal_terminal_input);
      * wire it into the general vector3 dispatch so it is also recognized when
      * used as a connected source anywhere else a vector3 is required. */
+    if (selected && source.GetPrim() != selected->GetPrim()) {
+      /* Same fail-closed rule as the bump branch above: a dot-fronted
+       * normalmap chain is refused on the connected-input path (the
+       * re-resolved dot fails the normalmap NodeDef check), so the manifest
+       * path refuses it too instead of accepting the post-elision shader. */
+      set_error(error_message,
+                "Manifest selection of " + nodedef +
+                    " through an identity dot is not supported; select the node output directly");
+      return finish(false);
+    }
     std::unordered_map<string, string> emitted_normalmap_shaders;
     Link normalmap_result;
     if (!read_normalmap_output(input,
@@ -36366,6 +36393,18 @@ bool resolve_manifest_outputs(const pxr::UsdShadeMaterial &material,
       set_error(error_message,
                 "Selected output type mismatch at " + selected.node_path + "." +
                     selected.output_name);
+      return false;
+    }
+
+    /* Mirror resolve_connected_shader()'s terminal gate: a source output
+     * named anything but "out" must belong to a NodeDef that declares
+     * multiple outputs. A user-authored extra output on a single-output
+     * NodeDef was refused on the pre-manifest probe path (every probe
+     * resolved through resolve_connected_shader) and stays refused here. */
+    if (selected.output_name != "out" && !is_multi_output_source_nodedef(selected.nodedef)) {
+      set_error(error_message,
+                "Selected output '" + selected.output_name + "' at " + selected.node_path +
+                    " is not an output of a multi-output NodeDef: " + selected.nodedef);
       return false;
     }
 
