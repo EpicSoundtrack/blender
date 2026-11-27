@@ -2642,7 +2642,8 @@ TEST(materialx_oren_nayar_reference, uncompensated_lobe_envelope_vs_materialx_1_
     float roughness;
     double lo, hi;
   };
-  /* findings.json directional_albedo_ratio_cycles_over_mx_uncompensated.by_roughness;
+  /* Per-roughness [min, max] of the directional-albedo ratio
+   * Cycles / MaterialX-uncompensated, measured over the grid above;
    * roughness 2 and 5 lie outside the audit grid and pin only the D2 bound. */
   const Band bands[] = {{0.05f, 0.98931, 1.00349},
                         {0.1f, 0.98318, 1.01435},
@@ -2710,7 +2711,7 @@ TEST(materialx_oren_nayar_reference, uncompensated_lobe_envelope_vs_materialx_1_
       max_ratio = std::max(max_ratio, band_max);
     }
   }
-  /* findings.json "all": [0.98075, 1.59458] over roughness 0.05-1. */
+  /* Measured overall envelope: [0.98075, 1.59458] over roughness 0.05-1. */
   printf("[ oren-nayar uncomp] roughness 0.05-1 envelope [%.5f, %.5f]\n", min_ratio, max_ratio);
   EXPECT_GT(min_ratio, 0.98075 - margin);
   EXPECT_LT(max_ratio, 1.59458 + margin);

@@ -9471,7 +9471,7 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
   if (nodedef == geompropvalue_boolean_id || nodedef == usd_primvar_reader_boolean_id) {
     const char *input_name = nodedef == geompropvalue_boolean_id ? "geomprop" : "varname";
     const char *fallback_name = nodedef == geompropvalue_boolean_id ? "default" : "fallback";
-    /* Batch 16: a connected fallback/default (b15x Q6 graphs: ND_constant_boolean,
+    /* A connected fallback/default (e.g. ND_constant_boolean,
      * or a varying ND_geompropvalue_boolean) is read as a Boolean link; graph.cpp
      * selects it per shading point where the primvar is absent. An unvalued or
      * empty name (the NodeDef default "") names no primvar, so the result is
@@ -30705,7 +30705,8 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
  * for the admitted shapes.
  */
 /* An EMPTY material terminal: MaterialX allows <surfacematerial/> or
- * <volumematerial/> with no shader connected (closureq8-20261113 contract D).
+ * <volumematerial/> with no shader connected (an unconnected shader-typed
+ * NodeDef input defaults to no shader).
  * Canonical USD carries it as a terminal whose chain -- through NodeGraph
  * outputs, ND_dot_* pass-throughs and the ND_*material node -- ends at an
  * output or shader input with NO authored connection and no value. That is

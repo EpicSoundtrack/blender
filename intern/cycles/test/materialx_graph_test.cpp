@@ -14812,9 +14812,8 @@ TEST(materialx_graph, lowers_checkerboard_color3_with_linked_texcoord)
 
 TEST(materialx_graph, lowers_measured_checkerboard_fixture_literal_samples)
 {
-  /* Mirrors the PROCEDURAL2DSHAPES6 deterministic samples from
-   * materialx-terminal-canonical/research/materialx_release/
-   * procedural2d_shapes_fixtures.py: the exact failure class was wrong-value
+  /* Deterministic literal-texcoord samples for the MaterialX stdlib
+   * checkerboard node: the exact failure class was wrong-value
    * native lowering, not reader admission. Keep the three literal sample
    * coordinates covered by lower() so regressions cannot silently drop back to
    * the default Vector socket value. */
@@ -16014,9 +16013,9 @@ TEST(materialx_graph, materialx_fractal2d_vector2_matches_reference_iterative_la
    * 4e-6 window in Cycles: channel Y was evaluated by Blender's noise_fbm at
    * lacunarity^i * p, while mx_fractal2d_noise_float rescales p each octave.
    * At this point the two orders differ by 1.57e-5. Expected values are the
-   * MaterialX CPU reference (research/materialx_release noise_reference.py
-   * port of mx_noise.glsl, float64 core on fp32 inputs), unscaled by
-   * amplitude. */
+   * MaterialX CPU reference (a float64 port of mx_noise.glsl evaluated on
+   * fp32 inputs, the same reference as the golden .inc generators), unscaled
+   * by amplitude. */
   const struct {
     float2 p;
     int octaves;
@@ -16303,9 +16302,8 @@ TEST(materialx_graph, lowers_procedural2d_grid_mask_with_reference_lattice_seman
 
 TEST(materialx_graph, lowers_measured_grid_fixture_literal_samples)
 {
-  /* Mirrors the PROCEDURAL2DSHAPES6 deterministic samples from
-   * materialx-terminal-canonical/research/materialx_release/
-   * procedural2d_shapes_fixtures.py. The measured failing sample at the cell
+  /* Deterministic literal-texcoord samples for the MaterialX stdlib grid
+   * node. The measured failing sample at the cell
    * center must drive the exact MaterialX lattice chain to the inverted grid
    * mask instead of leaving a default constant color path. */
   const float2 samples[] = {make_float2(0.5f, 0.5f),
@@ -16344,9 +16342,8 @@ TEST(materialx_graph, lowers_measured_grid_fixture_literal_samples)
 
 TEST(materialx_graph, lowers_measured_crosshatch_fixture_literal_samples)
 {
-  /* Mirrors the PROCEDURAL2DSHAPES6 deterministic samples from
-   * materialx-terminal-canonical/research/materialx_release/
-   * procedural2d_shapes_fixtures.py. These samples exercise the literal
+  /* Deterministic literal-texcoord samples for the MaterialX stdlib
+   * crosshatch node. These samples exercise the literal
    * texcoord path through the shared grid prelude and the two native diagonal
    * line masks that form the crosshatch output. */
   const float2 samples[] = {make_float2(0.5f, 0.5f),
@@ -20395,8 +20392,7 @@ TEST(materialx_graph, lowers_ramp4_family_with_literal_texcoords)
 
 TEST(materialx_graph, lowers_measured_procedural2d_ramp_fixture_literal_samples)
 {
-  /* Mirrors materialx-terminal-canonical/research/materialx_release/
-   * procedural2d_ramp_fixtures.py: every ramplr/ramptb/ramp4 typed sibling is
+  /* Every ramplr/ramptb/ramp4 typed sibling is
    * exercised with the deterministic literal texcoords [-0.5,0.25],
    * [0.25,0.75], and [1.5,1.5]. The clamp endpoints are the measured-risk
    * cases: lowering must seed the literal coordinate into the native clamp
@@ -22122,11 +22118,11 @@ TEST(materialx_graph, lowers_sheen_bsdf_zeltner_mode)
 TEST(materialx_graph, lowers_sheen_bsdf_conty_kulla_and_default_mode_as_microfiber)
 {
   /* MaterialX's default mode ("conty_kulla") has no Cycles closure; it is
-   * approximated by Cycles "microfiber" (closureq8-20261113: Cycles previously
-   * refused the default mode). The authored colour passes through; the
+   * approximated by Cycles "microfiber" (previously the default mode was
+   * refused). The authored colour passes through; the
    * roughness gets the energy-matched Conty-Kulla -> microfiber remap
-   * r' = 0.7019 + 0.0859 * ln(max(r, 0.005)) (batch 21: passing r through
-   * left microfiber ~41x darker than Conty-Kulla, b21x-20261116 q8s). An
+   * r' = 0.7019 + 0.0859 * ln(max(r, 0.005)) (passing r through unmapped
+   * left microfiber ~41x darker than Conty-Kulla at low roughness). An
    * absent mode is the default; an unknown mode still fails closed. */
   for (const bool explicit_mode : {true, false}) {
     SCOPED_TRACE(explicit_mode);
@@ -28335,7 +28331,7 @@ TEST(materialx_graph, procedural2d_tiling_accepts_connected_uvtiling_and_uvoffse
   }
 }
 
-/* ND_round_integer with a connected float 'in' (q1q2 K0-K2/V0): the runtime
+/* ND_round_integer with a connected float 'in': the runtime
  * magnitude/sign chain evaluates MaterialX round (ties away from zero, as the
  * literal std::round path) through the real lowered nodes. */
 TEST(materialx_graph, round_integer_connected_input_lowers_runtime_value)
@@ -28437,7 +28433,7 @@ TEST(materialx_graph, mtlx_perlin3d_kernel_matches_cpu_reference)
     worst = fmaxf(worst, fmaxf(fabsf(f - golden.f), fabsf(w - golden.w)));
     worst = fmaxf(worst, fmaxf(fabsf(v.y - golden.v.y), fabsf(v.z - golden.v.z)));
   }
-  /* Recorded for the receipt; the gate is the per-point 2e-6 above. */
+  /* Informational printout only; the gate is the per-point 2e-6 above. */
   std::cout << "mtlx noise3d worst abs error vs reference: " << worst << "\n";
 }
 
@@ -28632,10 +28628,10 @@ struct UnifiedNoiseGolden {
   double reference;
 };
 
-/* reference: NG_unifiednoise2d/3d_float evaluated in float64 by
- * research/materialx_release/noise_reference.py (mx_noise.glsl port) after
- * the fp32 coordinate ops p = f32(f32(coordinate * freq) + offset), as the
- * b6r-20261113 packet u computed them. The first 14 are exactly that packet's
+/* reference: NG_unifiednoise2d/3d_float evaluated in float64 by a port of
+ * mx_noise.glsl (the same reference as the golden .inc generators) after
+ * the fp32 coordinate ops p = f32(f32(coordinate * freq) + offset). The
+ * first 14 mirror the existing
  * Perlin/Fractal contracts (re-derived, |diff| < 1e-9); X0..X4 add a lattice
  * beyond 1e5, 9 octaves with negative diminish, diminish > 1, an inverted
  * range and a single octave. */
@@ -31644,8 +31640,8 @@ TEST(materialx_graph, b51_chiang_hair_linked_normal_lower_fails_closed)
   }
 }
 
-/* A literal chiang `normal` stays admitted (unchanged behaviour, see the item 1 note
- * in the batch-51 receipt) and the linked-normal refusal does not touch the linked
+/* A literal chiang `normal` stays admitted (unchanged behaviour) and the
+ * linked-normal refusal does not touch the linked
  * absorption path. */
 TEST(materialx_graph, b51_chiang_hair_linked_absorption_still_lowers)
 {

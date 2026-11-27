@@ -3579,8 +3579,10 @@ bool sheen_uses_conty_kulla(const Node &node)
  * any microfiber lobe can, so the result is an APPROXIMATION, not exact
  * parity. Cycles "ashikhmin" velvet is not used: energy-matched it fits the
  * albedo curve better only below r ~ 0.15 and worse above, it is not
- * energy-bounded and it samples the hemisphere uniformly. Analysis:
- * materialx-finish-20260917 scratch/native-windows-lowering-batch21-20261116. */
+ * energy-bounded and it samples the hemisphere uniformly. The fit was derived
+ * by numerically integrating both albedos (the genglsl
+ * mx_imageworks_sheen_brdf and Cycles' table_sheen_ltc microfiber table) over
+ * the hemisphere per roughness sample and matching E_avg. */
 constexpr float sheen_conty_kulla_roughness_floor = 0.005f;
 constexpr float sheen_conty_kulla_microfiber_offset = 0.7019f;
 constexpr float sheen_conty_kulla_microfiber_log_scale = 0.0859f;
@@ -3966,8 +3968,8 @@ void connect_standard_surface_sheen_layer_attenuation(ShaderGraph *graph,
  * sheen and coat layers (closure.h "Emission (attenuated by sheen and coat)");
  * the reference adds the edf beside the BSDF layer stack (unattenuated per the
  * MaterialX source; the reference side was not rendered). Measured in Cycles
- * through Blender MCP (lane loc-20261122, q6v2-evaluation.json, C1 == C2),
- * emission under the layer / emission alone, at view angles 0 and 60 degrees:
+ * renders, emission under the layer / emission alone, at view angles 0 and
+ * 60 degrees:
  * clearcoat 0.910-0.986 on the lowered gltf_pbr graph; sheen 0.846-0.981 on a
  * native Principled diagnostic (white Sheen Tint), not on a lowered gltf_pbr
  * sheen graph. Both are inside 0.5-2x, so the batch-50 sheen+emission refusal

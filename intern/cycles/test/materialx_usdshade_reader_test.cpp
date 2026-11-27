@@ -16194,7 +16194,7 @@ TEST(materialx_usdshade_reader, reads_generic_convert_from_usdprimvarreader_bool
                                              "isWet");
 }
 
-/* Batch 16 (Q6 Cycles-only ND_UsdPrimvarReader_boolean graphs): a connected
+/* ND_UsdPrimvarReader_boolean: a connected
  * fallback is selected per point where the primvar is absent, as
  * out = A0 + (A1 - A0) * fallback with two readers of fallback 0 and 1; an
  * unvalued varname names no primvar, so the result is the fallback. */
@@ -19923,7 +19923,7 @@ TEST(materialx_usdshade_reader, dot_note_connected_to_a_string_output_is_ignored
   }
 }
 
-/* Batch 20 (b19x q8 packet d): MaterialX ND_displacement_vector3 is in
+/* MaterialX ND_displacement_vector3 is in
  * (dPdu, dPdv, N) order -- Z along the normal -- while Cycles' tangent-space
  * VectorDisplacementNode applies tangent * x + normal * y + bitangent * z. A
  * linked MaterialX vector must therefore reach the node's "Vector" socket as
@@ -20118,7 +20118,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_literal_vector3_displacement_te
   EXPECT_FLOAT_EQ(native_displacement->get_scale(), 1.0f);
 }
 
-/* Batch 20 (b19x q8 packet d): every MaterialX tangent-space axis lands on
+/* Every MaterialX tangent-space axis lands on
  * the matching Cycles axis -- dPdu -> tangent (X), dPdv -> bitangent (Z),
  * N -> normal (Y) -- and a non-symmetric literal is swizzled, not copied. */
 TEST(materialx_usdshade_reader, vector3_displacement_maps_materialx_tangent_axes_to_cycles)
@@ -30388,8 +30388,10 @@ TEST(materialx_usdshade_reader, b53_surfacematerial_connected_back_renders_front
   EXPECT_TRUE(placeholder->output("Closure")->links.empty());
 }
 
-/* Batch 53: the b40x B_edf_two_sided graph shape (front uniform_edf
- * (0.4,0.1,0.6), back (0.1,0.6,0.3)): under Q9 both faces emit the FRONT colour. */
+/* A two-sided emission graph (front uniform_edf
+ * (0.4,0.1,0.6), back (0.1,0.6,0.3)): both faces emit the FRONT colour,
+ * because no MaterialX 1.39.4 reference back end renders the back surface
+ * (see the surfacematerial lowering comment in graph.cpp). */
 TEST(materialx_usdshade_reader, b53_surfacematerial_two_sided_emission_front_on_both_faces)
 {
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
@@ -46757,9 +46759,9 @@ TEST(materialx_usdshade_reader, convert_vector3_surfaceshader_keeps_channels_and
 
 TEST(materialx_usdshade_reader, reads_and_lowers_sheen_bsdf_conty_kulla_and_default_mode)
 {
-  /* closureq8-20261113: Cycles refused ND_sheen_bsdf's default mode. Both an
+  /* Cycles previously refused ND_sheen_bsdf's default mode. Both an
    * explicit "conty_kulla" and an unauthored mode now lower to the microfiber
-   * sheen approximation through the real USDShade reader, with the batch-21
+   * sheen approximation through the real USDShade reader, with the
    * energy-matched Conty-Kulla -> microfiber roughness remap. */
   for (const bool explicit_mode : {true, false}) {
     SCOPED_TRACE(explicit_mode);
@@ -46802,7 +46804,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_sheen_bsdf_conty_kulla_and_defa
   }
 }
 
-/* closureq8-20261113 contract D: <surfacematerial/> / <volumematerial/> with
+/* <surfacematerial/> / <volumematerial/> with
  * no shader. Imported USD wires the material terminal to a nested NodeGraph
  * output (or an ND_*material node) with no connection. Cycles must produce an
  * empty material (black surface; pass-through volume), not refuse it. */
@@ -47073,8 +47075,8 @@ TEST(materialx_usdshade_reader, nd_volume_non_default_unconnected_closure_inputs
   }
 }
 
-/* closureq8-20261113: ND_multiply_bsdfC with a non-uniform or connected tint
- * was refused. It now lowers per channel over the diffuse leaf:
+/* ND_multiply_bsdfC with a non-uniform or connected tint
+ * was previously refused. It now lowers per channel over the diffuse leaf:
  * tint * L(color) == sum_c tint_c * L(e_c * color), each clone carrying tint_c
  * on ClosureWeight with its colour masked to one channel (exact because Cycles
  * closures are evaluated channel-wise). */
@@ -47191,7 +47193,7 @@ TEST(materialx_usdshade_reader, multiply_bsdfc_non_uniform_tint_requires_diffuse
 }
 
 /* ======================================================================
- * Lowering batch 3 (2026-11-13): closure-q8 refusals. Each case authors a
+ * Closure refusal cases. Each case authors a
  * real ND_surface over one pbrlib closure, reads it through the USDShade
  * reader and lowers it with the shared validate()/lower() authority.
  * ====================================================================== */
@@ -48416,9 +48418,9 @@ ShaderNode *lineage_find(ShaderGraph &graph, const string &suffix)
 }
 }  // namespace
 
-/* q4b T2 chiang-roughness tiles 09-12: a linked scale_TT/scale_TRT was refused with
- * "requires literal finite float input 'scale_TRT'". Lineage: chiang-roughness-linked-scales-v1
- * (private host 2026-10-29, carried to graph 4c932406 / reader c8ee21c3). */
+/* A linked scale_TT/scale_TRT on ND_chiang_hair_roughness was refused with
+ * "requires literal finite float input 'scale_TRT'"; the NodeDef declares both
+ * as ordinary float inputs, so a connected source must resolve. */
 TEST(materialx_usdshade_reader, lineage_chiang_hair_roughness_linked_scale_trt_and_tt)
 {
   for (const char *linked : {"scale_TRT", "scale_TT"}) {
@@ -48463,10 +48465,10 @@ TEST(materialx_usdshade_reader, lineage_chiang_hair_roughness_linked_scale_trt_a
   }
 }
 
-/* q4b T2 gooch lanes: the canonical original authors light_direction as vector3f and was
- * refused with "requires literal finite vector3 input 'light_direction'"; the linked-five case
- * was refused on a linked warm_color. Lineage: gooch-linked-input-v1 (private host 2026-11-07,
- * reader 401d7b42 / graph 9185e569, carried to c8ee21c3 / 4c932406). */
+/* A document authoring ND_gooch_shade light_direction as vector3f was refused
+ * with "requires literal finite vector3 input 'light_direction'" (vector3f is
+ * a valid USD spelling of the MaterialX vector3 input), and the linked-five
+ * case was refused on a linked warm_color. */
 TEST(materialx_usdshade_reader, lineage_gooch_shade_vector3f_light_and_linked_controls)
 {
   const string gooch_head =
@@ -48527,10 +48529,11 @@ TEST(materialx_usdshade_reader, lineage_gooch_shade_vector3f_light_and_linked_co
   }
 }
 
-/* q4b T2 circle8/line8 K0-K2/V0 lanes: linked center/radius (circle) and linked
- * point1/point2/center/radius (line) were refused with "does not match its exact MaterialX
- * signature". Lineage: native-windows private hosts, graph 4c932406 / reader c8ee21c3
- * (linked procedural2d controls; ND_hexagon_float keeps literal controls). */
+/* Linked center/radius on ND_circle_float and linked point1/point2/center/
+ * radius on ND_line_float were refused with "does not match its exact
+ * MaterialX signature". The NodeDefs declare these as ordinary connectable
+ * inputs, so linked procedural2d controls must resolve (ND_hexagon_float
+ * keeps literal controls). */
 TEST(materialx_usdshade_reader, lineage_circle_and_line_float_linked_controls)
 {
   const string controls =
@@ -48617,11 +48620,11 @@ TEST(materialx_usdshade_reader, lineage_circle_and_line_float_linked_controls)
   }
 }
 
-/* q4b T2 conditional-integer3 lanes: ND_if{equal,greater,greatereq}_integer arms connected to
- * ND_constant_integer were refused with "requires literal integer input 'in1'", and literal arms
- * selected by varying value1/value2 aborted the process (unordered_map::at in lower()).
- * Lineage: native-windows private hosts, reader c8ee21c3 (constant arm fold) and graph 4c932406
- * (exact runtime predicate selecting signed-high/low 16-bit words). */
+/* ND_if{equal,greater,greatereq}_integer arms connected to ND_constant_integer
+ * were refused with "requires literal integer input 'in1'", and literal arms
+ * selected by varying value1/value2 aborted the process (unordered_map::at in
+ * lower()). The reader folds constant arms; lower() emits an exact runtime
+ * predicate selecting signed-high/low 16-bit words. */
 TEST(materialx_usdshade_reader, lineage_integer_result_conditionals_constant_arms_and_varying_predicates)
 {
   for (const char *id : {"ND_ifequal_integer", "ND_ifgreater_integer", "ND_ifgreatereq_integer"}) {
@@ -48710,11 +48713,11 @@ TEST(materialx_usdshade_reader, lineage_integer_result_conditionals_constant_arm
   }
 }
 
-/* q4b T2 image lanes: an omitted (SDK empty) filename was refused as "file asset is unavailable"
- * / "requires a valid vector2 output, file and controls" instead of returning the default, and
- * ND_image_float with a literal texcoord was refused with "has no connected source:
- * image.inputs:texcoord". Lineage: native-image-float-v1 and image-four-sdkdefault-v1 (private
- * hosts 2026-10-25, carried to reader c8ee21c3). */
+/* An omitted (SDK empty) image filename was refused as "file asset is
+ * unavailable" / "requires a valid vector2 output, file and controls" instead
+ * of returning the node's default value (MaterialX defines the empty-file
+ * image result as the default), and ND_image_float with a literal texcoord
+ * was refused with "has no connected source: image.inputs:texcoord". */
 TEST(materialx_usdshade_reader, lineage_image_empty_filename_default_and_literal_texcoord)
 {
   struct Case {
@@ -48865,8 +48868,8 @@ TEST(materialx_usdshade_reader, image_float_authored_file_applies_sampler_contro
   EXPECT_FALSE(unsupported_ok);
 }
 
-/* SDK-default space transforms (transformnormal Q3 / transformpoint / transformvector
- * retained graphs, refused on the lineage host): 'in' and both spaces declared without a
+/* SDK-default space transforms (transformnormal / transformpoint / transformvector,
+ * previously refused): 'in' and both spaces declared without a
  * value take the NodeDef defaults -- in = (0,0,1) for transformnormal, (0,0,0) otherwise,
  * fromspace = tospace = "" -- which is MaterialX's identity transform. */
 TEST(materialx_usdshade_reader, space_transforms_read_sdk_default_in_and_empty_spaces)
@@ -48936,11 +48939,12 @@ TEST(materialx_usdshade_reader, space_transforms_read_sdk_default_in_and_empty_s
   EXPECT_FALSE(lineage_lower_usda(mixed, &lowered, &error));
 }
 
-/* q4b T2 creatematrix44-full16 lanes: ND_creatematrix_vector3_matrix44 with connected rows was
- * refused with "requires literal finite vector3 input 'in1'", and ND_creatematrix_vector4_matrix44
- * with projective literal rows (last column not 0,0,0,1) was rejected by validate(). Behaviour
- * source: the private hosts (graph 4c932406) accepted both for ND_transformmatrix_vector4; this is
- * re-implemented on the batch branch's runtime Matrix44 route, not a verbatim port. */
+/* ND_creatematrix_vector3_matrix44 with connected rows was refused with
+ * "requires literal finite vector3 input 'in1'", and
+ * ND_creatematrix_vector4_matrix44 with projective literal rows (last column
+ * not 0,0,0,1) was rejected by validate(). Both forms are valid MaterialX and
+ * already accepted for ND_transformmatrix_vector4, so they are admitted here
+ * through the runtime Matrix44 route. */
 TEST(materialx_usdshade_reader, lineage_creatematrix44_vector3_linked_rows_and_projective_rows)
 {
   const string consumer =
@@ -49056,10 +49060,11 @@ TEST(materialx_usdshade_reader, lineage_creatematrix44_vector3_linked_rows_and_p
   }
 }
 
-/* q4b T2 circle8/line8 K0-K2: the public authoring path writes `inputs:value.connect = None`
- * (an explicitly authored EMPTY connection opinion) on ND_constant_float producers, which was
- * refused as "ND_constant_float has an unresolved value connection". Lineage: reader c8ee21c3
- * counts composed connection paths instead of testing for any authored opinion. */
+/* Some USD authoring paths write `inputs:value.connect = None` (an explicitly
+ * authored EMPTY connection opinion) on ND_constant_float producers, which was
+ * refused as "ND_constant_float has an unresolved value connection". The
+ * reader counts composed connection paths instead of testing for any authored
+ * opinion, so an empty connection list composes to a literal. */
 TEST(materialx_usdshade_reader, lineage_constant_float_explicit_empty_connection_is_literal)
 {
   const string usda = lineage_material(
@@ -51665,7 +51670,7 @@ TEST(materialx_usdshade_reader, divide_matrix44_runtime_in1_constant_node_in2)
   }
 }
 
-/* Batch 14 (b11x q8 ND_lama_sss black): the add-on transport declares every
+/* ND_lama_sss: some exporters declare every
  * nodedef input, including an UNVALUED "uniform string inputs:sssSubset";
  * that is the default "" and must not be refused as a non-default value. A
  * valued non-empty subset is still refused. */
