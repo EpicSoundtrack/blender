@@ -41,6 +41,7 @@ set(SRC
   lower_color4_adapters_test.cpp
   lower_color4_composite_test.cpp
   lower_combine_separate_test.cpp
+  lower_convolution_test.cpp
   lower_closures_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
@@ -91,6 +92,7 @@ if(WITH_USD AND WITH_MATERIALX)
     read_color_test.cpp
     read_color4_test.cpp
     read_conditionals_test.cpp
+    read_convolution_test.cpp
     read_geometric_test.cpp
     read_math_test.cpp
     read_matrix_test.cpp
