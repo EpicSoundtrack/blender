@@ -460,7 +460,6 @@ constexpr const char *extract_color3_id = "ND_extract_color3";
 constexpr const char *geompropvalue_float_id = "ND_geompropvalue_float";
 constexpr const char *geompropvalue_color3_id = "ND_geompropvalue_color3";
 constexpr const char *geompropvalue_vector2_id = "ND_geompropvalue_vector2";
-constexpr const char *geompropvalue_boolean_id = "ND_geompropvalue_boolean";
 constexpr const char *geompropvalue_integer_id = "ND_geompropvalue_integer";
 constexpr const char *geompropvalue_vector4_id = "ND_geompropvalue_vector4";
 constexpr const char *constant_vector2_id = "ND_constant_vector2";
@@ -504,17 +503,7 @@ constexpr const char *geompropvalue_vector3_id = "ND_geompropvalue_vector3";
  *  matching declaration comment. World lowers through GeometryNode directly;
  *  object lowers through TextureCoordinateNode's object-space Position/Normal
  *  outputs so the space input affects generated Cycles code. */
-constexpr const char *normal_vector3_id = "ND_normal_vector3";
 constexpr const char *position_vector3_id = "ND_position_vector3";
-/* MaterialX stdlib_defs.mtlx declares ND_tangent_vector3 as a UV-indexed
- * geometric tangent with space/index controls. The reader admits only
- * space="world" and maps index to the same verified Blender USD UV primvar
- * convention as ND_texcoord_vector2/_vector3 (default UV0, "st1", ...); Cycles'
- * TangentNode then computes the matching UV-map tangent natively. */
-constexpr const char *tangent_vector3_id = "ND_tangent_vector3";
-/* Internal ND_tangent_vector3 space emitted only by the reader's
- * ND_bitangent_vector3 expansion (never authored; see lower()). */
-constexpr const char *tangent_cycles_normal_basis_space = "__cycles_normal_basis";
 /** ND_UsdPrimvarReader_float/_vector2/_vector3 (usd_preview_surface.mtlx):
  *  the reader admits only a literal 'varname' string (usdshade_reader.cpp's
  *  usdprimvarreader_*_id cases) -- lowered here as a Cycles AttributeNode
@@ -529,10 +518,6 @@ constexpr const char *usdprimvarreader_vector3_id = "ND_UsdPrimvarReader_vector3
  *  UVMapNode class but reads its native "UV" Point output directly instead of
  *  truncating to Vector2. */
 constexpr const char *texcoord_vector2_id = "ND_texcoord_vector2";
-constexpr const char *texcoord_vector3_id = "ND_texcoord_vector3";
-/** ND_viewdirection_vector3 (nprlib_defs.mtlx): camera -> shading point, i.e.
- *  the NEGATED Cycles GeometryNode "Incoming" (see lower(), batch 12). */
-constexpr const char *viewdirection_vector3_id = "ND_viewdirection_vector3";
 /* nprlib_defs.mtlx declares ND_facingratio_float as the NPR node computing
  * the facing ratio from viewdirection, normal, faceforward, and invert.
  * nprlib_ng.mtlx NG_facingratio_float is the authority: dot(view, normal),
@@ -635,7 +620,6 @@ constexpr const char *convert_float_vector4_id = "ND_convert_float_vector4";
 /** MaterialX 1.39 stdlib_ng.mtlx declares contrast as
  *  (in - pivot) * amount + pivot for float/color/vector values, with the FA
  *  forms broadcasting scalar pivot/amount to every component. */
-constexpr const char *usd_primvar_reader_boolean_id = "ND_UsdPrimvarReader_boolean";
 constexpr const char *usd_primvar_reader_integer_id = "ND_UsdPrimvarReader_integer";
 constexpr const char *usd_primvar_reader_vector4_id = "ND_UsdPrimvarReader_vector4";
 /** Task 5: boolean/integer exact-domain observation. */
@@ -4006,13 +3990,6 @@ std::pair<float, float> integer_words(const int value)
   return {float(high), float(integer - high * 65536)};
 }
 
-bool is_exact_sha256_text(const string &text)
-{
-  return text.size() == 64 && std::all_of(text.begin(), text.end(), [](const char c) {
-           return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-         });
-}
-
 /* Batch 39: an Integer reader the add-on's private Int32 projection attests as
  * an ND_add_integer leaf ("mx_private_words_out" + provenance). It reads its
  * exact (high, low) word attribute, never the one-Float32 attribute. */
@@ -4021,23 +3998,6 @@ bool is_integer_word_leaf(const Node &node)
   return (node.nodedef == geompropvalue_integer_id ||
           node.nodedef == usd_primvar_reader_integer_id) &&
          node.string_inputs.contains("mx_private_words_out");
-}
-
-bool integer_word_leaf_descriptor_valid(const Node &node)
-{
-  const char *name = node.nodedef == geompropvalue_integer_id ? "geomprop" : "varname";
-  const auto original = node.string_inputs.find(name);
-  const auto declared = node.string_inputs.find("mx_public_geomprop_out");
-  const auto alias = node.string_inputs.find("mx_private_words_out");
-  const auto graph_sha = node.string_inputs.find("mx_public_graph_sha256");
-  const auto descriptor_sha = node.string_inputs.find("mx_projection_descriptor_sha256");
-  return node.string_inputs.size() == 5 && original != node.string_inputs.end() &&
-         !original->second.empty() && declared != node.string_inputs.end() &&
-         declared->second == original->second && alias != node.string_inputs.end() &&
-         alias->second.rfind("__mx_private_i32_words_", 0) == 0 &&
-         graph_sha != node.string_inputs.end() && is_exact_sha256_text(graph_sha->second) &&
-         descriptor_sha != node.string_inputs.end() &&
-         is_exact_sha256_text(descriptor_sha->second) && !node.fallback_int_inputs.contains("out");
 }
 
 /* Batch 39: an ND_add_integer with a runtime operand (a word leaf or another
@@ -6343,24 +6303,12 @@ bool validate_translation_passthrough_node(
          node.matrix44_inputs.empty() && node.string_inputs.empty() && node.asset_inputs.empty();
 }
 
-/* ND_position_vector3/ND_normal_vector3 "model" space is the geometry's local
- * space before local deformation; Cycles shades the evaluated mesh and has no
- * separate pre-deformation coordinate, so it lowers exactly like "object"
- * (identical for undeformed geometry). */
-bool geometric_space_is_object(const string &space)
-{
-  return space == "object" || space == "model";
-}
 
 bool is_supported_transform_space(const string &space)
 {
   return space == "world" || space == "object" || space == "camera" || space.empty();
 }
 
-string texcoord_attribute_name(const int index)
-{
-  return index == 0 ? string() : string("st") + std::to_string(index);
-}
 
 NodeVectorTransformConvertSpace vector_transform_space(const string &space)
 {
@@ -6403,35 +6351,13 @@ bool validate_finite_float_link(const Link &link,
   return value != source.inputs.end() && std::isfinite(value->second);
 }
 
-template<typename T> bool finite_fallback_value(const T &value)
-{
-  if constexpr (std::is_same_v<T, float>) {
-    return std::isfinite(value);
-  }
-  else if constexpr (std::is_same_v<T, float2>) {
-    return std::isfinite(value.x) && std::isfinite(value.y);
-  }
-  else if constexpr (std::is_same_v<T, float3>) {
-    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-  }
-  else if constexpr (std::is_same_v<T, float4>) {
-    return color4_has_finite_components(value);
-  }
-  else {
-    return true;
-  }
-}
 
-template<typename Map> bool fallback_map_has_only_finite_values(const Map &values)
-{
-  for (const auto &item : values) {
-    if (!finite_fallback_value(item.second)) {
-      return false;
-    }
-  }
-  return true;
-}
-
+/* The geometric/primvar family lowers in lower_geometric.cpp (which carries
+ * its own copies of this, has_typed_fallback, is_linked_attribute_fallback
+ * and is_integer_word_leaf). These stay behind because shared admission and
+ * connection checks inspect NEIGHBOR nodes of any nodedef through them:
+ * the heighttonormal and linear-range validate branches, the ND_add_integer
+ * word-operand checks, and the ND_extract_color4 connection pass. */
 bool fallback_maps_are_empty(const Node &node)
 {
   return node.fallback_inputs.empty() && node.fallback_int_inputs.empty() &&
@@ -6440,55 +6366,6 @@ bool fallback_maps_are_empty(const Node &node)
          node.fallback_vector4_inputs.empty();
 }
 
-bool fallback_maps_are_finite(const Node &node)
-{
-  return fallback_map_has_only_finite_values(node.fallback_inputs) &&
-         fallback_map_has_only_finite_values(node.fallback_color3_inputs) &&
-         fallback_map_has_only_finite_values(node.fallback_float4_inputs) &&
-         fallback_map_has_only_finite_values(node.fallback_vector2_inputs) &&
-         fallback_map_has_only_finite_values(node.fallback_vector3_inputs) &&
-         fallback_map_has_only_finite_values(node.fallback_vector4_inputs);
-}
-
-void erase_fallback(Node *node, const Type type, const char *name)
-{
-  switch (type) {
-    case Type::Float:
-      node->fallback_inputs.erase(name);
-      break;
-    case Type::Vector2:
-      node->fallback_vector2_inputs.erase(name);
-      break;
-    case Type::Vector3:
-      node->fallback_vector3_inputs.erase(name);
-      break;
-    case Type::Color3:
-      node->fallback_color3_inputs.erase(name);
-      break;
-    case Type::Color4:
-      node->fallback_float4_inputs.erase(name);
-      break;
-    case Type::Vector4:
-      node->fallback_vector4_inputs.erase(name);
-      break;
-    case Type::Boolean:
-    case Type::Integer:
-      node->fallback_int_inputs.erase(name);
-      break;
-    default:
-      break;
-  }
-}
-
-bool only_named_fallback(const Node &node, const Type type, const char *name)
-{
-  if (!fallback_maps_are_finite(node)) {
-    return false;
-  }
-  Node copy = node;
-  erase_fallback(&copy, type, name);
-  return fallback_maps_are_empty(copy);
-}
 
 bool has_typed_fallback(const Node &node, const Type type, const char *name = "out")
 {
@@ -6513,29 +6390,7 @@ bool has_typed_fallback(const Node &node, const Type type, const char *name = "o
   }
 }
 
-Type primary_output_type(const Node &node)
-{
-  const auto output = node.outputs.find("out");
-  return output == node.outputs.end() ? Type::Float : output->second;
-}
 
-bool is_fallback_attribute_reader(const Node &node)
-{
-  const Type type = primary_output_type(node);
-  if (!has_typed_fallback(node, type)) {
-    return false;
-  }
-  return node.nodedef == geompropvalue_float_id || node.nodedef == geompropvalue_color3_id ||
-         node.nodedef == geompropvalue_color4_id || node.nodedef == geompropvalue_vector2_id ||
-         node.nodedef == geompropvalue_vector3_id || node.nodedef == geompropvalue_vector4_id ||
-         node.nodedef == geompropvalue_boolean_id || node.nodedef == geompropvalue_integer_id ||
-         node.nodedef == usdprimvarreader_float_id ||
-         node.nodedef == usdprimvarreader_vector2_id ||
-         node.nodedef == usdprimvarreader_vector3_id ||
-         node.nodedef == usd_primvar_reader_vector4_id ||
-         node.nodedef == usd_primvar_reader_boolean_id ||
-         node.nodedef == usd_primvar_reader_integer_id;
-}
 
 /* Batch 29 (port of candidate is_linked_attribute_fallback, geo2 GEO9/UV17): a
  * named-attribute reader whose 'default'/'fallback' is a typed link. */
@@ -6553,55 +6408,6 @@ bool is_linked_attribute_fallback(const Node &node)
          node.nodedef == geompropvalue_vector4_id;
 }
 
-void set_attribute_fallback(const Node &node, const Type type, AttributeNode *attribute)
-{
-  attribute->set_use_fallback(true);
-  switch (type) {
-    case Type::Float: {
-      const float fallback = node.fallback_inputs.at("out");
-      attribute->set_fallback_color(make_float3(fallback));
-      attribute->set_fallback_alpha(fallback);
-      break;
-    }
-    case Type::Vector2: {
-      const float2 fallback = node.fallback_vector2_inputs.at("out");
-      attribute->set_fallback_color(make_float3(fallback.x, fallback.y, 0.0f));
-      attribute->set_fallback_alpha(1.0f);
-      break;
-    }
-    case Type::Vector3: {
-      attribute->set_fallback_color(node.fallback_vector3_inputs.at("out"));
-      attribute->set_fallback_alpha(1.0f);
-      break;
-    }
-    case Type::Color3: {
-      attribute->set_fallback_color(node.fallback_color3_inputs.at("out"));
-      attribute->set_fallback_alpha(1.0f);
-      break;
-    }
-    case Type::Color4: {
-      const float4 fallback = node.fallback_float4_inputs.at("out");
-      attribute->set_fallback_color(make_float3(fallback.x, fallback.y, fallback.z));
-      attribute->set_fallback_alpha(fallback.w);
-      break;
-    }
-    case Type::Vector4: {
-      const float4 fallback = node.fallback_vector4_inputs.at("out");
-      attribute->set_fallback_color(make_float3(fallback.x, fallback.y, fallback.z));
-      attribute->set_fallback_alpha(fallback.w);
-      break;
-    }
-    case Type::Boolean:
-    case Type::Integer: {
-      const float fallback = float(node.fallback_int_inputs.at("out"));
-      attribute->set_fallback_color(make_float3(fallback));
-      attribute->set_fallback_alpha(fallback);
-      break;
-    }
-    default:
-      break;
-  }
-}
 
 bool value_dot_type(const string &nodedef, Type *type = nullptr)
 {
@@ -9013,48 +8819,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_linked_attribute_fallback(node)) {
-      const bool geomprop = node.nodedef == geompropvalue_float_id ||
-                            node.nodedef == geompropvalue_vector2_id ||
-                            node.nodedef == geompropvalue_color3_id ||
-                            node.nodedef == geompropvalue_color4_id ||
-                            node.nodedef == geompropvalue_vector3_id ||
-                            node.nodedef == geompropvalue_vector4_id;
-      const Type type = primary_output_type(node);
-      const auto output = node.outputs.find("out");
-      const auto name_value = node.string_inputs.find(geomprop ? "geomprop" : "varname");
-      if (node.links.size() != 1 || output == node.outputs.end() || node.outputs.size() != 1 ||
-          name_value == node.string_inputs.end() || name_value->second.empty() ||
-          node.string_inputs.size() != 1 ||
-          !validate_link(node.links.at("fallback"), type, *nodes_by_name) ||
-          !fallback_maps_are_empty(node) || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == geompropvalue_vector4_id || node.nodedef == usd_primvar_reader_vector4_id)
-    {
-      const char *name = node.nodedef == geompropvalue_vector4_id ? "geomprop" : "varname";
-      const auto geomprop = node.string_inputs.find(name);
-      const auto output = node.outputs.find("out");
-      if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
-          output == node.outputs.end() || output->second != Type::Vector4 ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 || !node.links.empty() ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.asset_inputs.empty() || !only_named_fallback(node, Type::Vector4, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == convert_vector3_vector4_id || node.nodedef == convert_color3_vector4_id ||
         node.nodedef == convert_vector2_vector4_id)
@@ -10470,116 +10235,6 @@ bool validate(const Graph &source,
         return false;
       continue;
     }
-    if (node.nodedef == geompropvalue_vector2_id || node.nodedef == texcoord_vector2_id) {
-      const bool texcoord = node.nodedef == texcoord_vector2_id;
-      const auto geomprop = node.string_inputs.find("geomprop");
-      const auto index = node.int_inputs.find("index");
-      const auto output = node.outputs.find("out");
-      if ((texcoord ? (index == node.int_inputs.end() || index->second < 0 ||
-                       !node.string_inputs.empty()) :
-                      (geomprop == node.string_inputs.end() || node.int_inputs.size() != 0)) ||
-          output == node.outputs.end() || output->second != Type::Vector2 ||
-          node.string_inputs.size() != size_t(!texcoord) || node.outputs.size() != 1 ||
-          !node.inputs.empty() || node.int_inputs.size() != size_t(texcoord) ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.asset_inputs.empty() || !node.links.empty() ||
-          (texcoord ? !fallback_maps_are_empty(node) :
-                      !only_named_fallback(node, Type::Vector2, "out")))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == geompropvalue_float_id || node.nodedef == geompropvalue_color3_id) {
-      const auto geomprop = node.string_inputs.find("geomprop");
-      const auto output = node.outputs.find("out");
-      const Type output_type = node.nodedef == geompropvalue_float_id ? Type::Float : Type::Color3;
-      if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
-          output == node.outputs.end() || output->second != output_type ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.asset_inputs.empty() || !node.links.empty() ||
-          !only_named_fallback(node, output_type, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == geompropvalue_color4_id) {
-      /* Re-admitted 2026-09-15 after the render crash was root-caused to
-       * lower()'s ND_extract_color4 alpha alias, not to this node -- see
-       * color4_alpha_is_on_lowered_node(). Same clause 274a5d78ee00 removed. */
-      const auto geomprop = node.string_inputs.find("geomprop");
-      const auto output = node.outputs.find("out");
-      if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
-          output == node.outputs.end() || output->second != Type::Color4 ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.asset_inputs.empty() || !node.links.empty() ||
-          !only_named_fallback(node, Type::Color4, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == geompropvalue_vector3_id) {
-      const auto geomprop = node.string_inputs.find("geomprop");
-      const auto output = node.outputs.find("out");
-      if (geomprop == node.string_inputs.end() ||
-          (!has_typed_fallback(node, Type::Vector3) && geomprop->second != "Nworld") ||
-          geomprop->second.empty() || output == node.outputs.end() ||
-          output->second != Type::Vector3 || node.string_inputs.size() != 1 ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.asset_inputs.empty() || !node.links.empty() ||
-          !only_named_fallback(node, Type::Vector3, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == normal_vector3_id || node.nodedef == position_vector3_id ||
-        node.nodedef == viewdirection_vector3_id || node.nodedef == tangent_vector3_id)
-    {
-      const auto space = node.string_inputs.find("space");
-      const auto output = node.outputs.find("out");
-      /* normal/position admit space="object" as well as "world": lower() chains
-       * a VectorTransformNode (world->object) onto GeometryNode, exactly as
-       * is_space_transform already does. ND_viewdirection stays world-only --
-       * GeometryNode's "Incoming" is the incident ray direction and an
-       * object-space view vector is not the same quantity. "model" (USD
-       * bind-pose local space) has no Cycles equivalent in any case. */
-      /* Batch 10: viewdirection/tangent admit exactly "object" (a world->object
-       * vector transform of the world quantity); "model" stays refused. */
-      const bool space_ok = space != node.string_inputs.end() &&
-                            (space->second == "world" ||
-                             (node.nodedef == tangent_vector3_id &&
-                              space->second == tangent_cycles_normal_basis_space) ||
-                             ((node.nodedef == viewdirection_vector3_id ||
-                               node.nodedef == tangent_vector3_id) ?
-                                  space->second == "object" :
-                                  geometric_space_is_object(space->second)));
-      if (!space_ok || output == node.outputs.end() || output->second != Type::Vector3 ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 || !node.inputs.empty() ||
-          node.int_inputs.size() != size_t(node.nodedef == tangent_vector3_id) ||
-          (node.nodedef == tangent_vector3_id &&
-           (node.int_inputs.find("index") == node.int_inputs.end() ||
-            node.int_inputs.at("index") < 0)) ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.asset_inputs.empty() || !node.links.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == facingratio_float_id) {
       const auto output = node.outputs.find("out");
@@ -10677,40 +10332,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == usdprimvarreader_float_id || node.nodedef == usdprimvarreader_vector2_id ||
-        node.nodedef == usdprimvarreader_vector3_id)
-    {
-      const auto varname = node.string_inputs.find("varname");
-      const auto output = node.outputs.find("out");
-      const Type output_type = node.nodedef == usdprimvarreader_float_id   ? Type::Float :
-                               node.nodedef == usdprimvarreader_vector2_id ? Type::Vector2 :
-                                                                             Type::Vector3;
-      if (varname == node.string_inputs.end() || varname->second.empty() ||
-          output == node.outputs.end() || output->second != output_type ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.asset_inputs.empty() || !node.links.empty() ||
-          !only_named_fallback(node, output_type, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == texcoord_vector3_id) {
-      const auto geomprop = node.string_inputs.find("geomprop");
-      const auto output = node.outputs.find("out");
-      if (geomprop == node.string_inputs.end() || output == node.outputs.end() ||
-          output->second != Type::Vector3 || node.string_inputs.size() != 1 ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.asset_inputs.empty() || !node.links.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_space_transform(node.nodedef)) {
       const auto input = node.vector3_inputs.find("in");
@@ -13384,37 +13006,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    /* Task 5: boolean/integer exact-domain observation. Both share the
-     * existing `int_inputs` storage (already used elsewhere for internal
-     * node parameters like "octaves"/"doclamp"/"index") -- distinguished
-     * by the node's own nodedef/output tag, exactly like the Color3/Color4
-     * float4_inputs-sharing precedent. */
-    if (node.nodedef == geompropvalue_boolean_id || node.nodedef == usd_primvar_reader_boolean_id)
-    {
-      const char *name = node.nodedef == geompropvalue_boolean_id ? "geomprop" : "varname";
-      const auto geomprop = node.string_inputs.find(name);
-      const auto output = node.outputs.find("out");
-      /* Batch 16: a Boolean-linked fallback replaces the literal one. */
-      const auto fallback_link = node.links.find("fallback");
-      if (fallback_link != node.links.end() &&
-          (node.links.size() != 1 || !node.fallback_int_inputs.empty() ||
-           !validate_link(fallback_link->second, Type::Boolean, *nodes_by_name)))
-      {
-        return false;
-      }
-      if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
-          output == node.outputs.end() || output->second != Type::Boolean ||
-          node.string_inputs.size() != 1 || node.outputs.size() != 1 ||
-          node.links.size() != size_t(fallback_link != node.links.end()) || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.asset_inputs.empty() ||
-          !only_named_fallback(node, Type::Boolean, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_logical_boolean(node.nodedef)) {
       const auto output = node.outputs.find("out");
@@ -13506,26 +13097,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == geompropvalue_integer_id || node.nodedef == usd_primvar_reader_integer_id)
-    {
-      const char *name = node.nodedef == geompropvalue_integer_id ? "geomprop" : "varname";
-      const auto geomprop = node.string_inputs.find(name);
-      const auto output = node.outputs.find("out");
-      const bool word_leaf = is_integer_word_leaf(node);
-      if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
-          output == node.outputs.end() || output->second != Type::Integer ||
-          (word_leaf ? !integer_word_leaf_descriptor_valid(node) :
-                       node.string_inputs.size() != 1) ||
-          node.outputs.size() != 1 || !node.links.empty() || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.asset_inputs.empty() ||
-          !only_named_fallback(node, Type::Integer, "out"))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == constant_integer_id) {
       /* MaterialX's `integer` domain is a full signed 32-bit int -- no
@@ -14757,10 +14328,6 @@ ShaderOutput *lowered_output(const Link &link,
     return nullptr;
   }
   ShaderNode *lowered = *lowered_entry;
-  if (is_linked_attribute_fallback(source)) {
-    return lowered_nodes.at(link.source_node + ".fallback_result")
-        ->output(primary_output_type(source) == Type::Float ? "Value" : "Vector");
-  }
   if ((source.nodedef == constant_float_id || source.nodedef == constant_color3_id ||
        source.nodedef == constant_color4_id) &&
       source.links.contains("value"))
@@ -14945,12 +14512,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == convert_float_color3_id) {
       return lowered->output("Color");
     }
-    if (source.nodedef == geompropvalue_float_id) {
-      return lowered->output("Fac");
-    }
-    if (source.nodedef == usdprimvarreader_float_id) {
-      return lowered->output("Fac");
-    }
     if (source.nodedef == facingratio_float_id) {
       return lowered->output("Value");
     }
@@ -14990,16 +14551,6 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Vector");
     }
     if (source.nodedef == clamp_vector2fa_id) {
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == geompropvalue_vector2_id) {
-      return has_typed_fallback(source, Type::Vector2) ? lowered->output("Vector") :
-                                                         lowered->output("UV");
-    }
-    if (source.nodedef == texcoord_vector2_id) {
-      return lowered->output("UV");
-    }
-    if (source.nodedef == usdprimvarreader_vector2_id) {
       return lowered->output("Vector");
     }
     if (is_place2d_lowering(source.nodedef)) {
@@ -15076,41 +14627,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == tiledimage_vector3_id) {
       return lowered->output("Color");
     }
-    if (source.nodedef == geompropvalue_vector3_id) {
-      return has_typed_fallback(source, Type::Vector3) ? lowered->output("Vector") :
-                                                         lowered->output("Normal");
-    }
-    if (source.nodedef == normal_vector3_id || source.nodedef == position_vector3_id) {
-      /* space="object" lowers through TextureCoordinateNode's object-space
-       * sockets; space="world" is a bare GeometryNode. */
-      const auto space = source.string_inputs.find("space");
-      if (space != source.string_inputs.end() && geometric_space_is_object(space->second)) {
-        return lowered->output(source.nodedef == normal_vector3_id ? "Normal" : "Object");
-      }
-      return lowered->output(source.nodedef == normal_vector3_id ? "Normal" : "Position");
-    }
-    if ((source.nodedef == viewdirection_vector3_id || source.nodedef == tangent_vector3_id) &&
-        source.string_inputs.contains("space") && source.string_inputs.at("space") == "object")
-    {
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == viewdirection_vector3_id) {
-      /* Batch 12: -Incoming (VectorMath scale -1). */
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == tangent_vector3_id) {
-      /* Batch 13: normalized direction-transformed MikkTSpace tangent; the
-       * internal bitangent basis keeps the native TangentNode. */
-      return source.string_inputs.at("space") == tangent_cycles_normal_basis_space ?
-                 lowered->output("Tangent") :
-                 lowered->output("Vector");
-    }
-    if (source.nodedef == usdprimvarreader_vector3_id) {
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == texcoord_vector3_id) {
-      return lowered->output("UV");
-    }
   }
   if (source.nodedef == randomcolor_float_id || source.nodedef == randomcolor_integer_id) {
     return lowered->output("Color");
@@ -15133,7 +14649,6 @@ ShaderOutput *lowered_output(const Link &link,
     }
     if (source.nodedef == image_color4_id || source.nodedef == tiledimage_color4_id ||
         source.nodedef == constant_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
-        source.nodedef == geompropvalue_color4_id ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()) ||
         source.nodedef == convert_float_color4_id || source.nodedef == convert_boolean_color4_id ||
         source.nodedef == convert_integer_color4_id ||
@@ -15186,8 +14701,7 @@ ShaderOutput *lowered_output(const Link &link,
     if (native_noise_or_fractal_output_type(source.nodedef) == Type::Vector4) {
       return lowered->output("Vector");
     }
-    if (source.nodedef == constant_vector4_id || source.nodedef == geompropvalue_vector4_id ||
-        source.nodedef == usd_primvar_reader_vector4_id ||
+    if (source.nodedef == constant_vector4_id ||
         source.nodedef == convert_vector3_vector4_id ||
         source.nodedef == convert_color3_vector4_id ||
         source.nodedef == convert_vector2_vector4_id ||
@@ -15206,8 +14720,7 @@ ShaderOutput *lowered_output(const Link &link,
     }
   }
   if (link.type == Type::Boolean) {
-    if (source.nodedef == constant_boolean_id || source.nodedef == geompropvalue_boolean_id ||
-        source.nodedef == usd_primvar_reader_boolean_id || is_logical_boolean(source.nodedef) ||
+    if (source.nodedef == constant_boolean_id || is_logical_boolean(source.nodedef) ||
         source.nodedef == convert_integer_boolean_id ||
         is_boolean_result_conditional(source.nodedef) ||
         (source.nodedef == dot_boolean_id && source.links.empty()) ||
@@ -15216,12 +14729,6 @@ ShaderOutput *lowered_output(const Link &link,
         (is_boolean_predicate_conditional(source.nodedef) &&
          boolean_predicate_conditional_output_type(source.nodedef) == Type::Boolean))
     {
-      if ((source.nodedef == geompropvalue_boolean_id ||
-           source.nodedef == usd_primvar_reader_boolean_id) &&
-          source.links.contains("fallback"))
-      {
-        return lowered_nodes.at(link.source_node + ".fallback_result")->output("Value");
-      }
       /* ND_ifequal_booleanB has only Boolean predicate inputs. Its output is the
        * live comparison, including connected constant and varying operands; the
        * '.float' value node only carries the literal-literal result. */
@@ -15240,8 +14747,7 @@ ShaderOutput *lowered_output(const Link &link,
     }
   }
   if (link.type == Type::Integer) {
-    if (source.nodedef == constant_integer_id || source.nodedef == geompropvalue_integer_id ||
-        source.nodedef == usd_primvar_reader_integer_id || is_integer_math(source.nodedef) ||
+    if (source.nodedef == constant_integer_id || is_integer_math(source.nodedef) ||
         source.nodedef == convert_boolean_integer_id ||
         is_integer_result_conditional(source.nodedef) ||
         (source.nodedef == dot_integer_id && source.links.empty()) ||
@@ -15289,17 +14795,14 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   /* Registered NodeDefs with the sidecar hook resolve their alpha through
    * the registry; every other id falls through to the chain below
    * unchanged. A registering family must verify that no branch above its
-   * old position in this chain can match its ids (verified for triplanar:
-   * every earlier branch gates on explicit non-triplanar ids or on
-   * is_linked_attribute_fallback's explicit id list). */
+   * old position in this chain can match its ids (verified for triplanar
+   * and for the geometric family: every earlier branch gates on explicit
+   * ids outside the registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_color4_alpha)
   {
     return handlers->lowered_color4_alpha(
         link, source, ResolveContext{nodes_by_name, lowered_nodes});
-  }
-  if (is_linked_attribute_fallback(source) && primary_output_type(source) == Type::Color4) {
-    return lowered_nodes.at(link.source_node + ".fallback_result_w")->output("Value");
   }
   if (source.nodedef == dot_color4_id) {
     if (source.links.contains("in")) {
@@ -15354,12 +14857,6 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   }
   if (source.nodedef == hextiledimage_color4_id) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == geompropvalue_color4_id) {
-    /* AttributeNode's "Alpha" output is a genuine per-element read of the
-     * same named attribute as "Color", not a fabricated constant -- see the
-     * geompropvalue_color4_id comment above and its lowering below. */
-    return lowered_nodes.at(link.source_node)->output("Alpha");
   }
   if (source.nodedef == constant_color4_id) {
     if (const auto value = source.links.find("value"); value != source.links.end()) {
@@ -15420,15 +14917,13 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   /* Registered NodeDefs with the sidecar hook resolve their W through the
    * registry; every other id falls through to the chain below unchanged.
    * A registering family must verify that no branch above its old position
-   * in this chain can match its ids (verified for triplanar: every earlier
-   * branch gates on explicit non-triplanar ids or id lists). */
+   * in this chain can match its ids (verified for triplanar and for the
+   * geometric family: every earlier branch gates on explicit ids outside
+   * the registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_vector4_w)
   {
     return handlers->lowered_vector4_w(link, source, ResolveContext{nodes_by_name, lowered_nodes});
-  }
-  if (is_linked_attribute_fallback(source) && primary_output_type(source) == Type::Vector4) {
-    return lowered_nodes.at(link.source_node + ".fallback_result_w")->output("Value");
   }
   if (source.nodedef == dot_vector4_id && source.links.contains("in")) {
     return lowered_vector4_w_output(source.links.at("in"), nodes_by_name, lowered_nodes);
@@ -15445,11 +14940,6 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   }
   if (source.nodedef == normalize_vector4_id) {
     return lowered_nodes.at(link.source_node + ".W")->output("Value");
-  }
-  if (source.nodedef == geompropvalue_vector4_id ||
-      source.nodedef == usd_primvar_reader_vector4_id)
-  {
-    return lowered_nodes.at(link.source_node)->output("Alpha");
   }
   if (source.nodedef == constant_vector4_id || source.nodedef == image_vector4_id ||
       source.nodedef == tiledimage_vector4_id || source.nodedef == convert_vector3_vector4_id ||
@@ -16170,138 +15660,13 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, result);
       continue;
     }
-    if ((node.nodedef == geompropvalue_boolean_id ||
-         node.nodedef == usd_primvar_reader_boolean_id) &&
-        node.links.contains("fallback"))
-    {
-      /* Batch 16: per-point fallback select without a presence output. Two
-       * readers of the same primvar with constant fallbacks 0 and 1 agree
-       * wherever it exists and differ by exactly 1 where it is absent, so
-       *   out = A0 + (A1 - A0) * fallback
-       * is the primvar value when present and the linked fallback when not. */
-      const char *name_input = node.nodedef == geompropvalue_boolean_id ? "geomprop" : "varname";
-      AttributeNode *readers[2];
-      for (int i = 0; i < 2; i++) {
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        attribute->name = i == 0 ? node.name : node.name + ".fallback_one";
-        attribute->set_attribute(ustring(node.string_inputs.at(name_input)));
-        attribute->set_use_fallback(true);
-        attribute->set_fallback_color(make_float3(float(i)));
-        attribute->set_fallback_alpha(float(i));
-        lowered_nodes.emplace(attribute->name, attribute);
-        readers[i] = attribute;
-      }
-      MathNode *absent = graph->create_node<MathNode>();
-      absent->name = node.name + ".fallback_absent";
-      absent->set_math_type(NODE_MATH_SUBTRACT);
-      graph->connect(readers[1]->output("Fac"), absent->input("Value1"));
-      graph->connect(readers[0]->output("Fac"), absent->input("Value2"));
-      MathNode *selected = graph->create_node<MathNode>();
-      selected->name = node.name + ".fallback_selected";
-      selected->set_math_type(NODE_MATH_MULTIPLY);
-      graph->connect(absent->output("Value"), selected->input("Value1"));
-      MathNode *result = graph->create_node<MathNode>();
-      result->name = node.name + ".fallback_result";
-      result->set_math_type(NODE_MATH_ADD);
-      graph->connect(readers[0]->output("Fac"), result->input("Value1"));
-      graph->connect(selected->output("Value"), result->input("Value2"));
-      for (MathNode *math : {absent, selected, result}) {
-        lowered_nodes.emplace(math->name, math);
-      }
-      continue;
-    }
-    if (is_linked_attribute_fallback(node)) {
-      /* Batch 29: per-point fallback select without a presence output, as the
-       * Batch 16 Boolean form: two readers of the same attribute with constant
-       * fallbacks 0 and 1 agree wherever it exists; their Alpha differs by
-       * exactly 1 where it is absent, so
-       *   out = A0 + absent * fallback
-       * is the attribute value when present and the linked fallback when not.
-       * (The private candidate used a stock AttributeNode "Exists" output; this
-       * lineage keeps stock files unchanged.) */
-      const Type type = primary_output_type(node);
-      const bool geomprop = node.nodedef == geompropvalue_float_id ||
-                            node.nodedef == geompropvalue_vector2_id ||
-                            node.nodedef == geompropvalue_color3_id ||
-                            node.nodedef == geompropvalue_color4_id ||
-                            node.nodedef == geompropvalue_vector3_id ||
-                            node.nodedef == geompropvalue_vector4_id;
-      for (int i = 0; i < 2; i++) {
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        attribute->name = i == 0 ? node.name : node.name + ".fallback_one";
-        attribute->set_attribute(
-            ustring(node.string_inputs.at(geomprop ? "geomprop" : "varname")));
-        attribute->set_use_fallback(true);
-        attribute->set_fallback_color(make_float3(float(i)));
-        attribute->set_fallback_alpha(float(i));
-        lowered_nodes.emplace(attribute->name, attribute);
-      }
-      MathNode *absent = graph->create_node<MathNode>();
-      absent->name = node.name + ".fallback_absent";
-      absent->set_math_type(NODE_MATH_SUBTRACT);
-      lowered_nodes.emplace(absent->name, absent);
-      if (type == Type::Float) {
-        for (const auto &[suffix, math_type] :
-             {std::pair{".fallback_selected", NODE_MATH_MULTIPLY},
-              std::pair{".fallback_result", NODE_MATH_ADD}})
-        {
-          MathNode *math = graph->create_node<MathNode>();
-          math->name = node.name + suffix;
-          math->set_math_type(math_type);
-          lowered_nodes.emplace(math->name, math);
-        }
-      }
-      else {
-        for (const auto &[suffix, math_type] :
-             {std::pair{".fallback_selected", NODE_VECTOR_MATH_MULTIPLY},
-              std::pair{".fallback_result", NODE_VECTOR_MATH_ADD}})
-        {
-          VectorMathNode *math = graph->create_node<VectorMathNode>();
-          math->name = node.name + suffix;
-          math->set_math_type(math_type);
-          lowered_nodes.emplace(math->name, math);
-        }
-        if (type == Type::Color4 || type == Type::Vector4) {
-          for (const auto &[suffix, math_type] :
-               {std::pair{".fallback_selected_w", NODE_MATH_MULTIPLY},
-                std::pair{".fallback_result_w", NODE_MATH_ADD}})
-          {
-            MathNode *math = graph->create_node<MathNode>();
-            math->name = node.name + suffix;
-            math->set_math_type(math_type);
-            lowered_nodes.emplace(math->name, math);
-          }
-        }
-      }
-      continue;
-    }
-    if (is_fallback_attribute_reader(node)) {
-      const Type type = primary_output_type(node);
-      AttributeNode *attribute = graph->create_node<AttributeNode>();
-      attribute->set_use_materialx_exact(true);
-      const bool geomprop = node.nodedef == geompropvalue_float_id ||
-                            node.nodedef == geompropvalue_color3_id ||
-                            node.nodedef == geompropvalue_color4_id ||
-                            node.nodedef == geompropvalue_vector2_id ||
-                            node.nodedef == geompropvalue_vector3_id ||
-                            node.nodedef == geompropvalue_vector4_id ||
-                            node.nodedef == geompropvalue_boolean_id ||
-                            node.nodedef == geompropvalue_integer_id;
-      attribute->name = node.name;
-      attribute->set_attribute(ustring(node.string_inputs.at(geomprop ? "geomprop" : "varname")));
-      set_attribute_fallback(node, type, attribute);
-      lowered_nodes.emplace(node.name, attribute);
-      continue;
-    }
-    if (is_integer_word_leaf(node) || is_varying_add_integer(node)) {
+    if (is_varying_add_integer(node)) {
       /* Batch 39 (port of certified private host 1d8236a9, exact-words add):
        * an Int32 never passes through one Float32. Each value is the pair
        * (high, low), high = floor(v / 65536) in [-32768, 32767] and low in
        * [0, 65535], both exact in Float32, exposed as "<name>.i32.high" /
-       * "<name>.i32.low" (MathNode "Value"). A word leaf reads the add-on's
-       * private float3 word attribute (x = high, y = low). A varying add sums
+       * "<name>.i32.low" (MathNode "Value"). (The attested word-leaf readers
+       * of this transport lower in lower_geometric.cpp.) A varying add sums
        * the words: low_sum = l1 + l2 in [0, 131070], carry = low_sum > 65535,
        * low = low_sum - 65536 carry, high = h1 + h2 + carry in [-65536, 65535],
        * then wraps high into [-32768, 32767] (two's-complement Int32 add).
@@ -16317,73 +15682,54 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(math->name, math);
         return math;
       };
-      if (is_integer_word_leaf(node)) {
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        attribute->name = node.name;
-        attribute->set_attribute(ustring(node.string_inputs.at("mx_private_words_out")));
-        lowered_nodes.emplace(node.name, attribute);
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        separate->name = node.name + ".i32.separate";
-        lowered_nodes.emplace(separate->name, separate);
-        graph->connect(attribute->output("Vector"), separate->input("Vector"));
-        MathNode *high = make_math(".i32.high", NODE_MATH_ADD);
-        high->set_value2(0.0f);
-        graph->connect(separate->output("X"), high->input("Value1"));
-        MathNode *low = make_math(".i32.low", NODE_MATH_ADD);
-        low->set_value2(0.0f);
-        graph->connect(separate->output("Y"), low->input("Value1"));
-      }
-      else {
-        MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-        integer->name = node.name;
-        integer->set_depth(0);
-        lowered_nodes.emplace(node.name, integer);
-        for (const char *port : {"in1", "in2"}) {
-          if (const auto literal = node.int_inputs.find(port); literal != node.int_inputs.end()) {
-            const std::pair<float, float> split = integer_words(literal->second);
-            for (const auto &[part, value] :
-                 {std::pair{".high", split.first}, std::pair{".low", split.second}})
-            {
-              ValueNode *word = graph->create_node<ValueNode>();
-              word->name = node.name + ".i32." + port + part;
-              word->set_value(value);
-              lowered_nodes.emplace(word->name, word);
-            }
+      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
+      integer->name = node.name;
+      integer->set_depth(0);
+      lowered_nodes.emplace(node.name, integer);
+      for (const char *port : {"in1", "in2"}) {
+        if (const auto literal = node.int_inputs.find(port); literal != node.int_inputs.end()) {
+          const std::pair<float, float> split = integer_words(literal->second);
+          for (const auto &[part, value] :
+               {std::pair{".high", split.first}, std::pair{".low", split.second}})
+          {
+            ValueNode *word = graph->create_node<ValueNode>();
+            word->name = node.name + ".i32." + port + part;
+            word->set_value(value);
+            lowered_nodes.emplace(word->name, word);
           }
         }
-        make_math(".i32.low_sum", NODE_MATH_ADD);
-        MathNode *carry = make_math(".i32.carry", NODE_MATH_GREATER_THAN);
-        carry->set_value2(65535.5f);
-        MathNode *carry_scaled = make_math(".i32.carry_scaled", NODE_MATH_MULTIPLY);
-        carry_scaled->set_value2(65536.0f);
-        graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
-                       carry->input("Value1"));
-        graph->connect(carry->output("Value"), carry_scaled->input("Value1"));
-        MathNode *low = make_math(".i32.low", NODE_MATH_SUBTRACT);
-        graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
-                       low->input("Value1"));
-        graph->connect(carry_scaled->output("Value"), low->input("Value2"));
-        MathNode *high_sum = make_math(".i32.high_sum", NODE_MATH_ADD);
-        MathNode *high_carry = make_math(".i32.high_carry", NODE_MATH_ADD);
-        graph->connect(high_sum->output("Value"), high_carry->input("Value1"));
-        graph->connect(carry->output("Value"), high_carry->input("Value2"));
-        MathNode *over = make_math(".i32.wrap_over", NODE_MATH_GREATER_THAN);
-        over->set_value2(32767.5f);
-        graph->connect(high_carry->output("Value"), over->input("Value1"));
-        MathNode *under = make_math(".i32.wrap_under", NODE_MATH_LESS_THAN);
-        under->set_value2(-32768.5f);
-        graph->connect(high_carry->output("Value"), under->input("Value1"));
-        MathNode *direction = make_math(".i32.wrap_direction", NODE_MATH_SUBTRACT);
-        graph->connect(under->output("Value"), direction->input("Value1"));
-        graph->connect(over->output("Value"), direction->input("Value2"));
-        MathNode *shift = make_math(".i32.wrap_shift", NODE_MATH_MULTIPLY);
-        shift->set_value2(65536.0f);
-        graph->connect(direction->output("Value"), shift->input("Value1"));
-        MathNode *high = make_math(".i32.high", NODE_MATH_ADD);
-        graph->connect(high_carry->output("Value"), high->input("Value1"));
-        graph->connect(shift->output("Value"), high->input("Value2"));
       }
+      make_math(".i32.low_sum", NODE_MATH_ADD);
+      MathNode *carry = make_math(".i32.carry", NODE_MATH_GREATER_THAN);
+      carry->set_value2(65535.5f);
+      MathNode *carry_scaled = make_math(".i32.carry_scaled", NODE_MATH_MULTIPLY);
+      carry_scaled->set_value2(65536.0f);
+      graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
+                     carry->input("Value1"));
+      graph->connect(carry->output("Value"), carry_scaled->input("Value1"));
+      MathNode *low = make_math(".i32.low", NODE_MATH_SUBTRACT);
+      graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
+                     low->input("Value1"));
+      graph->connect(carry_scaled->output("Value"), low->input("Value2"));
+      MathNode *high_sum = make_math(".i32.high_sum", NODE_MATH_ADD);
+      MathNode *high_carry = make_math(".i32.high_carry", NODE_MATH_ADD);
+      graph->connect(high_sum->output("Value"), high_carry->input("Value1"));
+      graph->connect(carry->output("Value"), high_carry->input("Value2"));
+      MathNode *over = make_math(".i32.wrap_over", NODE_MATH_GREATER_THAN);
+      over->set_value2(32767.5f);
+      graph->connect(high_carry->output("Value"), over->input("Value1"));
+      MathNode *under = make_math(".i32.wrap_under", NODE_MATH_LESS_THAN);
+      under->set_value2(-32768.5f);
+      graph->connect(high_carry->output("Value"), under->input("Value1"));
+      MathNode *direction = make_math(".i32.wrap_direction", NODE_MATH_SUBTRACT);
+      graph->connect(under->output("Value"), direction->input("Value1"));
+      graph->connect(over->output("Value"), direction->input("Value2"));
+      MathNode *shift = make_math(".i32.wrap_shift", NODE_MATH_MULTIPLY);
+      shift->set_value2(65536.0f);
+      graph->connect(direction->output("Value"), shift->input("Value1"));
+      MathNode *high = make_math(".i32.high", NODE_MATH_ADD);
+      graph->connect(high_carry->output("Value"), high->input("Value1"));
+      graph->connect(shift->output("Value"), high->input("Value2"));
       MathNode *scale = make_math(".i32.float_high", NODE_MATH_MULTIPLY);
       scale->set_value2(65536.0f);
       graph->connect(lowered_nodes.at(node.name + ".i32.high")->output("Value"),
@@ -21934,23 +21280,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
      * identically while the terminal `else` below (a ~1000-line nested
      * dispatch of its own) stays put instead of being duplicated. */
     if (lowered == nullptr) {
-      if (node.nodedef == geompropvalue_boolean_id || node.nodedef == geompropvalue_integer_id ||
-          node.nodedef == geompropvalue_vector4_id ||
-          node.nodedef == usd_primvar_reader_boolean_id ||
-          node.nodedef == usd_primvar_reader_integer_id ||
-          node.nodedef == usd_primvar_reader_vector4_id)
-      {
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        const char *input_name = (node.nodedef == geompropvalue_boolean_id ||
-                                  node.nodedef == geompropvalue_integer_id ||
-                                  node.nodedef == geompropvalue_vector4_id) ?
-                                     "geomprop" :
-                                     "varname";
-        attribute->set_attribute(ustring(node.string_inputs.at(input_name)));
-        lowered = attribute;
-      }
-      else if (node.nodedef == constant_boolean_id) {
+      if (node.nodedef == constant_boolean_id) {
         /* Task 5: boolean exact-domain observation. `MixNode::use_clamp` is
          * a genuine native `SocketType::BOOLEAN` field (declared with the
          * `SOCKET_BOOLEAN` macro, stored and read back as `bool`, never
@@ -22257,142 +21587,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           separate->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
         }
         lowered = separate;
-      }
-      else if (node.nodedef == geompropvalue_vector2_id || node.nodedef == texcoord_vector2_id) {
-        UVMapNode *uv_map = graph->create_node<UVMapNode>();
-        uv_map->set_attribute(ustring(node.nodedef == texcoord_vector2_id ?
-                                          texcoord_attribute_name(node.int_inputs.at("index")) :
-                                          node.string_inputs.at("geomprop")));
-        lowered = uv_map;
-      }
-      else if (node.nodedef == geompropvalue_float_id || node.nodedef == geompropvalue_color3_id ||
-               node.nodedef == geompropvalue_color4_id)
-      {
-        /* AttributeNode natively exposes both "Color" and "Alpha" on the one
-         * named attribute (see NODE_DEFINE(AttributeNode), scene/shader_nodes.cpp)
-         * -- Color4's alpha channel is resolved straight off this same node by
-         * lowered_color4_alpha_output(), no separate literal/CombineColorNode
-         * needed. */
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        attribute->set_attribute(ustring(node.string_inputs.at("geomprop")));
-        lowered = attribute;
-      }
-      else if (node.nodedef == geompropvalue_vector3_id) {
-        lowered = graph->create_node<GeometryNode>();
-      }
-      else if (node.nodedef == normal_vector3_id || node.nodedef == position_vector3_id) {
-        /* Geometric-source observation. GeometryNode's Position/Normal outputs are world space;
-         * TextureCoordinateNode's Object/Normal outputs are object space.
-         *
-         * Use the direct TextureCoordinateNode object-space sockets rather than
-         * a post GeometryNode transform so the compiled node records a distinct
-         * space-specific producer. */
-        const auto space = node.string_inputs.find("space");
-        if (space != node.string_inputs.end() && geometric_space_is_object(space->second)) {
-          lowered = graph->create_node<TextureCoordinateNode>();
-        }
-        else {
-          lowered = graph->create_node<GeometryNode>();
-        }
-      }
-      else if (node.nodedef == viewdirection_vector3_id) {
-        /* Batch 12: MaterialX viewdirection is the direction FROM the camera TO
-         * the shading point: genglsl normalize(P_world - u_viewPosition), and
-         * OSL's I (OSL spec: "pointing from the viewing position to P"), which
-         * NG_facingratio_float negates (-dot(V, N) > 0 on a front face).
-         * Cycles' GeometryNode "Incoming" is sd->wi, pointing from the shading
-         * point TOWARD the viewer (Cycles' own OSL also binds I = sd->wi, which
-         * is why genosl looked sign-free), so V = -Incoming.
-         * space="object": world->object vector transform (linear part, no
-         * normalization) of -Incoming (batch 10). */
-        GeometryNode *geometry = graph->create_node<GeometryNode>();
-        geometry->name = node.name + ".world";
-        lowered_nodes.emplace(geometry->name, geometry);
-        VectorMathNode *negate = graph->create_node<VectorMathNode>();
-        negate->name = node.name + ".negate";
-        negate->set_math_type(NODE_VECTOR_MATH_SCALE);
-        negate->set_scale(-1.0f);
-        graph->connect(geometry->output("Incoming"), negate->input("Vector1"));
-        if (node.string_inputs.at("space") == "object") {
-          lowered_nodes.emplace(negate->name, negate);
-          VectorTransformNode *transform = graph->create_node<VectorTransformNode>();
-          transform->set_transform_type(NODE_VECTOR_TRANSFORM_TYPE_VECTOR);
-          transform->set_convert_from(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_WORLD);
-          transform->set_convert_to(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT);
-          graph->connect(negate->output("Vector"), transform->input("Vector"));
-          lowered = transform;
-        }
-        else {
-          lowered = negate;
-        }
-      }
-      else if (node.nodedef == tangent_vector3_id) {
-        /* Batch 13 (b11x L0/K0/V0, non-uniform object scale): MaterialX's
-         * tangent is the mesh (MikkTSpace) tangent transformed as a DIRECTION
-         * and normalized -- genglsl normalize(u_worldMatrix * vec4(T, 0)) for
-         * space="world", normalize(T) for "object". Cycles' TangentNode applies
-         * the NORMAL transform (inverse transpose) and re-orthogonalizes against
-         * N, which differs under non-uniform scale. Read the raw object-space
-         * "<uv>.tangent" attribute (which also requests the MikkTSpace
-         * generation), then VectorTransform(VECTOR, object->world) for world
-         * space, then normalize. Cycles keeps the tangent attribute in object
-         * space even when static transforms are applied to the mesh, and its
-         * object transform is not reset, so this holds in both cases. */
-        const int index = node.int_inputs.at("index");
-        if (node.string_inputs.at("space") == tangent_cycles_normal_basis_space) {
-          /* Internal (reader ND_bitangent_vector3 expansion only): Cycles'
-           * normal-transformed, N-orthogonalized UV tangent. cross(N, T) of two
-           * normal-transformed vectors is the direction-transformed MikkTSpace
-           * bitangent, so the bitangent keeps this basis (b11x PASS 9/9). */
-          TangentNode *tangent = graph->create_node<TangentNode>();
-          tangent->set_direction_type(NODE_TANGENT_UVMAP);
-          tangent->set_attribute(ustring(texcoord_attribute_name(index)));
-          lowered = tangent;
-        }
-        else {
-          AttributeNode *attribute = graph->create_node<AttributeNode>();
-          attribute->set_use_materialx_exact(true);
-          attribute->name = node.name + ".attribute";
-          /* Index 0 is the default UV set: its tangent is the standard
-           * ATTR_STD_UV_TANGENT ("tangent"), as TangentNode with no attribute. */
-          const string uv_name = texcoord_attribute_name(index);
-          attribute->set_attribute(
-              ustring(uv_name.empty() ? string("tangent") : uv_name + ".tangent"));
-          lowered_nodes.emplace(attribute->name, attribute);
-          ShaderOutput *direction = attribute->output("Vector");
-          if (node.string_inputs.at("space") != "object") {
-            VectorTransformNode *transform = graph->create_node<VectorTransformNode>();
-            transform->name = node.name + ".world";
-            transform->set_transform_type(NODE_VECTOR_TRANSFORM_TYPE_VECTOR);
-            transform->set_convert_from(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT);
-            transform->set_convert_to(NODE_VECTOR_TRANSFORM_CONVERT_SPACE_WORLD);
-            lowered_nodes.emplace(transform->name, transform);
-            graph->connect(direction, transform->input("Vector"));
-            direction = transform->output("Vector");
-          }
-          VectorMathNode *normalize = graph->create_node<VectorMathNode>();
-          normalize->set_math_type(NODE_VECTOR_MATH_NORMALIZE);
-          graph->connect(direction, normalize->input("Vector1"));
-          lowered = normalize;
-        }
-      }
-      else if (node.nodedef == usdprimvarreader_float_id ||
-               node.nodedef == usdprimvarreader_vector2_id ||
-               node.nodedef == usdprimvarreader_vector3_id)
-      {
-        /* Generic named-primvar read -- the same AttributeNode used for
-         * ND_geompropvalue_float/_color3/_color4 above, just addressed by the
-         * nodedef's own literal 'varname' rather than 'geomprop'. */
-        AttributeNode *attribute = graph->create_node<AttributeNode>();
-        attribute->set_use_materialx_exact(true);
-        attribute->set_attribute(ustring(node.string_inputs.at("varname")));
-        lowered = attribute;
-      }
-      else if (node.nodedef == texcoord_vector3_id) {
-        UVMapNode *uv_map = graph->create_node<UVMapNode>();
-        uv_map->set_attribute(ustring(node.string_inputs.at("geomprop")));
-        lowered = uv_map;
       }
       else if (node.nodedef == transformnormal_vector3_id &&
                node.string_inputs.at("fromspace") == node.string_inputs.at("tospace"))
@@ -27083,55 +26277,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_linked_attribute_fallback(node)) {
-      const Type type = primary_output_type(node);
-      const auto at = [&](const char *suffix) { return lowered_nodes.at(node.name + suffix); };
-      ShaderNode *zero = lowered_nodes.at(node.name);
-      ShaderNode *one = at(".fallback_one");
-      graph->connect(one->output("Alpha"), at(".fallback_absent")->input("Value1"));
-      graph->connect(zero->output("Alpha"), at(".fallback_absent")->input("Value2"));
-      ShaderOutput *fallback = lowered_output(
-          node.links.at("fallback"), nodes_by_name, lowered_nodes);
-      if (type == Type::Float) {
-        graph->connect(fallback, at(".fallback_selected")->input("Value1"));
-        graph->connect(at(".fallback_absent")->output("Value"),
-                       at(".fallback_selected")->input("Value2"));
-        graph->connect(zero->output("Fac"), at(".fallback_result")->input("Value1"));
-        graph->connect(at(".fallback_selected")->output("Value"),
-                       at(".fallback_result")->input("Value2"));
-        continue;
-      }
-      const bool color = type == Type::Color3 || type == Type::Color4;
-      graph->connect(fallback, at(".fallback_selected")->input("Vector1"));
-      graph->connect(at(".fallback_absent")->output("Value"),
-                     at(".fallback_selected")->input("Vector2"));
-      graph->connect(zero->output(color ? "Color" : "Vector"),
-                     at(".fallback_result")->input("Vector1"));
-      graph->connect(at(".fallback_selected")->output("Vector"),
-                     at(".fallback_result")->input("Vector2"));
-      if (type == Type::Color4 || type == Type::Vector4) {
-        graph->connect(
-            type == Type::Color4 ?
-                lowered_color4_alpha_output(
-                    node.links.at("fallback"), nodes_by_name, lowered_nodes) :
-                lowered_vector4_w_output(node.links.at("fallback"), nodes_by_name, lowered_nodes),
-            at(".fallback_selected_w")->input("Value1"));
-        graph->connect(at(".fallback_absent")->output("Value"),
-                       at(".fallback_selected_w")->input("Value2"));
-        graph->connect(zero->output("Alpha"), at(".fallback_result_w")->input("Value1"));
-        graph->connect(at(".fallback_selected_w")->output("Value"),
-                       at(".fallback_result_w")->input("Value2"));
-      }
-      continue;
-    }
-    if ((node.nodedef == geompropvalue_boolean_id ||
-         node.nodedef == usd_primvar_reader_boolean_id) &&
-        node.links.contains("fallback"))
-    {
-      graph->connect(lowered_output(node.links.at("fallback"), nodes_by_name, lowered_nodes),
-                     lowered_nodes.at(node.name + ".fallback_selected")->input("Value2"));
-      continue;
-    }
     if (node.nodedef == latlongimage_id) {
       ShaderNode *viewdir = lowered_nodes.at(node.name + ".viewdir");
       ShaderNode *angle_xz = lowered_nodes.at(node.name + ".angle_xz");

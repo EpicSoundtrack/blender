@@ -223,6 +223,21 @@ bool core_read_literal_vector2_input(const pxr::UsdShadeShader &shader,
                                      Node *node,
                                      string *error_message);
 string core_texcoord_attribute_name(int index);
+bool core_read_string_value_input(const pxr::UsdShadeInput &input,
+                                  const string &consumer_nodedef,
+                                  const char *input_name,
+                                  bool require_non_empty,
+                                  string *value,
+                                  string *error_message);
+bool core_read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
+                                      const string &nodedef,
+                                      const char *name,
+                                      int *value,
+                                      string *error_message);
+bool core_read_projected_uniform_float_name(const pxr::UsdShadeShader &consumer,
+                                            string *value,
+                                            bool *handled,
+                                            string *error_message);
 bool core_read_vector3_operand(const pxr::UsdShadeShader &shader,
                                const string &nodedef,
                                const char *input_name,

@@ -12,6 +12,7 @@ set(INC_SYS
 set(SRC
   authority.cpp
   graph.cpp
+  lower_geometric.cpp
   lower_noise.cpp
   lower_ramps.cpp
   lower_shapes2d.cpp
@@ -36,6 +37,7 @@ set(LIB
 if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
+    read_geometric.cpp
     read_noise.cpp
     read_ramps.cpp
     read_shapes2d.cpp

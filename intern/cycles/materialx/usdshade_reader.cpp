@@ -484,18 +484,14 @@ constexpr const char *safepower_color3_id = "ND_safepower_color3";
 constexpr const char *safepower_color3fa_id = "ND_safepower_color3FA";
 constexpr const char *extract_color3_id = "ND_extract_color3";
 constexpr const char *geompropvalue_float_id = "ND_geompropvalue_float";
-constexpr const char *geompropvalue_color3_id = "ND_geompropvalue_color3";
 constexpr const char *geompropvalue_vector2_id = "ND_geompropvalue_vector2";
-constexpr const char *geompropvalue_vector3_id = "ND_geompropvalue_vector3";
 /** MaterialX stdlib_defs.mtlx declares ND_geompropvalue_boolean/integer/vector4
  *  with uniform string "geomprop", typed "default", and typed "out". Cycles'
  *  AttributeNode reads Blender attributes for float/bool/int/vector payloads;
  *  Blender's attribute sync converts bool and int custom data to float storage
  *  (see intern/cycles/blender/attribute_convert.h), matching MaterialX's own
  *  bool/int -> float -> color3 convert nodegraphs for display use. */
-constexpr const char *geompropvalue_boolean_id = "ND_geompropvalue_boolean";
 constexpr const char *geompropvalue_integer_id = "ND_geompropvalue_integer";
-constexpr const char *geompropvalue_vector4_id = "ND_geompropvalue_vector4";
 /**
  * geometric_primvar_source_admission: real stdlib_defs.mtlx nodedefs for the
  * geometric-source family (<tangent>/<bitangent>, <texcoord>, <bump>) plus
@@ -519,13 +515,7 @@ constexpr const char *geompropvalue_vector4_id = "ND_geompropvalue_vector4";
  * reader's single-value Link model does not yet support; neither is a
  * verified honest mapping, so neither gets a proxy/substitute lowering.
  */
-constexpr const char *usdprimvarreader_float_id = "ND_UsdPrimvarReader_float";
-constexpr const char *usdprimvarreader_vector2_id = "ND_UsdPrimvarReader_vector2";
-constexpr const char *usdprimvarreader_vector3_id = "ND_UsdPrimvarReader_vector3";
 constexpr const char *tangent_vector3_id = "ND_tangent_vector3";
-constexpr const char *bitangent_vector3_id = "ND_bitangent_vector3";
-constexpr const char *texcoord_vector2_id = "ND_texcoord_vector2";
-constexpr const char *texcoord_vector3_id = "ND_texcoord_vector3";
 /** nprlib_defs.mtlx ND_viewdirection_vector3: `space` defaults to "world"
  *  (unlike normal/position/tangent/bitangent, whose stdlib default is
  *  "object"). Its genosl implementation is `transform({{space}}, I)` with
@@ -541,28 +531,6 @@ constexpr const char *viewdirection_vector3_id = "ND_viewdirection_vector3";
 constexpr const char *facingratio_float_id = "ND_facingratio_float";
 constexpr const char *gooch_shade_id = "ND_gooch_shade";
 constexpr const char *bump_vector3_id = "ND_bump_vector3";
-/**
- * <geompropvalue> with an authored color4 'geomprop' (stdlib_defs.mtlx
- * ND_geompropvalue_color4: uniform string "geomprop" + color4 "default",
- * output color4 "out") -- same shape as ND_geompropvalue_color3 above, one
- * component wider.
- */
-constexpr const char *geompropvalue_color4_id = "ND_geompropvalue_color4";
-/**
- * <geomcolor> (stdlib_defs.mtlx ND_geomcolor_float/_color3/_color4): takes
- * only a uniform integer "index" (default 0), no geomprop string -- the
- * nodedef leaves which underlying geometric color primvar "index" selects
- * up to the target renderer. Lowered here by mapping the index to the same
- * geomprop-name convention Blender's own USD importer uses for vertex
- * colors ("displayColor" for the primary/index-0 color set; see
- * usdtokens::displayColor in source/blender/io/usd/intern/usd_reader_mesh.cc)
- * and reusing the existing ND_geompropvalue_{float,color3,color4} Cycles
- * lowering via that synthesized geomprop name -- see
- * geomcolor_attribute_name() below.
- */
-constexpr const char *geomcolor_float_id = "ND_geomcolor_float";
-constexpr const char *geomcolor_color3_id = "ND_geomcolor_color3";
-constexpr const char *geomcolor_color4_id = "ND_geomcolor_color4";
 /** Geometric-source observation (real gap closed): `ND_normal_vector3` and
  *  `ND_position_vector3` (stdlib_defs.mtlx, nodegroup="geometric"). Both
  *  declare a `space` parameter with enum {model, object, world}; only
@@ -577,7 +545,6 @@ constexpr const char *geomcolor_color4_id = "ND_geomcolor_color4";
  *  space -- has no Cycles equivalent at all) and fail closed with a named
  *  reason rather than silently substituting the world-space value. */
 constexpr const char *normal_vector3_id = "ND_normal_vector3";
-constexpr const char *position_vector3_id = "ND_position_vector3";
 constexpr const char *image_float_id = "ND_image_float";
 constexpr const char *image_color3_id = "ND_image_color3";
 constexpr const char *image_color4_id = "ND_image_color4";
@@ -828,9 +795,7 @@ constexpr const char *constant_vector3_id = "ND_constant_vector3";
  *  uniform string "varname", typed "fallback", and typed "out"; its own
  *  implementation nodegraphs forward varname/fallback to the matching
  *  ND_geompropvalue_* node. */
-constexpr const char *usd_primvar_reader_boolean_id = "ND_UsdPrimvarReader_boolean";
 constexpr const char *usd_primvar_reader_integer_id = "ND_UsdPrimvarReader_integer";
-constexpr const char *usd_primvar_reader_vector4_id = "ND_UsdPrimvarReader_vector4";
 constexpr const char *constant_vector2_id = "ND_constant_vector2";
 constexpr const char *combine2_vector2_id = "ND_combine2_vector2";
 constexpr const char *convert_vector3_vector2_id = "ND_convert_vector3_vector2";
@@ -2414,29 +2379,6 @@ bool read_uniform_integer_selector(const pxr::UsdShadeInput &input,
   return (literal.Get(value) && *value >= 0) || fail();
 }
 
-/* Uniform geometric 'space' string: literal, ND_constant_string link or
- * interface literal (read_string_value_input). Unauthored keeps *space. */
-bool read_geometric_space_input(const pxr::UsdShadeShader &shader,
-                                const string &nodedef,
-                                string *space,
-                                string *error_message)
-{
-  const pxr::UsdShadeInput space_input = shader.GetInput(pxr::TfToken("space"));
-  if (!space_input) {
-    return true;
-  }
-  string value;
-  if (space_input.GetTypeName() != pxr::SdfValueTypeNames->String ||
-      !read_string_value_input(space_input, nodedef, "space", false, &value, error_message))
-  {
-    set_error(error_message, nodedef + " requires a literal string 'space' input");
-    return false;
-  }
-  if (!value.empty()) {
-    *space = value;
-  }
-  return true;
-}
 
 /* Resolve only SDK filename/string constant and organization nodes. Uniform value
  * inputs may be linked; empty connection opinions are not unresolved links. */
@@ -2563,6 +2505,11 @@ bool read_uniform_filename_text(const pxr::UsdShadeInput &input,
 /* Descriptor-only Float-consumer admission. Public String connection remains intact.
  * Python's canonical/private verifier proves exact descriptor derivation; this
  * boundary independently validates typed ownership and static selector closure. */
+/* The geometric/primvar family reads in read_geometric.cpp; this resolver
+ * stays here because it rides on the file-internal string/filename
+ * constant-resolution services (read_uniform_filename_text, the extended
+ * connected_shader), reached from the family file through
+ * core_read_projected_uniform_float_name(). */
 bool read_projected_uniform_float_name(const pxr::UsdShadeShader &consumer,
                                        string *value,
                                        bool *handled,
@@ -3374,19 +3321,6 @@ bool color4_is_finite(const pxr::GfVec4f &value)
          std::isfinite(value[3]);
 }
 
-/**
- * ND_geomcolor_* has no 'geomprop' input to author -- only a uniform integer
- * "index" (stdlib_defs.mtlx, default 0). Cycles' AttributeNode lowering
- * (reused via ND_geompropvalue_{float,color3,color4}, see graph.cpp) needs a
- * named geomprop, so this maps "index" to the geomprop name Blender's USD
- * importer assigns vertex-color primvars: "displayColor" is the primary
- * color set (index 0); additional sets are disambiguated by appending the
- * index, matching how e.g. "displayColor1" would name a second set.
- */
-string geomcolor_attribute_name(const int index)
-{
-  return index == 0 ? string("displayColor") : string("displayColor") + std::to_string(index);
-}
 
 /**
  * ND_texcoord_vector2/_vector3 (stdlib_defs.mtlx) have no 'geomprop' input --
@@ -3402,221 +3336,9 @@ string texcoord_attribute_name(const int index)
   return index == 0 ? string() : string("st") + std::to_string(index);
 }
 
-bool read_literal_fallback_input(const pxr::UsdShadeShader &source,
-                                 const string &nodedef,
-                                 const char *input_name,
-                                 const Type type,
-                                 Node *node,
-                                 string *error_message)
-{
-  const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(input_name));
-  if (!input) {
-    return true;
-  }
-  /* A dangling authored connection must not become a literal or NodeDef
-   * default merely because HasConnectedSource() cannot resolve its target. */
-  if (composed_connection_count(input.GetAttr()) != 0) {
-    set_error(error_message, nodedef + " requires a literal '" + input_name + "' fallback");
-    return false;
-  }
-  /* The three USD primvar readers declare zero-valued fallback defaults in
-   * usd_preview_surface.mtlx. A typed but unassigned USD input has that same
-   * semantic value as a fully omitted input. Validate its type first. */
-  if (!input.GetAttr().HasAuthoredValueOpinion() &&
-      (nodedef == usdprimvarreader_float_id || nodedef == usdprimvarreader_vector2_id ||
-       nodedef == usdprimvarreader_vector3_id))
-  {
-    const bool type_matches = type == Type::Float ?
-                                  input.GetTypeName() == pxr::SdfValueTypeNames->Float :
-                              type == Type::Vector2 ?
-                                  input.GetTypeName() == pxr::SdfValueTypeNames->Float2 :
-                              type == Type::Vector3 ? is_usd_vector3_type(input.GetTypeName()) :
-                                                      false;
-    if (!type_matches) {
-      set_error(error_message,
-                nodedef + " requires correctly typed fallback '" + input_name + "'");
-      return false;
-    }
-    return true;
-  }
-  switch (type) {
-    case Type::Float: {
-      float value = 0.0f;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Float || !input.Get(&value) ||
-          !std::isfinite(value))
-      {
-        set_error(error_message, nodedef + " requires finite float fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_inputs["out"] = value;
-      return true;
-    }
-    case Type::Vector2: {
-      pxr::GfVec2f value;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Float2 || !input.Get(&value) ||
-          !std::isfinite(value[0]) || !std::isfinite(value[1]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite vector2 fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_vector2_inputs["out"] = make_float2(value[0], value[1]);
-      return true;
-    }
-    case Type::Vector3: {
-      pxr::GfVec3f value;
-      if (!is_usd_vector3_type(input.GetTypeName()) || !input.Get(&value) ||
-          !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite vector3 fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_vector3_inputs["out"] = make_float3(value[0], value[1], value[2]);
-      return true;
-    }
-    case Type::Color3: {
-      pxr::GfVec3f value;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Color3f || !input.Get(&value) ||
-          !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite color3 fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_color3_inputs["out"] = make_float3(value[0], value[1], value[2]);
-      return true;
-    }
-    case Type::Color4: {
-      pxr::GfVec4f value;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Color4f || !input.Get(&value) ||
-          !color4_is_finite(value))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite color4 fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_float4_inputs["out"] = make_float4(value[0], value[1], value[2], value[3]);
-      return true;
-    }
-    case Type::Vector4: {
-      pxr::GfVec4f value;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Float4 || !input.Get(&value) ||
-          !color4_is_finite(value))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite vector4 fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_vector4_inputs["out"] = make_float4(value[0], value[1], value[2], value[3]);
-      return true;
-    }
-    case Type::Boolean: {
-      bool value = false;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Bool || !input.Get(&value)) {
-        set_error(error_message, nodedef + " requires boolean fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_int_inputs["out"] = value ? 1 : 0;
-      return true;
-    }
-    case Type::Integer: {
-      int value = 0;
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Int || !input.Get(&value)) {
-        set_error(error_message, nodedef + " requires integer fallback '" + input_name + "'");
-        return false;
-      }
-      node->fallback_int_inputs["out"] = value;
-      return true;
-    }
-    default:
-      return true;
-  }
-}
 
-/* Batch 30: an attribute-reader name that names no primvar -- unvalued (the
- * NodeDef default "") or an authored literal "" (geomprop-boolean-empty-name,
- * integer sdk_materialized_empty_default). The reader's result is its fallback. */
-bool attribute_reader_name_is_empty(const pxr::UsdShadeInput &name_input)
-{
-  if (!name_input.GetAttr().HasAuthoredValueOpinion()) {
-    return true;
-  }
-  string name;
-  return name_input.Get(&name) && name.empty();
-}
 
-bool read_attribute_reader_name_input(const pxr::UsdShadeShader &source,
-                                      const string &nodedef,
-                                      const char *canonical_name,
-                                      string *value,
-                                      string *error_message)
-{
-  pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(canonical_name));
-  const char *input_name = canonical_name;
-  if (!input) {
-    input = source.GetInput(pxr::TfToken("attribute"));
-    input_name = "attribute";
-  }
-  return read_string_value_input(input, nodedef, input_name, true, value, error_message);
-}
 
-bool read_four_component_attribute_fallback_input(const pxr::UsdShadeShader &source,
-                                                  const string &nodedef,
-                                                  const char *canonical_name,
-                                                  const Type type,
-                                                  Node *node,
-                                                  string *error_message)
-{
-  const pxr::UsdShadeInput canonical = source.GetInput(pxr::TfToken(canonical_name));
-  const pxr::SdfValueTypeName expected_type = type == Type::Color4 ?
-                                                  pxr::SdfValueTypeNames->Color4f :
-                                                  pxr::SdfValueTypeNames->Float4;
-  if (canonical && canonical.GetTypeName() == expected_type) {
-    return read_literal_fallback_input(source, nodedef, canonical_name, type, node, error_message);
-  }
-
-  const pxr::UsdShadeInput fallback = source.GetInput(pxr::TfToken("fallback"));
-  if (!fallback) {
-    if (!canonical) {
-      /* No default authored under either spelling: the result for an absent
-       * primvar is the NodeDef default, (0, 0, 0, 0) for ND_geompropvalue_color4
-       * and ND_geompropvalue_vector4 (stdlib_defs.mtlx 1.39.4) and for
-       * ND_UsdPrimvarReader_vector4 (usd_preview_surface.mtlx). Without an
-       * explicit fallback the AttributeNode reads Cycles' missing-attribute
-       * sentinel, whose "Alpha" (the fourth component) is 1
-       * (kernel/svm/attribute.h svm_node_attr_surface_eval,
-       * NODE_ATTR_OUTPUT_FLOAT_ALPHA). A present primvar is unaffected: the
-       * fallback applies only when the attribute is not found. */
-      if (type == Type::Color4) {
-        node->fallback_float4_inputs["out"] = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-      }
-      else {
-        node->fallback_vector4_inputs["out"] = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-      }
-    }
-    return true;
-  }
-  if (fallback.HasConnectedSource()) {
-    set_error(error_message, nodedef + " requires a literal 'fallback' fallback");
-    return false;
-  }
-
-  float value = 0.0f;
-  if (fallback.GetTypeName() != pxr::SdfValueTypeNames->Float || !fallback.Get(&value) ||
-      !std::isfinite(value))
-  {
-    return read_literal_fallback_input(source, nodedef, "fallback", type, node, error_message);
-  }
-
-  if (type == Type::Color4) {
-    node->fallback_float4_inputs["out"] = make_float4(value);
-  }
-  else {
-    node->fallback_vector4_inputs["out"] = make_float4(value);
-  }
-  return true;
-}
 
 string unique_node_name(const Graph &graph, const string &base_name, const string &shader_path)
 {
@@ -3783,90 +3505,6 @@ bool read_integer_output(const pxr::UsdShadeInput &input,
                          string *error_message,
                          const pxr::UsdShadeOutput *selected = nullptr);
 
-/* Batch 29 (port of candidate read_attribute_fallback_operand, geo2 GEO9/UV17):
- * a named-attribute fallback is a regular nonuniform MaterialX operand. A
- * connected 'default'/'fallback' is carried as a typed "fallback" link that the
- * lowering selects where the attribute is absent; every unconnected form keeps
- * the existing literal path (read_literal_fallback_input and
- * read_four_component_attribute_fallback_input are unchanged). Sets *handled
- * when the connected form applied. */
-bool read_connected_attribute_fallback(const pxr::UsdShadeShader &source,
-                                       const string &nodedef,
-                                       const char *canonical_name,
-                                       const Type type,
-                                       Graph *graph,
-                                       Node *node,
-                                       int depth,
-                                       bool *handled,
-                                       string *error_message)
-{
-  *handled = false;
-  pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(canonical_name));
-  if (!input && (type == Type::Color4 || type == Type::Vector4)) {
-    input = source.GetInput(pxr::TfToken("fallback"));
-  }
-  if (!input || !input.HasConnectedSource()) {
-    return true;
-  }
-  const pxr::SdfValueTypeName expected = type == Type::Float   ? pxr::SdfValueTypeNames->Float :
-                                         type == Type::Vector2 ? pxr::SdfValueTypeNames->Float2 :
-                                         type == Type::Color3  ? pxr::SdfValueTypeNames->Color3f :
-                                         type == Type::Color4  ? pxr::SdfValueTypeNames->Color4f :
-                                                                 pxr::SdfValueTypeNames->Float4;
-  if (type == Type::Vector3 ? !is_usd_vector3_type(input.GetTypeName()) :
-                              input.GetTypeName() != expected)
-  {
-    set_error(error_message, nodedef + " requires a correctly typed connected fallback");
-    return false;
-  }
-  std::unordered_set<string> active_shaders;
-  std::unordered_map<string, string> emitted_shaders;
-  std::unordered_map<string, string> emitted_color4_shaders;
-  Link link;
-  bool valid = false;
-  switch (type) {
-    case Type::Float:
-      valid = read_float_output(input,
-                                graph,
-                                &link,
-                                &active_shaders,
-                                &emitted_shaders,
-                                &emitted_color4_shaders,
-                                depth + 1,
-                                error_message);
-      break;
-    case Type::Vector2:
-      valid = read_vector2_output(input, graph, &link, &active_shaders, depth + 1, error_message);
-      break;
-    case Type::Vector3:
-      valid = read_vector3_output(input, graph, &link, &active_shaders, depth + 1, error_message);
-      break;
-    case Type::Color3:
-      valid = read_color_output(
-          input, graph, &link, &active_shaders, &emitted_color4_shaders, depth + 1, error_message);
-      break;
-    case Type::Color4:
-      valid = read_color4_output(
-          input, graph, &link, &active_shaders, &emitted_shaders, depth + 1, error_message);
-      break;
-    case Type::Vector4:
-      valid = read_vector4_output(
-          input, graph, &link, &active_shaders, &emitted_shaders, depth + 1, error_message);
-      break;
-    default:
-      set_error(error_message, nodedef + " has no connected fallback form");
-      return false;
-  }
-  if (!valid || link.type != type) {
-    if (valid) {
-      set_error(error_message, nodedef + " connected fallback has wrong output type");
-    }
-    return false;
-  }
-  node->links["fallback"] = link;
-  *handled = true;
-  return true;
-}
 
 /** Task 6: matrix boundary. Both scoped to their literal `ND_constant_*`
  *  NodeDef only; Matrix44 additionally rejects any non-affine literal
@@ -7972,43 +7610,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == geompropvalue_vector4_id || nodedef == usd_primvar_reader_vector4_id) {
-    const char *input_name = nodedef == geompropvalue_vector4_id ? "geomprop" : "varname";
-    const char *fallback_name = nodedef == geompropvalue_vector4_id ? "default" : "fallback";
-    string value;
-    Node attribute;
-    bool linked_fallback = false;
-    if (!read_attribute_reader_name_input(
-            source_shader, nodedef, input_name, &value, error_message) ||
-        !source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Float4 ||
-        !read_connected_attribute_fallback(source_shader,
-                                           nodedef,
-                                           fallback_name,
-                                           Type::Vector4,
-                                           graph,
-                                           &attribute,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback &&
-         !read_four_component_attribute_fallback_input(
-             source_shader, nodedef, fallback_name, Type::Vector4, &attribute, error_message)))
-    {
-      return finish(false);
-    }
-    attribute.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    attribute.nodedef = nodedef;
-    attribute.string_inputs[input_name] = value;
-    attribute.outputs["out"] = Type::Vector4;
-    *result = {attribute.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, attribute.name);
-    graph->nodes.push_back(std::move(attribute));
-    return finish(true);
-  }
-
   set_error(
       error_message,
       "MaterialX Vector4 node '" + nodedef +
@@ -8208,90 +7809,14 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
                                                            error_message));
   }
 
-  if (nodedef == geompropvalue_boolean_id || nodedef == usd_primvar_reader_boolean_id) {
-    const char *input_name = nodedef == geompropvalue_boolean_id ? "geomprop" : "varname";
-    const char *fallback_name = nodedef == geompropvalue_boolean_id ? "default" : "fallback";
-    /* A connected fallback/default (e.g. ND_constant_boolean,
-     * or a varying ND_geompropvalue_boolean) is read as a Boolean link; graph.cpp
-     * selects it per shading point where the primvar is absent. An unvalued or
-     * empty name (the NodeDef default "") names no primvar, so the result is
-     * the fallback itself. */
-    const pxr::UsdShadeInput fallback_input = source_shader.GetInput(pxr::TfToken(fallback_name));
-    const bool linked_fallback = fallback_input &&
-                                 fallback_input.GetTypeName() == pxr::SdfValueTypeNames->Bool &&
-                                 composed_connection_count(fallback_input.GetAttr()) == 1 &&
-                                 fallback_input.HasConnectedSource();
-    Link fallback_link;
-    if (linked_fallback && !read_boolean_output(fallback_input,
-                                                graph,
-                                                &fallback_link,
-                                                active_shaders,
-                                                emitted_shaders,
-                                                depth + 1,
-                                                error_message))
-    {
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Boolean, ctx, result)) {
       return finish(false);
     }
-    const pxr::UsdShadeInput name_input = source_shader.GetInput(pxr::TfToken(input_name));
-    if (name_input && name_input.GetTypeName() == pxr::SdfValueTypeNames->String &&
-        composed_connection_count(name_input.GetAttr()) == 0 &&
-        name_input.GetAttr().GetNumTimeSamples() == 0 &&
-        attribute_reader_name_is_empty(name_input) &&
-        source_shader.GetOutput(pxr::TfToken("out")) &&
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() == pxr::SdfValueTypeNames->Bool)
-    {
-      if (linked_fallback) {
-        *result = fallback_link;
-        emitted_shaders->emplace(shader_path, fallback_link.source_node);
-        return finish(true);
-      }
-      Node fallback_only;
-      if (!read_literal_fallback_input(
-              source_shader, nodedef, fallback_name, Type::Boolean, &fallback_only, error_message))
-      {
-        return finish(false);
-      }
-      Node constant;
-      constant.name = unique_node_name(
-          *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-      constant.nodedef = constant_boolean_id;
-      constant.int_inputs["value"] = fallback_only.fallback_int_inputs.contains("out") ?
-                                         fallback_only.fallback_int_inputs.at("out") :
-                                         0;
-      constant.outputs["out"] = Type::Boolean;
-      *result = {constant.name, "out", Type::Boolean};
-      emitted_shaders->emplace(shader_path, constant.name);
-      graph->nodes.push_back(std::move(constant));
-      return finish(true);
-    }
-    string value;
-    Node attribute;
-    if (linked_fallback) {
-      attribute.links["fallback"] = fallback_link;
-    }
-    if (!read_string_value_input(source_shader.GetInput(pxr::TfToken(input_name)),
-                                 nodedef,
-                                 input_name,
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Bool ||
-        (!linked_fallback &&
-         !read_literal_fallback_input(
-             source_shader, nodedef, fallback_name, Type::Boolean, &attribute, error_message)))
-    {
-      return finish(false);
-    }
-    attribute.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    attribute.nodedef = nodedef;
-    attribute.string_inputs[input_name] = value;
-    attribute.outputs["out"] = Type::Boolean;
-    *result = {attribute.name, "out", Type::Boolean};
-    emitted_shaders->emplace(shader_path, attribute.name);
-    graph->nodes.push_back(std::move(attribute));
     return finish(true);
   }
 
@@ -8634,37 +8159,6 @@ bool read_hsvadjust_linked_amount(const pxr::UsdShadeShader &source_shader,
   return true;
 }
 
-/* ND_geomcolor_* 'index': a literal non-negative Int, or a link to a uniform
- * exact ND_constant_integer producer folded at read time (lineage: certified
- * private host def35d38 geomcolor-float-current-host-v1 reader). */
-bool read_geomcolor_index(const pxr::UsdShadeInput &index_input,
-                          const string &nodedef,
-                          int *index,
-                          string *error_message)
-{
-  *index = 0;
-  if (!index_input) {
-    return true;
-  }
-  if (index_input.HasConnectedSource() || composed_connection_count(index_input.GetAttr()) != 0) {
-    if (index_input.GetAttr().GetNumTimeSamples() != 0 ||
-        !read_integer_b_constant_arm(index_input, nodedef, "index", index, error_message) ||
-        *index < 0)
-    {
-      set_error(error_message,
-                nodedef + " linked index requires exact uniform non-negative ConstantInteger");
-      return false;
-    }
-    return true;
-  }
-  if (index_input.GetTypeName() != pxr::SdfValueTypeNames->Int || !index_input.Get(index) ||
-      *index < 0)
-  {
-    set_error(error_message, nodedef + " 'index' must be a literal non-negative integer");
-    return false;
-  }
-  return true;
-}
 
 /**
  * Task 5: integer exact-domain observation.
@@ -8725,100 +8219,14 @@ bool read_integer_output(const pxr::UsdShadeInput &input,
   source_shader.GetShaderId(&source_id);
   const string nodedef = source_id.GetString();
 
-  if (nodedef == geompropvalue_integer_id || nodedef == usd_primvar_reader_integer_id) {
-    const char *input_name = nodedef == geompropvalue_integer_id ? "geomprop" : "varname";
-    const char *fallback_name = nodedef == geompropvalue_integer_id ? "default" : "fallback";
-    const pxr::UsdShadeInput name_input = source_shader.GetInput(pxr::TfToken(input_name));
-    if (name_input && name_input.GetTypeName() == pxr::SdfValueTypeNames->String &&
-        composed_connection_count(name_input.GetAttr()) == 0 &&
-        name_input.GetAttr().GetNumTimeSamples() == 0 &&
-        attribute_reader_name_is_empty(name_input) &&
-        source_shader.GetOutput(pxr::TfToken("out")) &&
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() == pxr::SdfValueTypeNames->Int)
-    {
-      /* Batch 30: no primvar is named, so the result is the literal fallback
-       * (as the Boolean reader above). */
-      Node fallback_only;
-      if (!read_literal_fallback_input(
-              source_shader, nodedef, fallback_name, Type::Integer, &fallback_only, error_message))
-      {
-        return finish(false);
-      }
-      Node constant;
-      constant.name = unique_node_name(
-          *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-      constant.nodedef = constant_integer_id;
-      constant.int_inputs["value"] = fallback_only.fallback_int_inputs.contains("out") ?
-                                         fallback_only.fallback_int_inputs.at("out") :
-                                         0;
-      constant.outputs["out"] = Type::Integer;
-      *result = {constant.name, "out", Type::Integer};
-      emitted_shaders->emplace(shader_path, constant.name);
-      graph->nodes.push_back(std::move(constant));
-      return finish(true);
-    }
-    string value;
-    Node attribute;
-    if (!read_string_value_input(source_shader.GetInput(pxr::TfToken(input_name)),
-                                 nodedef,
-                                 input_name,
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Int ||
-        !read_literal_fallback_input(
-            source_shader, nodedef, fallback_name, Type::Integer, &attribute, error_message))
-    {
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Integer, ctx, result)) {
       return finish(false);
     }
-    attribute.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    attribute.nodedef = nodedef;
-    attribute.string_inputs[input_name] = value;
-    if (source_shader.GetInput(pxr::TfToken("mx_private_words_out"))) {
-      /* Batch 39 (lineage: certified private host 1d8236a9): an ND_add_integer
-       * leaf the add-on's private Int32 projection attests
-       * (native_cycles_i21_projection _integer_add_plan) is read from its exact
-       * 16-bit word attribute, the batch-13 transport. The projection creates
-       * no word attribute where the source is absent, which reads (0, 0), so
-       * only the NodeDef default 0 is exact there. */
-      for (const char *key : {"mx_private_words_out",
-                              "mx_public_geomprop_out",
-                              "mx_public_graph_sha256",
-                              "mx_projection_descriptor_sha256"})
-      {
-        const pxr::UsdShadeInput field = source_shader.GetInput(pxr::TfToken(key));
-        string text;
-        if (!field || field.GetTypeName() != pxr::SdfValueTypeNames->String ||
-            field.GetAttr().GetNumTimeSamples() != 0 || field.HasConnectedSource() ||
-            composed_connection_count(field.GetAttr()) != 0 || !field.Get(&text) || text.empty())
-        {
-          set_error(error_message, nodedef + " has an invalid private Int32 word leaf descriptor");
-          return finish(false);
-        }
-        attribute.string_inputs[key] = text;
-      }
-      if (attribute.string_inputs.at("mx_public_geomprop_out") != value ||
-          attribute.string_inputs.at("mx_private_words_out").rfind("__mx_private_i32_words_", 0) !=
-              0)
-      {
-        set_error(error_message, nodedef + " private Int32 word leaf owner/name mismatch");
-        return finish(false);
-      }
-      if (attribute.fallback_int_inputs.contains("out") &&
-          attribute.fallback_int_inputs.at("out") != 0)
-      {
-        set_error(error_message, nodedef + " private Int32 word leaf requires default 0");
-        return finish(false);
-      }
-      attribute.fallback_int_inputs.erase("out");
-    }
-    attribute.outputs["out"] = Type::Integer;
-    *result = {attribute.name, "out", Type::Integer};
-    emitted_shaders->emplace(shader_path, attribute.name);
-    graph->nodes.push_back(std::move(attribute));
     return finish(true);
   }
 
@@ -11927,74 +11335,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == geompropvalue_color4_id) {
-    string value;
-    Node color;
-    bool linked_fallback = false;
-    if (!read_attribute_reader_name_input(
-            source_shader, nodedef, "geomprop", &value, error_message) ||
-        !read_connected_attribute_fallback(source_shader,
-                                           nodedef,
-                                           "default",
-                                           Type::Color4,
-                                           graph,
-                                           &color,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback &&
-         !read_four_component_attribute_fallback_input(
-             source_shader, nodedef, "default", Type::Color4, &color, error_message)))
-    {
-      return finish(false);
-    }
-
-    color.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    color.nodedef = geompropvalue_color4_id;
-    color.string_inputs["geomprop"] = value;
-    color.outputs["out"] = Type::Color4;
-    *result = {color.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, color.name);
-    graph->nodes.push_back(std::move(color));
-    return finish(true);
-  }
-
-  if (nodedef == geomcolor_color4_id) {
-    int index = 0;
-    if (!read_geomcolor_index(
-            source_shader.GetInput(pxr::TfToken("index")), nodedef, &index, error_message))
-    {
-      return finish(false);
-    }
-
-    Node color;
-    color.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    /* Reuses the ND_geompropvalue_color4 Cycles lowering -- see
-     * geomcolor_color3_id in read_color_output() for the same
-     * index-to-geomprop-name mapping. graph.cpp lowers this to one
-     * AttributeNode whose "Color" and "Alpha" outputs are both real reads of
-     * the named attribute.
-     *
-     * Absent color set: stdlib_defs.mtlx (1.39.4) declares ND_geomcolor_color4
-     * output "out" default="0.0, 0.0, 0.0, 0.0". Without an explicit
-     * fallback the AttributeNode reads Cycles' missing-attribute sentinel,
-     * whose "Alpha" is 1 (kernel/svm/attribute.h svm_node_attr_surface_eval,
-     * NODE_ATTR_OUTPUT_FLOAT_ALPHA), so record the nodedef default as the
-     * ND_geompropvalue_color4 'default' -- the same fallback_float4_inputs
-     * path an authored geompropvalue default takes. A present set still
-     * passes its full RGBA through (the fallback applies only when the
-     * attribute is not found). */
-    color.nodedef = geompropvalue_color4_id;
-    color.string_inputs["geomprop"] = geomcolor_attribute_name(index);
-    color.fallback_float4_inputs["out"] = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-    color.outputs["out"] = Type::Color4;
-    *result = {color.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, color.name);
-    graph->nodes.push_back(std::move(color));
-    return finish(true);
-  }
 
   if (nodedef == usd_uv_texture_id) {
     /* ND_UsdUVTexture_23 (the default-version nodedef) does not declare an 'rgba'
@@ -14533,64 +13873,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == geompropvalue_color3_id) {
-    string value;
-    Node color;
-    bool linked_fallback = false;
-    if (!read_string_value_input(source_shader.GetInput(pxr::TfToken("geomprop")),
-                                 nodedef,
-                                 "geomprop",
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !read_connected_attribute_fallback(source_shader,
-                                           nodedef,
-                                           "default",
-                                           Type::Color3,
-                                           graph,
-                                           &color,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback &&
-         !read_literal_fallback_input(
-             source_shader, nodedef, "default", Type::Color3, &color, error_message)))
-    {
-      return finish(false);
-    }
-
-    color.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    color.nodedef = geompropvalue_color3_id;
-    color.string_inputs["geomprop"] = value;
-    color.outputs["out"] = Type::Color3;
-    *result = {color.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(color));
-    return finish(true);
-  }
-
-  if (nodedef == geomcolor_color3_id) {
-    int index = 0;
-    if (!read_geomcolor_index(
-            source_shader.GetInput(pxr::TfToken("index")), nodedef, &index, error_message))
-    {
-      return finish(false);
-    }
-
-    Node color;
-    color.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    /* Reuses the existing ND_geompropvalue_color3 Cycles lowering (see
-     * graph.cpp geompropvalue_float_id/geompropvalue_color3_id AttributeNode
-     * case) -- geomcolor's index is resolved to a geomprop name here rather
-     * than adding a parallel lowering path for an id-only shape difference. */
-    color.nodedef = geompropvalue_color3_id;
-    color.string_inputs["geomprop"] = geomcolor_attribute_name(index);
-    color.outputs["out"] = Type::Color3;
-    *result = {color.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(color));
-    return finish(true);
-  }
 
   if (nodedef == convert_float_color3_id || nodedef == convert_boolean_color3_id ||
       nodedef == convert_integer_color3_id)
@@ -19610,31 +18892,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     node.asset_inputs["file"] = file_path;
     node.links["texcoord"] = texcoord;
   }
-  else if (nodedef == geompropvalue_vector2_id) {
-    string value;
-    bool linked_fallback = false;
-    if (!read_string_value_input(source.GetInput(pxr::TfToken("geomprop")),
-                                 nodedef,
-                                 "geomprop",
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !read_connected_attribute_fallback(source,
-                                           nodedef,
-                                           "default",
-                                           Type::Vector2,
-                                           graph,
-                                           &node,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback && !read_literal_fallback_input(
-                                 source, nodedef, "default", Type::Vector2, &node, error_message)))
-    {
-      return finish(false);
-    }
-    node.string_inputs["geomprop"] = value;
-  }
   else if (nodedef == constant_vector2_id) {
     const pxr::UsdShadeInput value = source.GetInput(pxr::TfToken("value"));
     pxr::GfVec2f vector;
@@ -20799,50 +20056,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
             source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
       return finish(false);
   }
-  else if (nodedef == texcoord_vector2_id) {
-    int index = 0;
-    const pxr::UsdShadeInput index_input = source.GetInput(pxr::TfToken("index"));
-    if (index_input) {
-      if (index_input.GetTypeName() != pxr::SdfValueTypeNames->Int ||
-          index_input.HasConnectedSource() || !index_input.Get(&index) || index < 0)
-      {
-        set_error(error_message,
-                  "ND_texcoord_vector2 'index' must be a literal non-negative integer");
-        return finish(false);
-      }
-    }
-    /* Reuses the existing ND_geompropvalue_vector2 Cycles lowering (UVMapNode)
-     * -- see the geomcolor_float_id case in read_float_output() for the same
-     * index-to-primvar-name reuse pattern. */
-    node.nodedef = geompropvalue_vector2_id;
-    node.string_inputs["geomprop"] = texcoord_attribute_name(index);
-  }
-  else if (nodedef == usdprimvarreader_vector2_id) {
-    string value;
-    bool linked_fallback = false;
-    if (!read_string_value_input(source.GetInput(pxr::TfToken("varname")),
-                                 nodedef,
-                                 "varname",
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !read_connected_attribute_fallback(source,
-                                           nodedef,
-                                           "fallback",
-                                           Type::Vector2,
-                                           graph,
-                                           &node,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback &&
-         !read_literal_fallback_input(
-             source, nodedef, "fallback", Type::Vector2, &node, error_message)))
-    {
-      return finish(false);
-    }
-    node.string_inputs["varname"] = value;
-  }
   else if (nodedef == roughness_anisotropy_id || nodedef == glossiness_anisotropy_id) {
     /* See roughness_anisotropy_id's declaration comment above for the real
      * nodedef/reference-implementation citation. */
@@ -21717,56 +20930,7 @@ bool read_float_output(const pxr::UsdShadeInput &input,
     graph->nodes.push_back(std::move(node));
     return finish(true);
   }
-  if (nodedef == geompropvalue_float_id) {
-    string value;
-    bool linked_fallback = false;
-    bool projected_uniform = false;
-    if (!read_projected_uniform_float_name(source, &value, &projected_uniform, error_message) ||
-        (!projected_uniform && !read_string_value_input(source.GetInput(pxr::TfToken("geomprop")),
-                                                        nodedef,
-                                                        "geomprop",
-                                                        false,
-                                                        &value,
-                                                        error_message)) ||
-        !read_connected_attribute_fallback(source,
-                                           nodedef,
-                                           "default",
-                                           Type::Float,
-                                           graph,
-                                           &node,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback && !read_literal_fallback_input(
-                                 source, nodedef, "default", Type::Float, &node, error_message)))
-    {
-      return finish(false);
-    }
-    if (value.empty()) {
-      /* SDK geomprop lookup with no name returns its typed default. */
-      node.nodedef = constant_float_id;
-      const auto fallback = node.fallback_inputs.find("out");
-      node.inputs["value"] = fallback == node.fallback_inputs.end() ? 0.0f : fallback->second;
-      node.fallback_inputs.clear();
-    }
-    else {
-      node.string_inputs["geomprop"] = value;
-    }
-  }
-  else if (nodedef == geomcolor_float_id) {
-    int index = 0;
-    if (!read_geomcolor_index(
-            source.GetInput(pxr::TfToken("index")), nodedef, &index, error_message))
-    {
-      return finish(false);
-    }
-    /* Reuses the existing ND_geompropvalue_float Cycles lowering -- see the
-     * geomcolor_color3_id case in read_color_output() for the same
-     * index-to-geomprop-name mapping. */
-    node.nodedef = geompropvalue_float_id;
-    node.string_inputs["geomprop"] = geomcolor_attribute_name(index);
-  }
-  else if (nodedef == tiledimage_float_id) {
+  if (nodedef == tiledimage_float_id) {
     const pxr::UsdShadeOutput declared_output = source.GetOutput(pxr::TfToken("out"));
     if (!declared_output || declared_output.GetTypeName() != pxr::SdfValueTypeNames->Float)
       return finish(false);
@@ -22978,31 +22142,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
   }
-  else if (nodedef == usdprimvarreader_float_id) {
-    string value;
-    bool linked_fallback = false;
-    if (!read_string_value_input(source.GetInput(pxr::TfToken("varname")),
-                                 nodedef,
-                                 "varname",
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !read_connected_attribute_fallback(source,
-                                           nodedef,
-                                           "fallback",
-                                           Type::Float,
-                                           graph,
-                                           &node,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback && !read_literal_fallback_input(
-                                 source, nodedef, "fallback", Type::Float, &node, error_message)))
-    {
-      return finish(false);
-    }
-    node.string_inputs["varname"] = value;
-  }
   else if (nodedef == facingratio_float_id) {
     const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
     if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float ||
@@ -23916,99 +23055,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
     node.vector3_inputs["value"] = make_float3(vector[0], vector[1], vector[2]);
-  }
-  else if (nodedef == geompropvalue_vector3_id) {
-    const pxr::UsdShadeInput geomprop = source.GetInput(pxr::TfToken("geomprop"));
-    string value;
-    /* Batch 30 (b29x vector3 seven-predicate 1/3/4/5): the name may be a
-     * uniform ND_constant_string link (read_string_value_input, as the other
-     * attribute readers) and 'default' may be linked (the Batch 29 linked
-     * attribute fallback); an empty name names no primvar, so the result is the
-     * literal 'default'. */
-    if (geomprop && geomprop.GetTypeName() == pxr::SdfValueTypeNames->String &&
-        composed_connection_count(geomprop.GetAttr()) == 0 &&
-        geomprop.GetAttr().GetNumTimeSamples() == 0 && attribute_reader_name_is_empty(geomprop))
-    {
-      Node fallback_only;
-      const pxr::UsdShadeInput fallback = source.GetInput(pxr::TfToken("default"));
-      if (!fallback || composed_connection_count(fallback.GetAttr()) != 0 ||
-          !read_literal_fallback_input(
-              source, nodedef, "default", Type::Vector3, &fallback_only, error_message) ||
-          !fallback_only.fallback_vector3_inputs.contains("out"))
-      {
-        set_error(error_message,
-                  "ND_geompropvalue_vector3 with an empty geomprop requires a literal 'default'");
-        return finish(false);
-      }
-      node.nodedef = constant_vector3_id;
-      node.vector3_inputs["value"] = fallback_only.fallback_vector3_inputs.at("out");
-    }
-    else {
-      bool linked_fallback = false;
-      if (!geomprop || geomprop.GetTypeName() != pxr::SdfValueTypeNames->String ||
-          !read_string_value_input(geomprop, nodedef, "geomprop", true, &value, error_message))
-      {
-        set_error(error_message, "ND_geompropvalue_vector3 requires a literal geomprop");
-        return finish(false);
-      }
-      if (!read_connected_attribute_fallback(source,
-                                             nodedef,
-                                             "default",
-                                             Type::Vector3,
-                                             graph,
-                                             &node,
-                                             depth,
-                                             &linked_fallback,
-                                             error_message) ||
-          (!linked_fallback &&
-           !read_literal_fallback_input(
-               source, nodedef, "default", Type::Vector3, &node, error_message)))
-      {
-        return finish(false);
-      }
-      if (linked_fallback) {
-        node.string_inputs["geomprop"] = value;
-      }
-      else {
-        if (value != "Nworld" &&
-            node.fallback_vector3_inputs.find("out") == node.fallback_vector3_inputs.end())
-        {
-          set_error(error_message,
-                    "ND_geompropvalue_vector3 requires literal geomprop 'Nworld' unless a "
-                    "fallback is authored");
-          return finish(false);
-        }
-        node.string_inputs["geomprop"] = value;
-      }
-    }
-  }
-  else if (nodedef == normal_vector3_id || nodedef == position_vector3_id) {
-    /* Geometric-source observation: space="world" is a bare GeometryNode;
-     * space="object" and space="model" lower through TextureCoordinateNode's
-     * object-space sockets in graph.cpp. */
-    const pxr::UsdShadeInput space_input = source.GetInput(pxr::TfToken("space"));
-    string space = "object";
-    if (space_input) {
-      if (space_input.GetTypeName() != pxr::SdfValueTypeNames->String ||
-          space_input.HasConnectedSource() || !space_input.Get(&space))
-      {
-        set_error(error_message, nodedef + " requires a literal string 'space' input");
-        return finish(false);
-      }
-    }
-    /* MaterialX 1.39 enumerates space as model/object/world. "model" is the
-     * geometry's local space before local deformation, "object" the same local
-     * space after deformation. Cycles shades the evaluated (deformed) mesh and
-     * has no pre-deformation coordinate, and MaterialX's own hardware
-     * generators emit the object-space position/normal for both, so "model" is
-     * kept verbatim and lowered as object space (exact for undeformed meshes). */
-    if (space != "world" && space != "object" && space != "model") {
-      set_error(error_message,
-                nodedef + " space '" + space +
-                    "' is not a MaterialX geometric space (model, object, world)");
-      return finish(false);
-    }
-    node.string_inputs["space"] = space;
   }
   else if (is_space_transform(nodedef)) {
     if (!shader_has_exact_signature(
@@ -25251,178 +24297,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       }
     }
   }
-  else if (nodedef == usdprimvarreader_vector3_id) {
-    string value;
-    bool linked_fallback = false;
-    if (!read_string_value_input(source.GetInput(pxr::TfToken("varname")),
-                                 nodedef,
-                                 "varname",
-                                 true,
-                                 &value,
-                                 error_message) ||
-        !read_connected_attribute_fallback(source,
-                                           nodedef,
-                                           "fallback",
-                                           Type::Vector3,
-                                           graph,
-                                           &node,
-                                           depth,
-                                           &linked_fallback,
-                                           error_message) ||
-        (!linked_fallback &&
-         !read_literal_fallback_input(
-             source, nodedef, "fallback", Type::Vector3, &node, error_message)))
-    {
-      return finish(false);
-    }
-    node.string_inputs["varname"] = value;
-  }
-  else if (nodedef == texcoord_vector3_id) {
-    int index = 0;
-    const pxr::UsdShadeInput index_input = source.GetInput(pxr::TfToken("index"));
-    if (index_input) {
-      if (index_input.GetTypeName() != pxr::SdfValueTypeNames->Int ||
-          index_input.HasConnectedSource() || !index_input.Get(&index) || index < 0)
-      {
-        set_error(error_message,
-                  "ND_texcoord_vector3 'index' must be a literal non-negative integer");
-        return finish(false);
-      }
-    }
-    node.string_inputs["geomprop"] = texcoord_attribute_name(index);
-  }
-  else if (nodedef == viewdirection_vector3_id) {
-    /* Geometric-source observation: genosl transform({{space}}, I). "world"
-     * is GeometryNode Incoming; "object" (batch 10) is the same vector through
-     * a world->object VectorTransform (vector type, no normalization), exactly
-     * OSL's transform("object", I). The uniform space may come through
-     * ND_constant_string.
-     * Batch 11: space="model" lowers as "object", the same decision as
-     * ND_position/ND_normal (77966eed): MaterialX's hardware generators treat
-     * every non-world space identically (world-inverse transform), and Cycles
-     * shades the evaluated mesh with no separate pre-deformation space, so
-     * the result is exact for undeformed meshes. */
-    string space = "world";
-    if (!read_geometric_space_input(source, nodedef, &space, error_message)) {
-      return finish(false);
-    }
-    if (space == "model") {
-      space = "object";
-    }
-    if (space != "world" && space != "object") {
-      set_error(error_message,
-                nodedef + " space '" + space +
-                    "' has no honest native Cycles equivalent in this pass "
-                    "(only space=\"world\" and \"object\" are supported)");
-      return finish(false);
-    }
-    node.string_inputs["space"] = space;
-  }
-  else if (nodedef == tangent_vector3_id) {
-    /* Batch 10: uniform space/index may come through ND_constant_string /
-     * ND_constant_integer. "object" lowers the world UV tangent through a
-     * world->object vector transform (genosl transform({{space}}, T)). */
-    string space = "object";
-    if (!read_geometric_space_input(source, nodedef, &space, error_message)) {
-      return finish(false);
-    }
-    if (space == "model") {
-      /* Batch 11: "model" lowers as "object" (see ND_viewdirection above). */
-      space = "object";
-    }
-    if (space != "world" && space != "object") {
-      set_error(error_message,
-                nodedef + " space '" + space +
-                    "' has no honest native Cycles equivalent in this pass "
-                    "(only space=\"world\" and \"object\" are supported)");
-      return finish(false);
-    }
-    int index = 0;
-    const pxr::UsdShadeInput index_input = source.GetInput(pxr::TfToken("index"));
-    if (index_input &&
-        !read_uniform_integer_selector(index_input, nodedef, "index", &index, error_message))
-    {
-      return finish(false);
-    }
-    node.string_inputs["space"] = space;
-    node.int_inputs["index"] = index;
-  }
-  else if (nodedef == bitangent_vector3_id) {
-    /* Batch 11: B = normalize(cross(N, T)) * sign, the MikkTSpace bitangent.
-     * Cycles' TangentNode exposes the UV-map tangent T but no bitangent; the
-     * handedness is the per-corner MikkTSpace sign Cycles itself computes for
-     * its normal-map node and exposes as the named attribute
-     * "<uvmap>.tangent_sign" ("tangent_sign" for the default map), which an
-     * AttributeNode reads (AttributeNode::add_named_attribute_request also
-     * requests the UV map). This is the same basis Cycles' own normal map
-     * uses and the MDL backend's state::texture_tangent_v; OSL's
-     * normalize(dPdv) is the un-orthogonalized parametric direction and can
-     * differ by the UV shear. space="object" (and "model", as for tangent)
-     * transforms the world bitangent as a vector, like genosl
-     * transform(space, B). Expanded onto existing native-lowered nodes. */
-    string space = "object";
-    if (!read_geometric_space_input(source, nodedef, &space, error_message)) {
-      return finish(false);
-    }
-    if (space == "model") {
-      space = "object";
-    }
-    if (space != "world" && space != "object") {
-      set_error(error_message,
-                nodedef + " space '" + space +
-                    "' has no honest native Cycles equivalent in this pass "
-                    "(only space=\"world\", \"object\" and \"model\" are supported)");
-      return finish(false);
-    }
-    int index = 0;
-    const pxr::UsdShadeInput index_input = source.GetInput(pxr::TfToken("index"));
-    if (index_input &&
-        !read_uniform_integer_selector(index_input, nodedef, "index", &index, error_message))
-    {
-      return finish(false);
-    }
-    const auto helper = [&](const char *suffix, const char *helper_nodedef, const Type type) {
-      Node helper_node;
-      helper_node.name = unique_node_name(*graph, node.name + suffix, path + suffix);
-      helper_node.nodedef = helper_nodedef;
-      helper_node.outputs["out"] = type;
-      return helper_node;
-    };
-    Node tangent = helper(".tangent", tangent_vector3_id, Type::Vector3);
-    /* Batch 13: the internal Cycles normal-basis tangent (graph.cpp), not the
-     * direction-transformed ND_tangent_vector3 world result. */
-    tangent.string_inputs["space"] = "__cycles_normal_basis";
-    tangent.int_inputs["index"] = index;
-    Node normal = helper(".normal", normal_vector3_id, Type::Vector3);
-    normal.string_inputs["space"] = "world";
-    Node cross = helper(".cross", crossproduct_vector3_id, Type::Vector3);
-    cross.links["in1"] = {normal.name, "out", Type::Vector3};
-    cross.links["in2"] = {tangent.name, "out", Type::Vector3};
-    Node unit = helper(".unit", normalize_vector3_id, Type::Vector3);
-    unit.links["in"] = {cross.name, "out", Type::Vector3};
-    Node sign = helper(".sign", geompropvalue_float_id, Type::Float);
-    sign.string_inputs["geomprop"] = index == 0 ? string("tangent_sign") :
-                                                  texcoord_attribute_name(index) + ".tangent_sign";
-    Node scaled = helper(".scaled", "ND_multiply_vector3FA", Type::Vector3);
-    scaled.links["in1"] = {unit.name, "out", Type::Vector3};
-    scaled.links["in2"] = {sign.name, "out", Type::Float};
-    if (space == "world") {
-      node.nodedef = "ND_multiply_vector3FA";
-      node.links = scaled.links;
-    }
-    else {
-      node.nodedef = transformvector_vector3_id;
-      node.links["in"] = {scaled.name, "out", Type::Vector3};
-      node.string_inputs["fromspace"] = "world";
-      node.string_inputs["tospace"] = "object";
-    }
-    for (Node *created : {&tangent, &normal, &cross, &unit, &sign}) {
-      graph->nodes.push_back(std::move(*created));
-    }
-    if (space != "world") {
-      graph->nodes.push_back(std::move(scaled));
-    }
-  }
   else if (nodedef == hextilednormalmap_vector3_id) {
     /* Batch 12 kept: an empty file with all 16 inputs authored as unconnected
      * literals folds to a constant (graph.cpp hextilednormalmap_constant_value).
@@ -25528,6 +24402,11 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     node.int_inputs["flip_g"] = flip_g ? 1 : 0;
     node.asset_inputs["file"] = file_path;
   }
+  /* ND_bump_vector3 is a geometric-nodegroup id, but its reader is
+   * read_default_basis_bump_output(), a shared service of the
+   * surface-terminal readers that needs this chain's input/manifest
+   * selection locals, which the registry hook cannot pass. The id stays
+   * unregistered and this branch keeps dispatching it unchanged. */
   else if (nodedef == bump_vector3_id) {
     /* stdlib_ng.mtlx NG_bump_vector3 is normalmap(heighttonormal(height),
      * scale) with the default Nworld/Tworld/Bworld basis -- not Cycles'
@@ -32127,6 +31006,34 @@ bool core_read_literal_vector2_input(const pxr::UsdShadeShader &shader,
 string core_texcoord_attribute_name(const int index)
 {
   return texcoord_attribute_name(index);
+}
+
+bool core_read_string_value_input(const pxr::UsdShadeInput &input,
+                                  const string &consumer_nodedef,
+                                  const char *input_name,
+                                  const bool require_non_empty,
+                                  string *value,
+                                  string *error_message)
+{
+  return read_string_value_input(
+      input, consumer_nodedef, input_name, require_non_empty, value, error_message);
+}
+
+bool core_read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
+                                      const string &nodedef,
+                                      const char *name,
+                                      int *value,
+                                      string *error_message)
+{
+  return read_integer_b_constant_arm(input, nodedef, name, value, error_message);
+}
+
+bool core_read_projected_uniform_float_name(const pxr::UsdShadeShader &consumer,
+                                            string *value,
+                                            bool *handled,
+                                            string *error_message)
+{
+  return read_projected_uniform_float_name(consumer, value, handled, error_message);
 }
 
 bool core_read_vector3_operand(const pxr::UsdShadeShader &shader,
