@@ -37,6 +37,7 @@ const NodeDefRegistry &nodedef_registry()
   static const NodeDefRegistry registry = []() {
     NodeDefRegistry built;
     /* Explicit per-family registration, one call per family file. */
+    register_closures_combine_nodedefs(built);
     register_closures_leaf_nodedefs(built);
     register_color_nodedefs(built);
     register_color_transform_nodedefs(built);

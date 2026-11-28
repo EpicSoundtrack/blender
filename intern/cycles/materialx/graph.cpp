@@ -1169,21 +1169,16 @@ constexpr const char *conductor_bsdf_id = "ND_conductor_bsdf";
 constexpr const char *dielectric_bsdf_id = "ND_dielectric_bsdf";
 constexpr const char *chiang_hair_bsdf_id = "ND_chiang_hair_bsdf";
 constexpr const char *generalized_schlick_bsdf_id = "ND_generalized_schlick_bsdf";
-/* The LAMA family STAYS with the closure surface (measured 2026-11-28): every
- * LAMA validate/create/connect branch in this file is either fused with a
- * non-LAMA closure id in one shared branch body (oren_nayar/lama_diffuse,
- * translucent, sheen, subsurface/lama_sss, uniform_edf/lama_emission, the
- * add/mix combinator pairs) or is a LAMA-only branch consuming the file-static
- * shared closure services (supported_generic_surface_closure,
- * generic_surface_closure_type/_output_name, thin_walled_invariant_closure,
- * is_bsdf_producer/is_bsdf_combinator membership, the Conty-Kulla sheen
- * helpers, surface-terminal wiring). lowered_output() reaches LAMA only
- * through the generic is_bsdf_combinator / generic_surface_closure_output_name
- * tail. Registering LAMA ids separately would need either live duplication of
- * those fused bodies on both sides of the same ids' lifecycle or new
- * god-to-family call seams for the shared services; both are ruled out. The
- * whole LAMA+closure lowering surface moves as one unit with the closures
- * family split. */
+/* The LAMA+closure lowering surface moved as one unit onto the registry
+ * (lower_closures_leaf.cpp / lower_closures_combine.cpp): every LAMA
+ * validate/create/connect branch was fused with a non-LAMA closure twin or
+ * consumed the shared closure services, so the families migrated together.
+ * These LAMA id constants stay here for the staying catch-alls
+ * (generic_surface_closure_output_name, the lowered_output() BSDF/
+ * SurfaceShader type sections, the per-channel multiply_bsdfC post-pass and
+ * the Conty-Kulla sheen fit), which serve registered closure ids through
+ * their null resolve_output hooks and the unregistered surface models
+ * alike. */
 constexpr const char *lama_diffuse_id = "ND_lama_diffuse";
 constexpr const char *lama_translucent_id = "ND_lama_translucent";
 constexpr const char *lama_emission_id = "ND_lama_emission";
@@ -1192,12 +1187,8 @@ constexpr const char *lama_sheen_id = "ND_lama_sheen";
 constexpr const char *lama_conductor_id = "ND_lama_conductor";
 constexpr const char *lama_iridescence_id = "ND_lama_iridescence";
 
-bool is_lama_leaf_bsdf(const string &nodedef)
-{
-  return nodedef == lama_diffuse_id || nodedef == lama_translucent_id || nodedef == lama_sss_id ||
-         nodedef == lama_sheen_id;
-}
-
+/* STAYS (phase3m): generic_surface_closure_output_name() below still reads
+ * this membership; the closure family files carry their own copies. */
 bool is_lama_microfacet_surface_bsdf(const string &nodedef)
 {
   return nodedef == lama_conductor_id || nodedef == lama_iridescence_id;
@@ -1287,11 +1278,6 @@ constexpr const char *lama_surface_id = "ND_lama_surface";
  * reader emits this IR node only when backsurfaceshader is connected. The
  * single-sided wrapper is unwrapped by the reader and never reaches here. */
 constexpr const char *surface_material_id = "ND_surfacematerial";
-/* MaterialX stdlib_defs.mtlx declares ND_dot_surfaceshader as an
- * organization-only identity wrapper: surfaceshader input "in", uniform string
- * "note", surfaceshader output "out" with defaultinput="in"; the genosl,
- * genglsl, and genmdl implementations are all sourcecode="{{in}}". */
-constexpr const char *dot_surfaceshader_id = "ND_dot_surfaceshader";
 constexpr const char *uniform_edf_id = "ND_uniform_edf";
 constexpr const char *mix_edf_id = "ND_mix_edf";
 constexpr const char *add_edf_id = "ND_add_edf";
@@ -1330,6 +1316,9 @@ bool finite_float3(const float3 &value)
  * carries tint_c on MaterialXDiffuseBsdfNode's independent, unclamped ClosureWeight
  * socket, so the colour parameter itself is never rescaled. Admitted only for
  * leaves lowered to MaterialXDiffuseBsdfNode (oren_nayar / burley). */
+/* STAYS (phase3m): the per-channel multiply_bsdfC post-pass in lower_nodes()
+ * still reads it; exposed to the closure family as
+ * core_multiply_bsdfc_is_per_channel(). */
 bool multiply_bsdfc_is_per_channel(const Node &node)
 {
   if (node.nodedef != "ND_multiply_bsdfC") {
@@ -1343,99 +1332,12 @@ bool multiply_bsdfc_is_per_channel(const Node &node)
          (tint->second.x != tint->second.y || tint->second.y != tint->second.z);
 }
 
-bool validate_link(const Link &link,
-                   const Type expected_type,
-                   const unordered_map<string, const Node *> &nodes_by_name);
-
-bool multiply_bsdfc_per_channel_valid(const Node &node,
-                                      const unordered_map<string, const Node *> &nodes_by_name)
-{
-  const auto in1 = node.links.find("in1");
-  if (in1 == node.links.end()) {
-    return false;
-  }
-  const auto source = nodes_by_name.find(in1->second.source_node);
-  if (source == nodes_by_name.end() || (source->second->nodedef != "ND_oren_nayar_diffuse_bsdf" &&
-                                        source->second->nodedef != "ND_burley_diffuse_bsdf"))
-  {
-    return false;
-  }
-  const auto link = node.links.find("in2");
-  const auto literal = node.color3_inputs.find("in2");
-  if ((link != node.links.end()) == (literal != node.color3_inputs.end())) {
-    return false;
-  }
-  return link != node.links.end() ?
-             validate_link(link->second, Type::Color3, nodes_by_name) :
-             (std::isfinite(literal->second.x) && std::isfinite(literal->second.y) &&
-              std::isfinite(literal->second.z));
-}
-
-bool supported_generic_surface_closure(const string &nodedef)
-{
-  return nodedef == burley_diffuse_bsdf_id || nodedef == oren_nayar_diffuse_bsdf_id ||
-         nodedef == translucent_bsdf_id || nodedef == sheen_bsdf_id ||
-         nodedef == subsurface_bsdf_id || nodedef == conductor_bsdf_id ||
-         nodedef == dielectric_bsdf_id || nodedef == chiang_hair_bsdf_id ||
-         nodedef == generalized_schlick_bsdf_id || is_lama_leaf_bsdf(nodedef) ||
-         is_lama_microfacet_surface_bsdf(nodedef) || nodedef == uniform_edf_id ||
-         nodedef == lama_emission_id || nodedef == dot_surfaceshader_id ||
-         nodedef == mix_bsdf_id || nodedef == mix_edf_id || nodedef == add_bsdf_id ||
-         nodedef == add_edf_id || nodedef == multiply_bsdff_id || nodedef == multiply_bsdfc_id ||
-         nodedef == multiply_edff_id || nodedef == multiply_edfc_id ||
-         nodedef == lama_add_bsdf_id || nodedef == lama_mix_bsdf_id ||
-         nodedef == lama_add_edf_id || nodedef == lama_mix_edf_id ||
-         nodedef == generalized_schlick_edf_id;
-}
-
-/** ND_surface thin_walled=true admission (mirrors the reader's
- *  thin_walled_invariant_bsdf()). MaterialX thin_walled only changes how
- *  transmitted light enters the object (refraction into a closed medium or a
- *  subsurface walk vs. straight through a thin sheet); the OSL reference
- *  mx_surface ignores it entirely. Every Cycles closure that neither refracts
- *  nor enters a volume is already a two-sided thin sheet, so a bsdf tree made
- *  only of such closures lowers identically for thin_walled true and false:
- *  exact, not approximate. Refracting/volumetric leaves fail closed. */
-bool thin_walled_invariant_closure(const unordered_map<string, const Node *> &nodes_by_name,
-                                   const string &node_name,
-                                   const int depth = 0)
-{
-  const auto it = nodes_by_name.find(node_name);
-  if (depth > 64 || it == nodes_by_name.end()) {
-    return false;
-  }
-  const Node &node = *it->second;
-  if (node.nodedef == translucent_bsdf_id || node.nodedef == oren_nayar_diffuse_bsdf_id ||
-      node.nodedef == burley_diffuse_bsdf_id || node.nodedef == sheen_bsdf_id ||
-      node.nodedef == conductor_bsdf_id || node.nodedef == lama_diffuse_id ||
-      node.nodedef == lama_translucent_id || node.nodedef == lama_sheen_id ||
-      node.nodedef == lama_conductor_id || node.nodedef == generalized_schlick_bsdf_id)
-  {
-    /* generalized_schlick_bsdf is only ever admitted as scatter_mode R. */
-    return true;
-  }
-  if (node.nodedef == mix_bsdf_id || node.nodedef == add_bsdf_id ||
-      node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id ||
-      node.nodedef == lama_add_bsdf_id || node.nodedef == lama_mix_bsdf_id)
-  {
-    bool has_closure = false;
-    for (const auto &[name, link] : node.links) {
-      if (link.type != Type::SurfaceShader && link.type != Type::BSDF) {
-        continue;
-      }
-      has_closure = true;
-      if (!thin_walled_invariant_closure(nodes_by_name, link.source_node, depth + 1)) {
-        return false;
-      }
-    }
-    return has_closure;
-  }
-  return false;
-}
-
 /* Batch 11: the pre-existing scalar subset (color0 == color90, R==G==B)
  * lowers as a MixClosure factor; anything else folds into the base
  * ND_uniform_edf emission color. */
+/* STAYS (phase3m): generic_surface_closure_output_name() below still reads
+ * it; exposed to the closure family as
+ * core_generalized_schlick_edf_is_scalar(). */
 bool generalized_schlick_edf_is_scalar(const Node &node)
 {
   if (node.links.contains("color0") || node.links.contains("color90") ||
@@ -1451,6 +1353,11 @@ bool generalized_schlick_edf_is_scalar(const Node &node)
   return color0 == color90 && color0.x == color0.y && color0.y == color0.z;
 }
 
+/* STAYS (phase3m, NOT closure-family-own): the only caller is
+ * lowered_output()'s SurfaceShader type section, a generic catch-all that
+ * also serves the unregistered surface models (standard_surface/open_pbr
+ * state is read below); the registered closure ids reach it through their
+ * null resolve_output hooks. */
 const char *generic_surface_closure_output_name(const Node &source)
 {
   if (source.nodedef == standard_surface_id) {
@@ -1512,70 +1419,6 @@ const char *generic_surface_closure_output_name(const Node &source)
     return "Closure";
   }
   return nullptr;
-}
-
-Type generic_surface_closure_type(const string &nodedef)
-{
-  if (nodedef == uniform_edf_id || nodedef == lama_emission_id || nodedef == mix_edf_id ||
-      nodedef == add_edf_id || nodedef == lama_mix_edf_id || nodedef == lama_add_edf_id ||
-      nodedef == multiply_edff_id || nodedef == multiply_edfc_id ||
-      nodedef == generalized_schlick_edf_id)
-  {
-    return Type::LightShader;
-  }
-  return Type::SurfaceShader;
-}
-
-bool surface_shader_mix_has_unit_opacity(const Node &node,
-                                         const unordered_map<string, const Node *> &nodes_by_name,
-                                         unordered_set<string> *active_nodes)
-{
-  if (!active_nodes->insert(node.name).second) {
-    return false;
-  }
-  const auto finish = [&](const bool result) {
-    active_nodes->erase(node.name);
-    return result;
-  };
-
-  if (node.nodedef == generic_surface_id) {
-    return finish(!node.links.contains("opacity") && !node.inputs.contains("opacity"));
-  }
-  if (node.nodedef == standard_surface_id) {
-    const auto opacity = node.color3_inputs.find("opacity");
-    return finish(!node.links.contains("opacity") &&
-                  (opacity == node.color3_inputs.end() || opacity->second == one_float3()));
-  }
-  if (node.nodedef == open_pbr_surface_id) {
-    /* Batch 36: unit geometry_opacity (omitted or literal 1.0, never linked). */
-    const auto opacity = node.inputs.find("geometry_opacity");
-    return finish(!node.links.contains("geometry_opacity") &&
-                  (opacity == node.inputs.end() || opacity->second == 1.0f));
-  }
-  if (node.nodedef == mix_surfaceshader_id) {
-    const auto fg = node.links.find("fg");
-    const auto bg = node.links.find("bg");
-    if (fg == node.links.end() || bg == node.links.end()) {
-      return finish(false);
-    }
-    const Node *fg_node = nodes_by_name.at(fg->second.source_node);
-    const Node *bg_node = nodes_by_name.at(bg->second.source_node);
-    return finish(surface_shader_mix_has_unit_opacity(*fg_node, nodes_by_name, active_nodes) &&
-                  surface_shader_mix_has_unit_opacity(*bg_node, nodes_by_name, active_nodes));
-  }
-  if (node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader &&
-      supported_generic_surface_closure(node.nodedef))
-  {
-    return finish(true);
-  }
-  return finish(false);
-}
-
-bool surface_shader_mix_has_unit_opacity(const Node &node,
-                                         const unordered_map<string, const Node *> &nodes_by_name)
-{
-  unordered_set<string> active_nodes;
-  return surface_shader_mix_has_unit_opacity(node, nodes_by_name, &active_nodes);
 }
 
 bool surface_shader_node_has_surface_shader_consumer(const Graph &source, const string &node_name)
@@ -6475,443 +6318,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == uniform_edf_id || node.nodedef == lama_emission_id) {
-      const auto output = node.outputs.find("out");
-      const auto color = node.links.find("color");
-      const bool has_color_value = node.color3_inputs.find("color") != node.color3_inputs.end();
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          (color != node.links.end() &&
-           (has_color_value || color->second.type != Type::Color3 ||
-            !validate_link(color->second, Type::Color3, *nodes_by_name))) ||
-          (has_color_value && !finite_float3(node.color3_inputs.at("color"))) ||
-          node.links.size() != size_t(color != node.links.end()) ||
-          node.color3_inputs.size() != size_t(has_color_value) || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == generic_surface_id) {
-      const auto output = node.outputs.find("out");
-      const auto bsdf = node.links.find("bsdf");
-      const auto edf = node.links.find("edf");
-      const auto opacity = node.links.find("opacity");
-      const bool has_opacity_value = node.inputs.find("opacity") != node.inputs.end();
-      const bool has_thin_walled_value = node.int_inputs.find("thin_walled") !=
-                                         node.int_inputs.end();
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          (bsdf == node.links.end() && edf == node.links.end()) ||
-          (bsdf != node.links.end() &&
-           (bsdf->second.type != Type::SurfaceShader ||
-            !validate_link(bsdf->second, Type::SurfaceShader, *nodes_by_name) ||
-            !supported_generic_surface_closure(
-                nodes_by_name->at(bsdf->second.source_node)->nodedef) ||
-            generic_surface_closure_type(nodes_by_name->at(bsdf->second.source_node)->nodedef) !=
-                Type::SurfaceShader)) ||
-          (edf != node.links.end() &&
-           (edf->second.type != Type::SurfaceShader ||
-            !validate_link(edf->second, Type::SurfaceShader, *nodes_by_name) ||
-            !supported_generic_surface_closure(
-                nodes_by_name->at(edf->second.source_node)->nodedef) ||
-            generic_surface_closure_type(nodes_by_name->at(edf->second.source_node)->nodedef) !=
-                Type::LightShader)) ||
-          (opacity != node.links.end() &&
-           (has_opacity_value || opacity->second.type != Type::Float ||
-            !validate_link(opacity->second, Type::Float, *nodes_by_name))) ||
-          (has_opacity_value && !std::isfinite(node.inputs.at("opacity"))) ||
-          (has_thin_walled_value && node.int_inputs.at("thin_walled") != 0 &&
-           (node.int_inputs.at("thin_walled") != 1 ||
-            (bsdf != node.links.end() &&
-             !thin_walled_invariant_closure(*nodes_by_name, bsdf->second.source_node)))) ||
-          node.links.size() != size_t(bsdf != node.links.end()) + size_t(edf != node.links.end()) +
-                                   size_t(opacity != node.links.end()) ||
-          node.inputs.size() != size_t(has_opacity_value) ||
-          node.int_inputs.size() != size_t(has_thin_walled_value) || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == mix_surfaceshader_id) {
-      const auto output = node.outputs.find("out");
-      const auto fg = node.links.find("fg");
-      const auto bg = node.links.find("bg");
-      const auto mix = node.links.find("mix");
-      const bool has_mix_value = node.inputs.find("mix") != node.inputs.end();
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          fg == node.links.end() || bg == node.links.end() ||
-          !validate_link(fg->second, Type::SurfaceShader, *nodes_by_name) ||
-          !validate_link(bg->second, Type::SurfaceShader, *nodes_by_name) ||
-          !surface_shader_mix_has_unit_opacity(*nodes_by_name->at(fg->second.source_node),
-                                               *nodes_by_name) ||
-          !surface_shader_mix_has_unit_opacity(*nodes_by_name->at(bg->second.source_node),
-                                               *nodes_by_name) ||
-          (mix != node.links.end() &&
-           (has_mix_value || mix->second.type != Type::Float ||
-            !validate_link(mix->second, Type::Float, *nodes_by_name))) ||
-          (has_mix_value && !std::isfinite(node.inputs.at("mix"))) ||
-          node.links.size() != size_t(2 + (mix != node.links.end())) ||
-          node.inputs.size() != size_t(has_mix_value) || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == surface_material_id) {
-      const auto output = node.outputs.find("out");
-      const auto front = node.links.find("surfaceshader");
-      const auto back = node.links.find("backsurfaceshader");
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          front == node.links.end() || back == node.links.end() ||
-          !validate_link(front->second, Type::SurfaceShader, *nodes_by_name) ||
-          !validate_link(back->second, Type::SurfaceShader, *nodes_by_name) ||
-          !surface_shader_mix_has_unit_opacity(*nodes_by_name->at(front->second.source_node),
-                                               *nodes_by_name) ||
-          !surface_shader_mix_has_unit_opacity(*nodes_by_name->at(back->second.source_node),
-                                               *nodes_by_name) ||
-          node.links.size() != 2 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == dot_surfaceshader_id) {
-      const auto output = node.outputs.find("out");
-      const auto input = node.links.find("in");
-      const bool has_note = node.string_inputs.find("note") != node.string_inputs.end();
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          input == node.links.end() ||
-          !validate_link(input->second, Type::SurfaceShader, *nodes_by_name) ||
-          node.links.size() != 1 || node.string_inputs.size() != size_t(has_note) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == lama_surface_id) {
-      const auto output = node.outputs.find("out");
-      const auto front = node.links.find("materialFront");
-      const auto back = node.links.find("materialBack");
-      const auto presence = node.links.find("presence");
-      const bool has_presence_value = node.inputs.find("presence") != node.inputs.end();
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          front == node.links.end() ||
-          !validate_link(front->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(front->second.source_node)->nodedef) !=
-              Type::SurfaceShader ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(front->second.source_node)->nodedef) ||
-          (back != node.links.end() &&
-           (!validate_link(back->second, Type::SurfaceShader, *nodes_by_name) ||
-            generic_surface_closure_type(nodes_by_name->at(back->second.source_node)->nodedef) !=
-                Type::SurfaceShader ||
-            !supported_generic_surface_closure(
-                nodes_by_name->at(back->second.source_node)->nodedef))) ||
-          (presence != node.links.end() &&
-           (has_presence_value || presence->second.type != Type::Float ||
-            !validate_link(presence->second, Type::Float, *nodes_by_name))) ||
-          (has_presence_value && !std::isfinite(node.inputs.at("presence"))) ||
-          node.links.size() !=
-              size_t(1 + (back != node.links.end()) + (presence != node.links.end())) ||
-          node.inputs.size() != size_t(has_presence_value) || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    /* mix_bsdf_id/lama_mix_bsdf_id are likewise dual-purpose (see the
-     * closure-producer comment above) -- mix_edf_id/lama_mix_edf_id have no
-     * other flavor and are always SurfaceShader-typed. */
-    if (((node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) &&
-         node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-        node.nodedef == mix_edf_id || node.nodedef == lama_mix_edf_id)
-    {
-      const auto output = node.outputs.find("out");
-      const auto fg = node.links.find("fg");
-      const auto bg = node.links.find("bg");
-      const auto mix = node.links.find("mix");
-      const bool has_mix_value = node.inputs.find("mix") != node.inputs.end();
-      const Type closure_type = generic_surface_closure_type(node.nodedef);
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          fg == node.links.end() || bg == node.links.end() ||
-          !validate_link(fg->second, Type::SurfaceShader, *nodes_by_name) ||
-          !validate_link(bg->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(fg->second.source_node)->nodedef) !=
-              closure_type ||
-          generic_surface_closure_type(nodes_by_name->at(bg->second.source_node)->nodedef) !=
-              closure_type ||
-          !supported_generic_surface_closure(nodes_by_name->at(fg->second.source_node)->nodedef) ||
-          !supported_generic_surface_closure(nodes_by_name->at(bg->second.source_node)->nodedef) ||
-          (mix != node.links.end() &&
-           (has_mix_value || mix->second.type != Type::Float ||
-            !validate_link(mix->second, Type::Float, *nodes_by_name))) ||
-          (has_mix_value && !std::isfinite(node.inputs.at("mix"))) ||
-          node.links.size() != size_t(2 + (mix != node.links.end())) ||
-          node.inputs.size() != size_t(has_mix_value) || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == generalized_schlick_edf_id) {
-      const auto output = node.outputs.find("out");
-      const auto base = node.links.find("base");
-      const Type closure_type = generic_surface_closure_type(node.nodedef);
-      const auto color0 = node.color3_inputs.find("color0");
-      const auto color90 = node.color3_inputs.find("color90");
-      const auto exponent = node.inputs.find("exponent");
-      const float3 color0_value = color0 != node.color3_inputs.end() ? color0->second :
-                                                                       make_float3(1.0f);
-      const float3 color90_value = color90 != node.color3_inputs.end() ? color90->second :
-                                                                         make_float3(1.0f);
-      const bool same_color = color0_value == color90_value;
-      const bool uniform_color = same_color && std::isfinite(color0_value.x) &&
-                                 std::isfinite(color0_value.y) && std::isfinite(color0_value.z) &&
-                                 color0_value.x == color0_value.y &&
-                                 color0_value.y == color0_value.z;
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          base == node.links.end() ||
-          !validate_link(base->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(base->second.source_node)->nodedef) !=
-              closure_type ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(base->second.source_node)->nodedef) ||
-          /* Batch 11: directional/chromatic factors fold into a base
-           * ND_uniform_edf emission color. */
-          (!uniform_color &&
-           (nodes_by_name->at(base->second.source_node)->nodedef != uniform_edf_id ||
-            !finite_value(color0_value) || !finite_value(color90_value))) ||
-          (exponent != node.inputs.end() && !std::isfinite(exponent->second)) ||
-          /* Batch 11: color0/color90 may be Color3 links (non-scalar route
-           * over ND_uniform_edf only). */
-          (node.links.contains("color0") &&
-           (color0 != node.color3_inputs.end() ||
-            nodes_by_name->at(base->second.source_node)->nodedef != uniform_edf_id ||
-            !validate_link(node.links.at("color0"), Type::Color3, *nodes_by_name))) ||
-          (node.links.contains("color90") &&
-           (color90 != node.color3_inputs.end() ||
-            nodes_by_name->at(base->second.source_node)->nodedef != uniform_edf_id ||
-            !validate_link(node.links.at("color90"), Type::Color3, *nodes_by_name))) ||
-          (node.links.contains("exponent") &&
-           (exponent != node.inputs.end() ||
-            nodes_by_name->at(base->second.source_node)->nodedef != uniform_edf_id ||
-            !validate_link(node.links.at("exponent"), Type::Float, *nodes_by_name))) ||
-          node.links.size() != 1 + size_t(node.links.contains("color0")) +
-                                   size_t(node.links.contains("color90")) +
-                                   size_t(node.links.contains("exponent")) ||
-          node.color3_inputs.size() != size_t(color0 != node.color3_inputs.end()) +
-                                           size_t(color90 != node.color3_inputs.end()) ||
-          node.inputs.size() != size_t(exponent != node.inputs.end()) ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    /* add_bsdf_id/lama_add_bsdf_id are likewise dual-purpose (see the
-     * closure-producer comment above) -- add_edf_id/lama_add_edf_id have no
-     * other flavor and are always SurfaceShader-typed. */
-    if (((node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) &&
-         node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-        node.nodedef == add_edf_id || node.nodedef == lama_add_edf_id)
-    {
-      const auto output = node.outputs.find("out");
-      const auto in1 = node.links.find("in1");
-      const auto in2 = node.links.find("in2");
-      const Type closure_type = generic_surface_closure_type(node.nodedef);
-      const bool lama_add = node.nodedef == lama_add_bsdf_id || node.nodedef == lama_add_edf_id;
-      const auto weight1 = node.inputs.find("weight1");
-      const auto weight2 = node.inputs.find("weight2");
-      /* Batch 11: each LAMA weight is a finite literal XOR a float link. */
-      const auto weight_ok = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if ((literal != node.inputs.end()) == (link != node.links.end())) {
-          return false;
-        }
-        return literal != node.inputs.end() ?
-                   std::isfinite(literal->second) :
-                   validate_link(link->second, Type::Float, *nodes_by_name);
-      };
-      const size_t weight_links = size_t(node.links.contains("weight1")) +
-                                  size_t(node.links.contains("weight2"));
-      if (output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          in1 == node.links.end() || in2 == node.links.end() ||
-          !validate_link(in1->second, Type::SurfaceShader, *nodes_by_name) ||
-          !validate_link(in2->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(in1->second.source_node)->nodedef) !=
-              closure_type ||
-          generic_surface_closure_type(nodes_by_name->at(in2->second.source_node)->nodedef) !=
-              closure_type ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(in1->second.source_node)->nodedef) ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(in2->second.source_node)->nodedef) ||
-          node.links.size() != 2 + (lama_add ? weight_links : 0) ||
-          (lama_add ? (!weight_ok("weight1") || !weight_ok("weight2") ||
-                       node.inputs.size() + weight_links != 2) :
-                      !node.inputs.empty()) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    /* ND_multiply_edfF/ND_multiply_edfC -- see the constant declarations
-     * above. Unlike multiply_bsdff_id/multiply_bsdfc_id just below, these
-     * have no BSDF-typed flavor (mirrors mix_edf_id/add_edf_id further
-     * above), so there is no Type::SurfaceShader dual-purpose gate: any node
-     * with this nodedef is admitted here directly. */
-    if (node.nodedef == multiply_edff_id || node.nodedef == multiply_edfc_id) {
-      const auto output = node.outputs.find("out");
-      const auto in1 = node.links.find("in1");
-      const Type closure_type = generic_surface_closure_type(node.nodedef);
-      bool ok = false;
-      if (node.nodedef == multiply_edff_id) {
-        const auto in2_literal = node.inputs.find("in2");
-        ok = in2_literal != node.inputs.end() && !node.links.contains("in2") &&
-             std::isfinite(in2_literal->second) && node.inputs.size() == 1 &&
-             node.color3_inputs.empty();
-      }
-      else {
-        /* Only a literal, uniform-channel (R==G==B) tint is admitted here --
-         * same genuine Cycles limitation (MixClosureNode.fac is a single
-         * scalar) as multiply_bsdfc_id below. */
-        const auto in2_literal = node.color3_inputs.find("in2");
-        ok = in2_literal != node.color3_inputs.end() && !node.links.contains("in2") &&
-             std::isfinite(in2_literal->second.x) && std::isfinite(in2_literal->second.y) &&
-             std::isfinite(in2_literal->second.z) &&
-             in2_literal->second.x == in2_literal->second.y &&
-             in2_literal->second.y == in2_literal->second.z && node.color3_inputs.size() == 1 &&
-             node.inputs.empty();
-      }
-      if (!ok || output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          in1 == node.links.end() ||
-          !validate_link(in1->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(in1->second.source_node)->nodedef) !=
-              closure_type ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(in1->second.source_node)->nodedef) ||
-          node.links.size() != 1 || !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-    /* multiply_bsdff_id/multiply_bsdfc_id are dual-purpose like
-     * add_bsdf_id/mix_bsdf_id above -- when SurfaceShader-typed (generic
-     * <surface> closure-graph flavor, produced by
-     * read_connected_surface_closure()'s multiply_bsdfF/C branch in
-     * usdshade_reader.cpp) they need this dedicated admission; when
-     * BSDF-typed they fall through to the generic is_bsdf_combinator
-     * dispatch further below unchanged. Unlike add_bsdf_id/mix_bsdf_id
-     * there is no edf flavor (ND_multiply_edfF/C are distinct nodedefs,
-     * validated in the dedicated block just above), so this is gated on
-     * multiply_bsdff_id/multiply_bsdfc_id specifically. */
-    if ((node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id) &&
-        node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader)
-    {
-      const auto output = node.outputs.find("out");
-      const auto in1 = node.links.find("in1");
-      const Type closure_type = generic_surface_closure_type(node.nodedef);
-      bool ok = false;
-      if (node.nodedef == multiply_bsdff_id) {
-        const auto in2_literal = node.inputs.find("in2");
-        ok = in2_literal != node.inputs.end() && !node.links.contains("in2") &&
-             std::isfinite(in2_literal->second) && node.inputs.size() == 1 &&
-             node.color3_inputs.empty();
-      }
-      else {
-        /* Only a literal, uniform-channel (R==G==B) tint is admitted here --
-         * see the matching BSDF-typed multiply_bsdfc_id comment further
-         * below (is_bsdf_combinator's validate case) for why. */
-        const auto in2_literal = node.color3_inputs.find("in2");
-        ok = multiply_bsdfc_is_per_channel(node) ?
-                 multiply_bsdfc_per_channel_valid(node, *nodes_by_name) &&
-                     node.color3_inputs.size() + node.links.size() == 2 && node.inputs.empty() :
-                 (in2_literal != node.color3_inputs.end() && !node.links.contains("in2") &&
-                  std::isfinite(in2_literal->second.x) && std::isfinite(in2_literal->second.y) &&
-                  std::isfinite(in2_literal->second.z) &&
-                  in2_literal->second.x == in2_literal->second.y &&
-                  in2_literal->second.y == in2_literal->second.z &&
-                  node.color3_inputs.size() == 1 && node.inputs.empty());
-      }
-      if (!ok || output == node.outputs.end() || output->second != Type::SurfaceShader ||
-          in1 == node.links.end() ||
-          !validate_link(in1->second, Type::SurfaceShader, *nodes_by_name) ||
-          generic_surface_closure_type(nodes_by_name->at(in1->second.source_node)->nodedef) !=
-              closure_type ||
-          !supported_generic_surface_closure(
-              nodes_by_name->at(in1->second.source_node)->nodedef) ||
-          node.links.size() != (node.links.contains("in2") ? 2u : 1u) ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
-
-
 
 
 
@@ -7417,140 +6823,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    /* Real BSDF closure combinators: ND_add_bsdf, ND_mix_bsdf,
-     * ND_multiply_bsdfF, ND_multiply_bsdfC. `in1`/`in2` (or `fg`/`bg` for
-     * mix_bsdf) must themselves resolve to a lowerable Type::BSDF subgraph
-     * -- validate_link() checks the link's own type/shape, and the
-     * surrounding per-node loop over source.nodes already validates every
-     * other node in the graph (including that link's source node) against
-     * this same dispatch, so a source node that is neither a bsdf-producer
-     * leaf nor another combinator is rejected there, not here. */
-    if (is_bsdf_combinator(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      if (output == node.outputs.end() || output->second != Type::BSDF ||
-          node.outputs.size() != 1 || !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.string_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-
-      bool ok = false;
-      if (node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) {
-        const auto in1 = node.links.find("in1");
-        const auto in2 = node.links.find("in2");
-        const auto weight1 = node.inputs.find("weight1");
-        const auto weight2 = node.inputs.find("weight2");
-        const bool lama_add = node.nodedef == lama_add_bsdf_id;
-        /* Batch 11: each LAMA weight is a finite literal XOR a float link. */
-        const auto weight_ok = [&](const char *name) {
-          const auto literal = node.inputs.find(name);
-          const auto link = node.links.find(name);
-          if ((literal != node.inputs.end()) == (link != node.links.end())) {
-            return false;
-          }
-          return literal != node.inputs.end() ?
-                     std::isfinite(literal->second) :
-                     validate_link(link->second, Type::Float, *nodes_by_name);
-        };
-        const size_t weight_links = size_t(node.links.contains("weight1")) +
-                                    size_t(node.links.contains("weight2"));
-        (void)weight1;
-        (void)weight2;
-        ok = in1 != node.links.end() && in2 != node.links.end() &&
-             validate_link(in1->second, Type::BSDF, *nodes_by_name) &&
-             validate_link(in2->second, Type::BSDF, *nodes_by_name) &&
-             node.links.size() == 2 + (lama_add ? weight_links : 0) &&
-             (lama_add ? (weight_ok("weight1") && weight_ok("weight2") &&
-                          node.inputs.size() + weight_links == 2) :
-                         node.inputs.empty()) &&
-             node.color3_inputs.empty();
-      }
-      else if (node.nodedef == multiply_bsdff_id) {
-        /* Scale a BSDF by a literal float weight. `in2` must be literal --
-         * it is lowered as MixClosureNode.fac, see the mix_bsdf comment
-         * below for why a linked float is real capability there; here it is
-         * kept literal-only to match multiply_bsdfC's genuine literal-only
-         * limitation (see that branch's comment) rather than diverging
-         * without reason between the two multiply_bsdf* siblings. */
-        const auto in1 = node.links.find("in1");
-        const auto in2_literal = node.inputs.find("in2");
-        ok = in1 != node.links.end() && validate_link(in1->second, Type::BSDF, *nodes_by_name) &&
-             in2_literal != node.inputs.end() && !node.links.contains("in2") &&
-             std::isfinite(in2_literal->second) && node.links.size() == 1 &&
-             node.inputs.size() == 1 && node.color3_inputs.empty();
-      }
-      else if (node.nodedef == multiply_bsdfc_id) {
-        /* Scale a BSDF by a color3 tint. Cycles has no per-channel closure
-         * weighting primitive (MixClosureNode.fac is a single scalar, and
-         * there is no other closure-combining node in shader_nodes.h/.cpp)
-         * -- so only a literal, uniform-channel (R==G==B) tint is admitted,
-         * since that degenerates exactly to a scalar MixClosureNode.fac
-         * with no loss. A non-uniform tint, or one fed by a link, is
-         * rejected here rather than approximated.
-         *
-         * Rejected alternative: recursively folding a non-uniform literal
-         * tint into the underlying bsdf-producer leaf's own literal
-         * color-role socket (mirroring the VDF coefficient folding in
-         * usdshade_reader.cpp's read_vdf_coefficients()). That was not
-         * implemented: `in1`'s source node can be referenced by more than
-         * one downstream link (this file's Node graph shares nodes by
-         * name), so mutating its stored literal color in place to bake in
-         * the tint would silently corrupt any other consumer of that same
-         * bsdf-producer node -- correctly doing so would require detecting
-         * single-use and/or cloning the producer node, which is
-         * disproportionate complexity for representing content that could
-         * already just author the tint directly into the producer's own
-         * color-role literal. */
-        const auto in1 = node.links.find("in1");
-        const auto in2_literal = node.color3_inputs.find("in2");
-        const bool uniform = in2_literal != node.color3_inputs.end() &&
-                             std::isfinite(in2_literal->second.x) &&
-                             std::isfinite(in2_literal->second.y) &&
-                             std::isfinite(in2_literal->second.z) &&
-                             in2_literal->second.x == in2_literal->second.y &&
-                             in2_literal->second.y == in2_literal->second.z;
-        ok = in1 != node.links.end() && validate_link(in1->second, Type::BSDF, *nodes_by_name) &&
-             node.inputs.empty() &&
-             (multiply_bsdfc_is_per_channel(node) ?
-                  multiply_bsdfc_per_channel_valid(node, *nodes_by_name) &&
-                      node.color3_inputs.size() + node.links.size() == 2 :
-                  uniform && !node.links.contains("in2") && node.links.size() == 1 &&
-                      node.color3_inputs.size() == 1);
-      }
-      else if (node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) {
-        /* `mix` may be literal or linked: this file's own ND_mix_float/
-         * ND_mix_color3 lowering already connects a linked "mix" factor
-         * straight into a Mix*Node's Fac-equivalent socket (see is_mix()
-         * handling above and its `mix_link`/`connect_if_linked("mix", ...)`
-         * connect-phase counterpart) -- MixClosureNode.fac is the same kind
-         * of plain SVM float socket, so there is no genuine capability gap
-         * here; restricting it to literal-only would be arbitrary caution,
-         * not a real limitation. */
-        const auto fg = node.links.find("fg");
-        const auto bg = node.links.find("bg");
-        const auto mix_literal = node.inputs.find("mix");
-        const auto mix_link = node.links.find("mix");
-        ok = fg != node.links.end() && bg != node.links.end() &&
-             validate_link(fg->second, Type::BSDF, *nodes_by_name) &&
-             validate_link(bg->second, Type::BSDF, *nodes_by_name) &&
-             ((mix_literal != node.inputs.end()) != (mix_link != node.links.end())) &&
-             (mix_literal == node.inputs.end() || std::isfinite(mix_literal->second)) &&
-             (mix_link == node.links.end() ||
-              validate_link(mix_link->second, Type::Float, *nodes_by_name)) &&
-             node.links.size() == size_t(2 + (mix_link != node.links.end())) &&
-             node.inputs.size() == size_t(mix_literal != node.inputs.end()) &&
-             node.color3_inputs.empty();
-      }
-
-      if (!ok) {
-        return false;
-      }
-      continue;
-    }
-
     return false;
   }
 
@@ -7666,9 +6938,6 @@ ShaderOutput *lowered_output(const Link &link,
     return nullptr;
   }
   ShaderNode *lowered = *lowered_entry;
-  if (source.nodedef == dot_surfaceshader_id) {
-    return lowered_output(source.links.at("in"), nodes_by_name, lowered_nodes);
-  }
   if (is_translation_passthrough(source.nodedef)) {
     const TranslationPassthroughSpec *spec = translation_passthrough_spec(source.nodedef,
                                                                           link.source_output);
@@ -7788,6 +7057,9 @@ ShaderOutput *lowered_output(const Link &link,
   if (link.type == Type::Matrix33 || link.type == Type::Matrix44) {
     return lowered->output("Object");
   }
+  /* Generic type sections (phase3m, NOT closure-family-own): the registered
+   * closure ids keep null resolve_output hooks and resolve here, exactly as
+   * the unregistered surface models do (P6 catch-all). */
   if (link.type == Type::BSDF) {
     /* AddClosureNode/MixClosureNode's output socket is "Closure", not
      * "BSDF"/"BSSRDF" like the bsdf-producer leaves' BsdfNode subclasses. */
@@ -8004,6 +7276,22 @@ float core_sheen_conty_kulla_microfiber_roughness(const float roughness)
   return sheen_conty_kulla_microfiber_roughness(roughness);
 }
 
+bool core_multiply_bsdfc_is_per_channel(const Node &node)
+{
+  return multiply_bsdfc_is_per_channel(node);
+}
+
+bool core_generalized_schlick_edf_is_scalar(const Node &node)
+{
+  return generalized_schlick_edf_is_scalar(node);
+}
+
+bool LowerContext::surface_shader_consumer(const string &node_name) const
+{
+  return source_graph != nullptr &&
+         surface_shader_node_has_surface_shader_consumer(*source_graph, node_name);
+}
+
 void core_connect_sheen_conty_kulla_roughness(ShaderGraph *graph,
                                               const string &name,
                                               ShaderOutput *roughness,
@@ -8087,7 +7375,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
     CombineXYZNode *axis = nullptr;
   };
   unordered_map<string, NormalMapScaleNodes> normalmap_scale_nodes;
-  const LowerContext lower_ctx{graph, nodes_by_name, lowered_nodes, error_message};
+  const LowerContext lower_ctx{graph, nodes_by_name, lowered_nodes, error_message, &source};
   for (const Node &node : source.nodes) {
     /* Registered NodeDefs create their Cycles nodes through the registry;
      * unregistered ids fall through to the chain below unchanged. A false
@@ -8175,23 +7463,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
       vector->name = node.name;
       lowered_nodes.emplace(node.name, vector);
-      continue;
-    }
-    /* Hoisted out of the is_bsdf_combinator else-if chain (like the branches
-     * above) purely to keep that chain's nesting depth under MSVC's internal
-     * block-nesting limit (C1061). */
-    if (node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) {
-      /* mix(bg, fg, mixValue) per libraries/pbrlib/genglsl/mx_mix_bsdf.glsl:
-       * result = mix(bg, fg, mixValue) = bg*(1-mixValue) + fg*mixValue.
-       * Cycles' svm_node_mix_closure() weights Closure1 by (1-fac) and
-       * Closure2 by fac -- so Closure1=bg, Closure2=fg, Fac=mix (wired in
-       * the connect phase below). */
-      MixClosureNode *mix = graph->create_node<MixClosureNode>();
-      if (!node.links.contains("mix")) {
-        mix->set_fac(node.inputs.at("mix"));
-      }
-      mix->name = node.name;
-      lowered_nodes.emplace(node.name, mix);
       continue;
     }
     if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
@@ -8940,14 +8211,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(combine->name, combine);
       }
       lowered = lowered_nodes.at(node.name + ".roughness_R");
-      preserve_lowered_name = true;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-
-
-    if (node.nodedef == dot_surfaceshader_id) {
-      lowered = lowered_nodes.at(node.links.at("in").source_node);
       preserve_lowered_name = true;
       lowered_nodes.emplace(node.name, lowered);
       continue;
@@ -10378,255 +9641,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
             lowered = static_cast<ShaderNode *>(closure->parent);
           }
         }
-        else if (node.nodedef == uniform_edf_id || node.nodedef == lama_emission_id) {
-          EmissionNode *emission = graph->create_node<EmissionNode>();
-          if (const auto input = node.color3_inputs.find("color");
-              input != node.color3_inputs.end())
-          {
-            emission->set_color(input->second);
-          }
-          emission->set_strength(1.0f);
-          lowered = emission;
-        }
-        else if (node.nodedef == generic_surface_id) {
-          ShaderNode *composed = nullptr;
-          if (node.links.find("bsdf") != node.links.end() &&
-              node.links.find("edf") != node.links.end())
-          {
-            AddClosureNode *add = graph->create_node<AddClosureNode>();
-            add->name = node.name + ".add";
-            lowered_nodes.emplace(add->name, add);
-            composed = add;
-          }
-          if (node.links.find("opacity") != node.links.end() ||
-              node.inputs.find("opacity") != node.inputs.end())
-          {
-            TransparentBsdfNode *transparent = graph->create_node<TransparentBsdfNode>();
-            transparent->name = node.name + ".transparent";
-            MixClosureNode *mix = graph->create_node<MixClosureNode>();
-            mix->name = node.name + ".opacity";
-            if (const auto opacity = node.inputs.find("opacity"); opacity != node.inputs.end()) {
-              mix->set_fac(opacity->second);
-            }
-            lowered_nodes.emplace(transparent->name, transparent);
-            lowered = mix;
-          }
-          else if (composed) {
-            lowered = composed;
-          }
-          else {
-            lowered = graph->create_node<AddClosureNode>();
-          }
-          preserve_lowered_name = true;
-        }
-        else if (node.nodedef == mix_surfaceshader_id) {
-          MixClosureNode *mix = graph->create_node<MixClosureNode>();
-          mix->name = node.name;
-          preserve_lowered_name = true;
-          if (const auto input = node.inputs.find("mix"); input != node.inputs.end()) {
-            mix->set_fac(input->second);
-          }
-          lowered = mix;
-        }
-        else if (node.nodedef == surface_material_id) {
-          /* Two-sided surfacematerial: NO Backfacing split; the front surface shades
-           * both faces (see the connect-phase comment, user ruling 2026-11-22 Q9).
-           * An AddClosure placeholder keeps the node name for any SurfaceShader
-           * consumer; the connect phase gives it Closure1 = front. */
-          AddClosureNode *placeholder = graph->create_node<AddClosureNode>();
-          placeholder->name = node.name;
-          lowered = placeholder;
-          preserve_lowered_name = true;
-        }
-        else if (node.nodedef == lama_surface_id) {
-          /* No Backfacing split, even for a connected materialBack: see the
-           * connect-phase comment for this nodedef (user ruling 2026-11-22 Q8). */
-          if (node.links.find("presence") != node.links.end() ||
-              node.inputs.find("presence") != node.inputs.end())
-          {
-            TransparentBsdfNode *transparent = graph->create_node<TransparentBsdfNode>();
-            transparent->name = node.name + ".transparent";
-            MixClosureNode *presence = graph->create_node<MixClosureNode>();
-            presence->name = node.name;
-            if (const auto input = node.inputs.find("presence"); input != node.inputs.end()) {
-              presence->set_fac(input->second);
-            }
-            lowered_nodes.emplace(transparent->name, transparent);
-            lowered = presence;
-          }
-          else {
-            lowered = graph->create_node<AddClosureNode>();
-          }
-          preserve_lowered_name = true;
-        }
-        /* mix_bsdf_id/add_bsdf_id are dual-purpose like oren_nayar_diffuse_bsdf_id
-         * above -- when SurfaceShader-typed (generic <surface> closure-graph
-         * flavor) they need this dedicated lowering; when BSDF-typed they fall
-         * through to the generic is_bsdf_combinator dispatch below unchanged.
-         * mix_edf_id/add_edf_id have no other flavor and are always
-         * SurfaceShader-typed. */
-        else if (((node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) &&
-                  node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-                 node.nodedef == mix_edf_id || node.nodedef == lama_mix_edf_id)
-        {
-          MixClosureNode *mix = graph->create_node<MixClosureNode>();
-          mix->name = node.name;
-          preserve_lowered_name = true;
-          if (const auto input = node.inputs.find("mix"); input != node.inputs.end()) {
-            mix->set_fac(input->second);
-          }
-          lowered = mix;
-        }
-        else if (((node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) &&
-                  node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-                 node.nodedef == add_edf_id || node.nodedef == lama_add_edf_id)
-        {
-          if (node.nodedef == lama_add_bsdf_id || node.nodedef == lama_add_edf_id) {
-            MixClosureNode *mul1 = graph->create_node<MixClosureNode>();
-            mul1->name = node.name + ".weight1";
-            /* Batch 11: a linked weight is wired in the connect pass. */
-            mul1->set_fac(node.inputs.contains("weight1") ? node.inputs.at("weight1") : 0.0f);
-            TransparentBsdfNode *null1 = graph->create_node<TransparentBsdfNode>();
-            null1->name = node.name + ".weight1_null";
-            null1->set_color(make_float3(0.0f, 0.0f, 0.0f));
-            MixClosureNode *mul2 = graph->create_node<MixClosureNode>();
-            mul2->name = node.name + ".weight2";
-            mul2->set_fac(node.inputs.contains("weight2") ? node.inputs.at("weight2") : 0.0f);
-            TransparentBsdfNode *null2 = graph->create_node<TransparentBsdfNode>();
-            null2->name = node.name + ".weight2_null";
-            null2->set_color(make_float3(0.0f, 0.0f, 0.0f));
-            lowered_nodes.emplace(mul1->name, mul1);
-            lowered_nodes.emplace(null1->name, null1);
-            lowered_nodes.emplace(mul2->name, mul2);
-            lowered_nodes.emplace(null2->name, null2);
-          }
-          lowered = graph->create_node<AddClosureNode>();
-          lowered->name = node.name;
-          preserve_lowered_name = true;
-        }
-        /* multiply_bsdff_id/multiply_bsdfc_id are dual-purpose like
-         * mix_bsdf_id/add_bsdf_id above -- see the matching validate() comment.
-         * Same MixClosureNode + zero-contribution TransparentBsdfNode idiom as
-         * the BSDF-typed is_bsdf_combinator flavor below (w*bsdf via
-         * Closure1*(1-fac) + Closure2*fac with Closure1 a null closure and
-         * fac=w). multiply_edff_id/multiply_edfc_id have no other flavor (see
-         * their validate() comment) and reuse this exact lowering. */
-        else if (((node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id) &&
-                  node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-                 node.nodedef == multiply_edff_id || node.nodedef == multiply_edfc_id)
-        {
-          MixClosureNode *mix = graph->create_node<MixClosureNode>();
-          mix->name = node.name;
-          preserve_lowered_name = true;
-          const bool float_weight = node.nodedef == multiply_bsdff_id ||
-                                    node.nodedef == multiply_edff_id;
-          /* Per-channel multiply_bsdfC: fac 1 here; the post-pass replaces
-           * Closure2 with the channel-decomposed sum. */
-          mix->set_fac(float_weight                        ? node.inputs.at("in2") :
-                       multiply_bsdfc_is_per_channel(node) ? 1.0f :
-                                                             node.color3_inputs.at("in2").x);
-          TransparentBsdfNode *null_bsdf = graph->create_node<TransparentBsdfNode>();
-          null_bsdf->name = node.name + ".multiply_null";
-          null_bsdf->set_color(make_float3(0.0f, 0.0f, 0.0f));
-          lowered_nodes.emplace(null_bsdf->name, null_bsdf);
-          lowered = mix;
-        }
-        else if (node.nodedef == generalized_schlick_edf_id &&
-                 !generalized_schlick_edf_is_scalar(node))
-        {
-          /* Batch 11: genglsl mx_generalized_schlick_edf over ND_uniform_edf:
-           *   N = forward-facing(N, V); NdotV = clamp(dot(N, V), eps, 1)
-           *   f = mix(color0, color90, pow(clamp(1 - NdotV, 0, 1), exponent))
-           *   emission = base.color * f
-           * V is GeometryNode Incoming (toward the observer); the forward-facing
-           * flip makes NdotV = |dot(N, V)|. The base color is wired in the
-           * connect pass. */
-          const float3 color0 = node.color3_inputs.contains("color0") ?
-                                    node.color3_inputs.at("color0") :
-                                    make_float3(1.0f, 1.0f, 1.0f);
-          const float3 color90 = node.color3_inputs.contains("color90") ?
-                                     node.color3_inputs.at("color90") :
-                                     make_float3(1.0f, 1.0f, 1.0f);
-          const float exponent = node.inputs.contains("exponent") ? node.inputs.at("exponent") :
-                                                                    5.0f;
-          GeometryNode *geometry = graph->create_node<GeometryNode>();
-          geometry->name = node.name + ".schlick_geometry";
-          VectorMathNode *dot = graph->create_node<VectorMathNode>();
-          dot->name = node.name + ".schlick_dot";
-          dot->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-          graph->connect(geometry->output("Normal"), dot->input("Vector1"));
-          graph->connect(geometry->output("Incoming"), dot->input("Vector2"));
-          MathNode *facing = graph->create_node<MathNode>();
-          facing->name = node.name + ".schlick_facing";
-          facing->set_math_type(NODE_MATH_ABSOLUTE);
-          graph->connect(dot->output("Value"), facing->input("Value1"));
-          MathNode *low = graph->create_node<MathNode>();
-          low->name = node.name + ".schlick_low";
-          low->set_math_type(NODE_MATH_MAXIMUM);
-          low->set_value2(1e-8f);
-          graph->connect(facing->output("Value"), low->input("Value1"));
-          MathNode *high = graph->create_node<MathNode>();
-          high->name = node.name + ".schlick_high";
-          high->set_math_type(NODE_MATH_MINIMUM);
-          high->set_value2(1.0f);
-          graph->connect(low->output("Value"), high->input("Value1"));
-          MathNode *x = graph->create_node<MathNode>();
-          x->name = node.name + ".schlick_x";
-          x->set_math_type(NODE_MATH_SUBTRACT);
-          x->set_use_clamp(true);
-          x->set_value1(1.0f);
-          graph->connect(high->output("Value"), x->input("Value2"));
-          MathNode *power = graph->create_node<MathNode>();
-          power->name = node.name + ".schlick_power";
-          power->set_math_type(NODE_MATH_POWER);
-          power->set_value2(exponent);
-          graph->connect(x->output("Value"), power->input("Value1"));
-          MixNode *factor = graph->create_node<MixNode>();
-          factor->name = node.name + ".schlick_factor";
-          factor->set_mix_type(NODE_MIX_BLEND);
-          factor->set_use_clamp(false);
-          factor->set_color1(color0);
-          factor->set_color2(color90);
-          graph->connect(power->output("Value"), factor->input("Fac"));
-          VectorMathNode *tinted = graph->create_node<VectorMathNode>();
-          tinted->name = node.name + ".schlick_tinted";
-          tinted->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
-          const Node &base = *nodes_by_name.at(node.links.at("base").source_node);
-          tinted->set_vector1(base.color3_inputs.contains("color") ?
-                                  base.color3_inputs.at("color") :
-                                  make_float3(1.0f, 1.0f, 1.0f));
-          graph->connect(factor->output("Color"), tinted->input("Vector2"));
-          EmissionNode *emission = graph->create_node<EmissionNode>();
-          emission->name = node.name;
-          preserve_lowered_name = true;
-          emission->set_strength(1.0f);
-          graph->connect(tinted->output("Vector"), emission->input("Color"));
-          for (ShaderNode *created : {static_cast<ShaderNode *>(geometry),
-                                      static_cast<ShaderNode *>(dot),
-                                      static_cast<ShaderNode *>(facing),
-                                      static_cast<ShaderNode *>(low),
-                                      static_cast<ShaderNode *>(high),
-                                      static_cast<ShaderNode *>(x),
-                                      static_cast<ShaderNode *>(power),
-                                      static_cast<ShaderNode *>(factor),
-                                      static_cast<ShaderNode *>(tinted)})
-          {
-            lowered_nodes.emplace(created->name, created);
-          }
-          lowered = emission;
-        }
-        else if (node.nodedef == generalized_schlick_edf_id) {
-          MixClosureNode *mix = graph->create_node<MixClosureNode>();
-          mix->name = node.name;
-          preserve_lowered_name = true;
-          mix->set_fac(node.color3_inputs.contains("color0") ? node.color3_inputs.at("color0").x :
-                                                               1.0f);
-          TransparentBsdfNode *null_bsdf = graph->create_node<TransparentBsdfNode>();
-          null_bsdf->name = node.name + ".directional_null";
-          null_bsdf->set_color(make_float3(0.0f, 0.0f, 0.0f));
-          lowered_nodes.emplace(null_bsdf->name, null_bsdf);
-          lowered = mix;
-        }
         else if (node.nodedef == surface_unlit_id) {
           /* Real ND_surface_unlit lowering, mirroring the reference
            * implementation in libraries/stdlib/genosl/mx_surface_unlit.osl:
@@ -10953,49 +9967,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           lowered_nodes.emplace(coat_roughness->name, coat_roughness);
 
           lowered = principled;
-        }
-        else if (is_bsdf_combinator(node.nodedef)) {
-          if (node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) {
-            if (node.nodedef == lama_add_bsdf_id) {
-              MixClosureNode *mul1 = graph->create_node<MixClosureNode>();
-              mul1->name = node.name + ".weight1";
-              mul1->set_fac(node.inputs.contains("weight1") ? node.inputs.at("weight1") : 0.0f);
-              TransparentBsdfNode *null1 = graph->create_node<TransparentBsdfNode>();
-              null1->name = node.name + ".weight1_null";
-              null1->set_color(make_float3(0.0f, 0.0f, 0.0f));
-              MixClosureNode *mul2 = graph->create_node<MixClosureNode>();
-              mul2->name = node.name + ".weight2";
-              mul2->set_fac(node.inputs.contains("weight2") ? node.inputs.at("weight2") : 0.0f);
-              TransparentBsdfNode *null2 = graph->create_node<TransparentBsdfNode>();
-              null2->name = node.name + ".weight2_null";
-              null2->set_color(make_float3(0.0f, 0.0f, 0.0f));
-              lowered_nodes.emplace(mul1->name, mul1);
-              lowered_nodes.emplace(null1->name, null1);
-              lowered_nodes.emplace(mul2->name, mul2);
-              lowered_nodes.emplace(null2->name, null2);
-            }
-            AddClosureNode *add = graph->create_node<AddClosureNode>();
-            lowered = add;
-          }
-          else if (node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id) {
-            /* Scale a BSDF by a scalar weight w via
-             * MixClosureNode: Closure1*(1-fac) + Closure2*fac. With Closure1
-             * a physically-zero closure (a TransparentBsdfNode with color
-             * (0,0,0) -- the same "zero-contribution closure" idiom already
-             * used for ND_surface_unlit's transmission_bsdf above) and fac=w,
-             * this is exactly 0*(1-w) + bsdf*w = w*bsdf. multiply_bsdfC's
-             * literal uniform-channel tint is validated equal to a scalar
-             * (R==G==B) and used the same way. */
-            MixClosureNode *mix = graph->create_node<MixClosureNode>();
-            mix->set_fac(node.nodedef == multiply_bsdff_id   ? node.inputs.at("in2") :
-                         multiply_bsdfc_is_per_channel(node) ? 1.0f :
-                                                               node.color3_inputs.at("in2").x);
-            TransparentBsdfNode *null_bsdf = graph->create_node<TransparentBsdfNode>();
-            null_bsdf->name = node.name + ".multiply_null";
-            null_bsdf->set_color(make_float3(0.0f, 0.0f, 0.0f));
-            lowered_nodes.emplace(null_bsdf->name, null_bsdf);
-            lowered = mix;
-          }
         }
         else {
           PrincipledBsdfNode *principled = graph->create_node<PrincipledBsdfNode>();
@@ -12638,289 +11609,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == uniform_edf_id || node.nodedef == lama_emission_id) {
-      ShaderNode *emission = lowered_nodes.at(node.name);
-      if (const auto color = node.links.find("color"); color != node.links.end()) {
-        graph->connect(lowered_output(color->second, nodes_by_name, lowered_nodes),
-                       emission->input("Color"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == generic_surface_id) {
-      ShaderOutput *closure = nullptr;
-      const auto bsdf = node.links.find("bsdf");
-      const auto edf = node.links.find("edf");
-      if (bsdf != node.links.end() && edf != node.links.end()) {
-        ShaderNode *add = lowered_nodes.at(node.name + ".add");
-        graph->connect(lowered_output(bsdf->second, nodes_by_name, lowered_nodes),
-                       add->input("Closure1"));
-        graph->connect(lowered_output(edf->second, nodes_by_name, lowered_nodes),
-                       add->input("Closure2"));
-        closure = add->output("Closure");
-      }
-      else if (bsdf != node.links.end()) {
-        closure = lowered_output(bsdf->second, nodes_by_name, lowered_nodes);
-      }
-      else if (edf != node.links.end()) {
-        closure = lowered_output(edf->second, nodes_by_name, lowered_nodes);
-      }
-      if (node.links.find("opacity") != node.links.end() ||
-          node.inputs.find("opacity") != node.inputs.end())
-      {
-        ShaderNode *transparent = lowered_nodes.at(node.name + ".transparent");
-        ShaderNode *mix = lowered_nodes.at(node.name);
-        graph->connect(transparent->output("BSDF"), mix->input("Closure1"));
-        graph->connect(closure, mix->input("Closure2"));
-        if (const auto opacity = node.links.find("opacity"); opacity != node.links.end()) {
-          graph->connect(lowered_output(opacity->second, nodes_by_name, lowered_nodes),
-                         mix->input("Fac"));
-        }
-        closure = mix->output("Closure");
-      }
-      if (!surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        graph->connect(closure, graph->output()->input("Surface"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == mix_surfaceshader_id) {
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      const auto surface_shader_closure = [&](const Link &link) -> ShaderOutput * {
-        const Node &source = *nodes_by_name.at(link.source_node);
-        if (source.nodedef == generic_surface_id && !source.links.contains("opacity") &&
-            !source.inputs.contains("opacity"))
-        {
-          const auto bsdf = source.links.find("bsdf");
-          const auto edf = source.links.find("edf");
-          if ((bsdf != source.links.end()) != (edf != source.links.end())) {
-            return lowered_output(bsdf != source.links.end() ? bsdf->second : edf->second,
-                                  nodes_by_name,
-                                  lowered_nodes);
-          }
-        }
-        return lowered_output(link, nodes_by_name, lowered_nodes);
-      };
-      graph->connect(surface_shader_closure(node.links.at("bg")), mix->input("Closure1"));
-      graph->connect(surface_shader_closure(node.links.at("fg")), mix->input("Closure2"));
-      if (const auto mix_amount = node.links.find("mix"); mix_amount != node.links.end()) {
-        graph->connect(lowered_output(mix_amount->second, nodes_by_name, lowered_nodes),
-                       mix->input("Fac"));
-      }
-      if (!surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        graph->connect(mix->output("Closure"), graph->output()->input("Surface"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == surface_material_id) {
-      /* surfaceshader shades BOTH faces even with backsurfaceshader connected,
-       * matching the MaterialX 1.39.4 reference back ends. No reference back
-       * end renders the back surface here:
-       *  - genosl stdlib/genosl/mx_surfacematerial.osl:1-5 takes `back` but never
-       *    reads it;
-       *  - genglsl and genmsl register IM_surfacematerial with C++ MaterialNode
-       *    (GlslShaderGenerator.cpp:119, MslShaderGenerator.cpp:124), whose
-       *    emitFunctionCall (MaterialXGenShader/Nodes/MaterialNode.cpp:30-55) emits
-       *    only the `surfaceshader` input;
-       *  - genmdl mdl/materialx/stdlib_1_6.mdl:39-56 passes it as MDL `backface`,
-       *    used only when thin_walled (front || back thin_walled), and ND_surface
-       *    thin_walled defaults to false (pbrlib_defs.mtlx:244; pbrlib_1_6.mdl:583-585
-       *    notes non-thin-walled MDL uses the same surface on both faces) -- so OVRTX
-       *    shows the front on both sides.
-       * The backsurfaceshader operand is still validated in validate() (an invalid
-       * back is refused as before) and its subgraph is still lowered, but it is
-       * deliberately left unconnected: no Geometry.Backfacing split exists for this
-       * nodedef. Displacement is a graph-level terminal and is unaffected. */
-      ShaderNode *placeholder = lowered_nodes.at(node.name);
-      /* Same operand unwrapping as mix_surfaceshader above: a unit-opacity
-       * ND_surface with only bsdf or only edf contributes that closure. */
-      const auto surface_shader_closure = [&](const Link &link) -> ShaderOutput * {
-        const Node &operand = *nodes_by_name.at(link.source_node);
-        if (operand.nodedef == generic_surface_id && !operand.links.contains("opacity") &&
-            !operand.inputs.contains("opacity"))
-        {
-          const auto bsdf = operand.links.find("bsdf");
-          const auto edf = operand.links.find("edf");
-          if ((bsdf != operand.links.end()) != (edf != operand.links.end())) {
-            return lowered_output(bsdf != operand.links.end() ? bsdf->second : edf->second,
-                                  nodes_by_name,
-                                  lowered_nodes);
-          }
-        }
-        return lowered_output(link, nodes_by_name, lowered_nodes);
-      };
-      ShaderOutput *front = surface_shader_closure(node.links.at("surfaceshader"));
-      if (surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        graph->connect(front, placeholder->input("Closure1"));
-      }
-      else {
-        graph->connect(front, graph->output()->input("Surface"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == dot_surfaceshader_id) {
-      if (!surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-         * as soon as validate() admits a literal for this input -- a renderer
-         * abort instead of a rejected graph. lower() seeds the literal. */
-        if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-          graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                         graph->output()->input("Surface"));
-        }
-      }
-      continue;
-    }
-
-    if (node.nodedef == lama_surface_id) {
-      /* materialFront shades BOTH faces, whether or not materialBack is connected,
-       * matching the MaterialX 1.39.4 reference back ends. NG_lama_surface wires
-       * materialBack into surfacematerial.backsurfaceshader, but no MaterialX
-       * 1.39.4 reference back end renders that back surface here:
-       *  - genosl stdlib/genosl/mx_surfacematerial.osl:1-5 never reads `back`;
-       *  - genglsl (and genmsl) use C++ MaterialNode::emitFunctionCall
-       *    (MaterialXGenShader/Nodes/MaterialNode.cpp:30-55), which emits only the
-       *    `surfaceshader` input;
-       *  - genmdl mdl/materialx/stdlib_1_6.mdl:39-56 passes it as MDL `backface`,
-       *    which MDL ignores unless thin_walled, and the ND_surface nodes inside
-       *    NG_lama_surface keep thin_walled=false (pbrlib_defs.mtlx:244,
-       *    pbrlib_1_6.mdl:583-601) -- so OVRTX shows the front on both sides.
-       * The materialBack subgraph is still validated in validate() (an invalid one
-       * is refused as before) and still lowered, but it is deliberately not
-       * connected: no Geometry.Backfacing split exists for this nodedef. */
-      ShaderOutput *closure = lowered_output(
-          node.links.at("materialFront"), nodes_by_name, lowered_nodes);
-      if (node.links.find("presence") != node.links.end() ||
-          node.inputs.find("presence") != node.inputs.end())
-      {
-        ShaderNode *transparent = lowered_nodes.at(node.name + ".transparent");
-        ShaderNode *presence = lowered_nodes.at(node.name);
-        graph->connect(transparent->output("BSDF"), presence->input("Closure1"));
-        graph->connect(closure, presence->input("Closure2"));
-        if (const auto link = node.links.find("presence"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         presence->input("Fac"));
-        }
-        closure = presence->output("Closure");
-      }
-      else if (surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        /* Without presence the lowered node is an AddClosure placeholder; a
-         * SurfaceShader consumer reads it, so it must carry the front closure
-         * (before this ruling a connected materialBack routed consumers through
-         * the Backfacing split instead). */
-        graph->connect(closure, lowered_nodes.at(node.name)->input("Closure1"));
-      }
-      if (!surface_shader_node_has_surface_shader_consumer(source, node.name)) {
-        graph->connect(closure, graph->output()->input("Surface"));
-      }
-      continue;
-    }
-
-    /* mix_bsdf_id/add_bsdf_id dual-purpose connect wiring -- see the
-     * matching comment in the create-phase loop. Only the SurfaceShader-
-     * typed flavor is wired here; the BSDF-typed flavor falls through to
-     * the generic is_bsdf_combinator connect dispatch below. mix_edf_id/
-     * add_edf_id have no other flavor. */
-    if (((node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) &&
-         node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-        node.nodedef == mix_edf_id || node.nodedef == lama_mix_edf_id)
-    {
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      graph->connect(lowered_output(node.links.at("bg"), nodes_by_name, lowered_nodes),
-                     mix->input("Closure1"));
-      graph->connect(lowered_output(node.links.at("fg"), nodes_by_name, lowered_nodes),
-                     mix->input("Closure2"));
-      if (const auto mix_amount = node.links.find("mix"); mix_amount != node.links.end()) {
-        graph->connect(lowered_output(mix_amount->second, nodes_by_name, lowered_nodes),
-                       mix->input("Fac"));
-      }
-      continue;
-    }
-
-    if (((node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) &&
-         node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-        node.nodedef == add_edf_id || node.nodedef == lama_add_edf_id)
-    {
-      ShaderNode *add = lowered_nodes.at(node.name);
-      if (node.nodedef == lama_add_bsdf_id || node.nodedef == lama_add_edf_id) {
-        ShaderNode *mul1 = lowered_nodes.at(node.name + ".weight1");
-        ShaderNode *null1 = lowered_nodes.at(node.name + ".weight1_null");
-        ShaderNode *mul2 = lowered_nodes.at(node.name + ".weight2");
-        ShaderNode *null2 = lowered_nodes.at(node.name + ".weight2_null");
-        graph->connect(null1->output("BSDF"), mul1->input("Closure1"));
-        graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                       mul1->input("Closure2"));
-        graph->connect(null2->output("BSDF"), mul2->input("Closure1"));
-        graph->connect(lowered_output(node.links.at("in2"), nodes_by_name, lowered_nodes),
-                       mul2->input("Closure2"));
-        graph->connect(mul1->output("Closure"), add->input("Closure1"));
-        graph->connect(mul2->output("Closure"), add->input("Closure2"));
-        for (const auto &[weight_name, mul] :
-             {std::pair{"weight1", mul1}, std::pair{"weight2", mul2}})
-        {
-          if (const auto weight = node.links.find(weight_name); weight != node.links.end()) {
-            graph->connect(lowered_output(weight->second, nodes_by_name, lowered_nodes),
-                           mul->input("Fac"));
-          }
-        }
-      }
-      else {
-        graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                       add->input("Closure1"));
-        graph->connect(lowered_output(node.links.at("in2"), nodes_by_name, lowered_nodes),
-                       add->input("Closure2"));
-      }
-      continue;
-    }
-
-    /* multiply_bsdff_id/multiply_bsdfc_id dual-purpose connect wiring --
-     * see the matching comment in the create-phase loop. Same wiring as the
-     * BSDF-typed is_bsdf_combinator connect dispatch below: the null
-     * closure into Closure1, the real 'in1' subgraph into Closure2, 'fac'
-     * already set to the literal weight at create time. multiply_edff_id/
-     * multiply_edfc_id have no other flavor and reuse this exact wiring. */
-    if (((node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id) &&
-         node.outputs.count("out") && node.outputs.at("out") == Type::SurfaceShader) ||
-        node.nodedef == multiply_edff_id || node.nodedef == multiply_edfc_id)
-    {
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      ShaderNode *null_bsdf = lowered_nodes.at(node.name + ".multiply_null");
-      graph->connect(null_bsdf->output("BSDF"), mix->input("Closure1"));
-      graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                     mix->input("Closure2"));
-      continue;
-    }
-
-    if (node.nodedef == generalized_schlick_edf_id && !generalized_schlick_edf_is_scalar(node)) {
-      const Node &base = *nodes_by_name.at(node.links.at("base").source_node);
-      if (const auto color = base.links.find("color"); color != base.links.end()) {
-        graph->connect(lowered_output(color->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".schlick_tinted")->input("Vector1"));
-      }
-      if (const auto exponent = node.links.find("exponent"); exponent != node.links.end()) {
-        graph->connect(lowered_output(exponent->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".schlick_power")->input("Value2"));
-      }
-      for (const auto &[color_name, socket] :
-           {std::pair{"color0", "Color1"}, std::pair{"color90", "Color2"}})
-      {
-        if (const auto color = node.links.find(color_name); color != node.links.end()) {
-          graph->connect(lowered_output(color->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".schlick_factor")->input(socket));
-        }
-      }
-      continue;
-    }
-    if (node.nodedef == generalized_schlick_edf_id) {
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      ShaderNode *null_bsdf = lowered_nodes.at(node.name + ".directional_null");
-      graph->connect(null_bsdf->output("BSDF"), mix->input("Closure1"));
-      graph->connect(lowered_output(node.links.at("base"), nodes_by_name, lowered_nodes),
-                     mix->input("Closure2"));
-      continue;
-    }
-
     if (node.nodedef == surface_unlit_id) {
       ShaderNode *transmission_bsdf = lowered_nodes.at(node.name + ".unlit_transmission");
       ShaderNode *emission_node = lowered_nodes.at(node.name + ".unlit_emission");
@@ -13219,57 +11907,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_bsdf_combinator(node.nodedef)) {
-      ShaderNode *combinator = lowered_nodes.at(node.name);
-      if (node.nodedef == add_bsdf_id || node.nodedef == lama_add_bsdf_id) {
-        if (node.nodedef == lama_add_bsdf_id) {
-          ShaderNode *mul1 = lowered_nodes.at(node.name + ".weight1");
-          ShaderNode *null1 = lowered_nodes.at(node.name + ".weight1_null");
-          ShaderNode *mul2 = lowered_nodes.at(node.name + ".weight2");
-          ShaderNode *null2 = lowered_nodes.at(node.name + ".weight2_null");
-          graph->connect(null1->output("BSDF"), mul1->input("Closure1"));
-          graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                         mul1->input("Closure2"));
-          graph->connect(null2->output("BSDF"), mul2->input("Closure1"));
-          graph->connect(lowered_output(node.links.at("in2"), nodes_by_name, lowered_nodes),
-                         mul2->input("Closure2"));
-          graph->connect(mul1->output("Closure"), combinator->input("Closure1"));
-          graph->connect(mul2->output("Closure"), combinator->input("Closure2"));
-          for (const auto &[weight_name, mul] :
-               {std::pair{"weight1", mul1}, std::pair{"weight2", mul2}})
-          {
-            if (const auto weight = node.links.find(weight_name); weight != node.links.end()) {
-              graph->connect(lowered_output(weight->second, nodes_by_name, lowered_nodes),
-                             mul->input("Fac"));
-            }
-          }
-        }
-        else {
-          graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                         combinator->input("Closure1"));
-          graph->connect(lowered_output(node.links.at("in2"), nodes_by_name, lowered_nodes),
-                         combinator->input("Closure2"));
-        }
-      }
-      else if (node.nodedef == mix_bsdf_id || node.nodedef == lama_mix_bsdf_id) {
-        graph->connect(lowered_output(node.links.at("bg"), nodes_by_name, lowered_nodes),
-                       combinator->input("Closure1"));
-        graph->connect(lowered_output(node.links.at("fg"), nodes_by_name, lowered_nodes),
-                       combinator->input("Closure2"));
-        if (const auto mix_link = node.links.find("mix"); mix_link != node.links.end()) {
-          graph->connect(lowered_output(mix_link->second, nodes_by_name, lowered_nodes),
-                         combinator->input("Fac"));
-        }
-      }
-      else if (node.nodedef == multiply_bsdff_id || node.nodedef == multiply_bsdfc_id) {
-        ShaderNode *null_bsdf = lowered_nodes.at(node.name + ".multiply_null");
-        graph->connect(null_bsdf->output("BSDF"), combinator->input("Closure1"));
-        graph->connect(lowered_output(node.links.at("in1"), nodes_by_name, lowered_nodes),
-                       combinator->input("Closure2"));
-      }
-      continue;
-    }
-
     if (node.nodedef != open_pbr_surface_id) {
       continue;
     }
@@ -13518,6 +12155,11 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
     graph->connect(volume->output("Volume"), graph->output()->input("Volume"));
   }
 
+  /* STAYS (phase3m, P10.2): this per-channel post-pass runs after the
+   * connect loop inside lower_nodes(); moving it into the closure family
+   * file would need a god-to-family post-pass call seam, the class the
+   * matrix ruling (P10.1) forbids. Owner: the lower_core carve-out
+   * (SPLIT-PLAN step 15), together with the matrix/normalmap deferrals. */
   /* Per-channel ND_multiply_bsdfC (see multiply_bsdfc_is_per_channel()):
    * Closure2 of the MixClosure (fac 1) becomes
    *   clone_r + clone_g + clone_b,  clone_c = leaf with Color masked to

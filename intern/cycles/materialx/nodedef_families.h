@@ -13,6 +13,7 @@ class NodeDefRegistry;
 /* Per-family NodeDef registration, one function per lower_<family>.cpp file.
  * nodedef_registry.cpp calls each exactly once, in declaration order. */
 
+void register_closures_combine_nodedefs(NodeDefRegistry &registry);
 void register_closures_leaf_nodedefs(NodeDefRegistry &registry);
 void register_color_nodedefs(NodeDefRegistry &registry);
 void register_color_transform_nodedefs(NodeDefRegistry &registry);

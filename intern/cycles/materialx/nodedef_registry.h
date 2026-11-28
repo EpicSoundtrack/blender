@@ -92,6 +92,11 @@ struct LowerContext {
   const unordered_map<string, const Node *> &nodes_by_name;
   unordered_map<string, ShaderNode *> &lowered_nodes;
   string *error_message;
+  /* The MaterialX source graph being lowered (deliberate context extension,
+   * phase3m: the closure families' surface-terminal connect wiring consults
+   * the source graph's consumer set through surface_shader_consumer() below,
+   * which no pre-existing member could express). */
+  const Graph *source_graph = nullptr;
 
   bool fail(const string &reason) const
   {
@@ -142,6 +147,10 @@ struct LowerContext {
     return {nodes_by_name, lowered_nodes};
   }
 
+  /* Forward to graph.cpp's surface_shader_node_has_surface_shader_consumer()
+   * (it stays there: the standard_surface and open_pbr connect wiring read
+   * it for nodes of any nodedef), scanning ctx.source_graph. */
+  bool surface_shader_consumer(const string &node_name) const;
   /* Forward to graph.cpp's lowered_output() family (see ResolveContext). */
   ShaderOutput *resolve_output(const Link &link) const;
   ShaderOutput *resolve_color4_alpha(const Link &link) const;
@@ -213,6 +222,12 @@ const NodeDefRegistry &nodedef_registry();
 
 /* Conty-Kulla sheen roughness -> Cycles microfiber roughness energy fit. */
 float core_sheen_conty_kulla_microfiber_roughness(float roughness);
+/* ND_multiply_bsdfC non-uniform/varying tint probe (the definition stays in
+ * graph.cpp: the per-channel multiply_bsdfC post-pass still reads it there). */
+bool core_multiply_bsdfc_is_per_channel(const Node &node);
+/* ND_generalized_schlick_edf scalar-subset probe (the definition stays in
+ * graph.cpp: generic_surface_closure_output_name() still reads it there). */
+bool core_generalized_schlick_edf_is_scalar(const Node &node);
 /* Graph form of the same fit for a linked sheen roughness:
  * max(r, floor) -> ln -> multiply_add (clamped). */
 void core_connect_sheen_conty_kulla_roughness(ShaderGraph *graph,
