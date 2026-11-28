@@ -44,10 +44,12 @@ set(SRC
   lower_closures_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
+  lower_random_test.cpp
   lower_shapes2d_test.cpp
   lower_surface_test.cpp
   lower_switch_test.cpp
   lower_textures_test.cpp
+  lower_textures_misc_test.cpp
   lower_triplanar_test.cpp
   lower_math_test.cpp
   lower_vector_test.cpp
@@ -94,10 +96,12 @@ if(WITH_USD AND WITH_MATERIALX)
     read_matrix_test.cpp
     read_noise_test.cpp
     read_ramps_test.cpp
+    read_random_test.cpp
     read_shapes2d_test.cpp
     read_registry_test.cpp
     read_surface_test.cpp
     read_textures_test.cpp
+    read_textures_misc_test.cpp
     read_triplanar_test.cpp
     read_vector_test.cpp
     read_vector_adapters_test.cpp
