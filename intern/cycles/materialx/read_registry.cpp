@@ -41,6 +41,7 @@ const ReaderRegistry &reader_registry()
     register_color_reader_nodedefs(built);
     register_color4_reader_nodedefs(built);
     register_conditionals_reader_nodedefs(built);
+    register_matrix_reader_nodedefs(built);
     register_geometric_reader_nodedefs(built);
     register_noise_reader_nodedefs(built);
     register_ramps_reader_nodedefs(built);
@@ -48,6 +49,8 @@ const ReaderRegistry &reader_registry()
     register_textures_reader_nodedefs(built);
     register_textures_hextiled_reader_nodedefs(built);
     register_triplanar_reader_nodedefs(built);
+    register_vector_reader_nodedefs(built);
+    register_vector_adapters_reader_nodedefs(built);
     return built;
   }();
   return registry;

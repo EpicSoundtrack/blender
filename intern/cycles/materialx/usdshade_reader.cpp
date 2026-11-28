@@ -1039,12 +1039,6 @@ bool linear_range_uses_scalar_bounds(const string &nodedef)
          nodedef == remap_vector4fa_id || nodedef == range_vector4fa_id;
 }
 
-bool is_space_transform(const string &nodedef)
-{
-  return nodedef == transformpoint_vector3_id || nodedef == transformvector_vector3_id ||
-         nodedef == transformnormal_vector3_id;
-}
-
 bool is_translation_nodedef(const string &nodedef)
 {
   return nodedef == open_pbr_to_standard_surface_id || nodedef == standard_surface_to_usd_id ||
@@ -1091,11 +1085,6 @@ bool is_multi_output_source_nodedef(const string &nodedef)
          nodedef == usd_uv_texture_23_id || nodedef == usd_transform2d_shader_id ||
          nodedef == gltf_colorimage_id || nodedef == gltf_anisotropy_image_id ||
          is_translation_nodedef(nodedef);
-}
-
-bool is_supported_transform_space(const string &space)
-{
-  return space == "world" || space == "object" || space == "camera";
 }
 
 void set_error(string *error_message, const string &message)
@@ -1762,60 +1751,6 @@ string connected_source_output_name(const pxr::UsdShadeInput &input)
 {
   const auto sources = input.GetConnectedSources();
   return sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
-}
-
-bool is_matrix33_literal_arithmetic(const string &nodedef)
-{
-  return nodedef == add_matrix33_id || nodedef == add_matrix33fa_id ||
-         nodedef == subtract_matrix33_id || nodedef == subtract_matrix33fa_id ||
-         nodedef == multiply_matrix33_id || nodedef == divide_matrix33_id ||
-         nodedef == transpose_matrix33_id || nodedef == invertmatrix_matrix33_id;
-}
-
-bool is_matrix44_literal_arithmetic(const string &nodedef)
-{
-  return nodedef == add_matrix44_id || nodedef == add_matrix44fa_id ||
-         nodedef == subtract_matrix44_id || nodedef == subtract_matrix44fa_id ||
-         nodedef == multiply_matrix44_id || nodedef == divide_matrix44_id ||
-         nodedef == transpose_matrix44_id || nodedef == invertmatrix_matrix44_id;
-}
-
-bool matrix_arithmetic_uses_scalar_second(const string &nodedef)
-{
-  return nodedef == add_matrix33fa_id || nodedef == subtract_matrix33fa_id ||
-         nodedef == add_matrix44fa_id || nodedef == subtract_matrix44fa_id;
-}
-
-bool matrix_arithmetic_is_unary(const string &nodedef)
-{
-  return nodedef == transpose_matrix33_id || nodedef == invertmatrix_matrix33_id ||
-         nodedef == transpose_matrix44_id || nodedef == invertmatrix_matrix44_id;
-}
-
-bool is_creatematrix_matrix33(const string &nodedef)
-{
-  return nodedef == creatematrix_vector3_matrix33_id;
-}
-
-bool is_creatematrix_matrix44(const string &nodedef)
-{
-  return nodedef == creatematrix_vector3_matrix44_id ||
-         nodedef == creatematrix_vector4_matrix44_id;
-}
-
-bool is_transformmatrix_vector2(const string &nodedef)
-{
-  return nodedef == transformmatrix_vector2m3_id;
-}
-
-bool is_transformmatrix_vector3(const string &nodedef)
-{
-  return nodedef == transformmatrix_vector3_id || nodedef == transformmatrix_vector3m4_id;
-}
-
-bool is_transformmatrix_vector4(const string &nodedef)
-{
-  return nodedef == transformmatrix_vector4_id;
 }
 
 bool blur_id_type(const string &nodedef, pxr::SdfValueTypeName *type = nullptr)
@@ -2940,18 +2875,6 @@ bool is_vector4_math_or_clamp(const string &nodedef)
          nodedef == clamp_vector4_id || nodedef == clamp_vector4fa_id;
 }
 
-bool is_vector4_norm_or_metric_math(const string &nodedef)
-{
-  return nodedef == normalize_vector4_id || nodedef == magnitude_vector4_id ||
-         nodedef == distance_vector4_id || nodedef == dotproduct_vector4_id;
-}
-
-bool vector4_norm_or_metric_returns_float(const string &nodedef)
-{
-  return nodedef == magnitude_vector4_id || nodedef == distance_vector4_id ||
-         nodedef == dotproduct_vector4_id;
-}
-
 bool is_procedural2d_scalar_shape(const string &nodedef)
 {
   return nodedef == circle_float_id || nodedef == cloverleaf_float_id ||
@@ -3512,8 +3435,6 @@ bool read_boolean_predicate_operands(const pxr::UsdShadeShader &shader,
                                      std::unordered_map<string, string> *emitted_boolean_shaders,
                                      const int depth,
                                      string *error_message);
-
-enum class RuntimeMatrixSelect { NotApplicable, Done, Error };
 
 RuntimeMatrixSelect read_runtime_matrix_select_consumer(const pxr::UsdShadeShader &consumer,
                                                         const string &nodedef,
@@ -4960,61 +4881,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_transformmatrix_vector4(nodedef)) {
-    switch (read_runtime_matrix_select_consumer(source_shader,
-                                                nodedef,
-                                                Type::Vector4,
-                                                graph,
-                                                active_shaders,
-                                                depth,
-                                                result,
-                                                error_message))
-    {
-      case RuntimeMatrixSelect::Error:
-        return finish(false);
-      case RuntimeMatrixSelect::Done:
-        emitted_shaders->emplace(shader_path, result->source_node);
-        return finish(true);
-      case RuntimeMatrixSelect::NotApplicable:
-        break;
-    }
-    Node transform;
-    transform.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    transform.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!shader_has_exact_signature(source_shader, {"in", "mat"}, {"out"}, error_message) ||
-        !output || output.GetTypeName() != pxr::SdfValueTypeNames->Float4 ||
-        /* Literal or connected 'in': graph.cpp lowers a connected/varying
-         * operand through the runtime per-element v*M expression. */
-        !read_vector4_operand(source_shader,
-                              nodedef,
-                              "in",
-                              graph,
-                              &transform,
-                              active_shaders,
-                              depth + 1,
-                              error_message) ||
-        !read_matrix44_conditional_operand(source_shader,
-                                           nodedef,
-                                           "mat",
-                                           graph,
-                                           &transform,
-                                           active_shaders,
-                                           emitted_shaders,
-                                           depth,
-                                           error_message,
-                                           false,
-                                           true))
-    {
-      return finish(false);
-    }
-    transform.outputs["out"] = Type::Vector4;
-    *result = {transform.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, transform.name);
-    graph->nodes.push_back(std::move(transform));
-    return finish(true);
-  }
 
 
   if (nodedef == mix_vector4_id || nodedef == mix_vector4_vector4_id) {
@@ -5354,66 +5220,11 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
   }
 
 
-  if (is_vector4_math_or_clamp(nodedef) || is_vector4_norm_or_metric_math(nodedef)) {
+  if (is_vector4_math_or_clamp(nodedef)) {
     Node operation;
     operation.name = unique_node_name(
         *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
     operation.nodedef = nodedef;
-    if (is_vector4_norm_or_metric_math(nodedef)) {
-      const bool returns_float = vector4_norm_or_metric_returns_float(nodedef);
-      const bool unary = nodedef == normalize_vector4_id || nodedef == magnitude_vector4_id;
-      const auto read_metric_operand = [&](const char *input_name) {
-        const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(input_name));
-        if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-          set_error(error_message, nodedef + " requires vector4 input '" + input_name + "'");
-          return false;
-        }
-        if (operand.HasConnectedSource()) {
-          Link link;
-          if (!read_vector4_output(operand,
-                                   graph,
-                                   &link,
-                                   active_shaders,
-                                   emitted_shaders,
-                                   depth + 1,
-                                   error_message))
-          {
-            return false;
-          }
-          operation.links[input_name] = link;
-        }
-        else {
-          pxr::GfVec4f value;
-          if (!operand.Get(&value) || !color4_is_finite(value)) {
-            set_error(error_message,
-                      nodedef + " requires literal finite vector4 input '" + input_name + "'");
-            return false;
-          }
-          operation.vector4_inputs[input_name] = make_float4(
-              value[0], value[1], value[2], value[3]);
-        }
-        return true;
-      };
-      const char *first_name = unary ? "in" : "in1";
-      if (!read_metric_operand(first_name)) {
-        return finish(false);
-      }
-      if (!unary && !read_metric_operand("in2")) {
-        return finish(false);
-      }
-      const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-      const pxr::SdfValueTypeName expected_output = returns_float ? pxr::SdfValueTypeNames->Float :
-                                                                    pxr::SdfValueTypeNames->Float4;
-      if (!output || output.GetTypeName() != expected_output) {
-        set_error(error_message, nodedef + " requires correctly typed output 'out'");
-        return finish(false);
-      }
-      operation.outputs["out"] = returns_float ? Type::Float : Type::Vector4;
-      *result = {operation.name, "out", operation.outputs["out"]};
-      emitted_shaders->emplace(shader_path, operation.name);
-      graph->nodes.push_back(std::move(operation));
-      return finish(true);
-    }
     if (is_vector4_unary_math(nodedef)) {
       const bool sdk_zero_default = nodedef == absval_vector4_id || nodedef == ceil_vector4_id ||
                                     nodedef == floor_vector4_id || nodedef == sign_vector4_id ||
@@ -5660,123 +5471,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
   }
 
 
-  if (nodedef == combine2_vector4vf_id || nodedef == combine2_vector4vv_id ||
-      nodedef == combine4_vector4_id)
-  {
-    Node combine;
-    combine.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    combine.nodedef = nodedef;
-    const auto read_float_component = [&](const char *input_name) {
-      const pxr::UsdShadeInput component = source_shader.GetInput(pxr::TfToken(input_name));
-      if (!component || component.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + input_name + "'");
-        return false;
-      }
-      if (component.HasConnectedSource()) {
-        Link value;
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        if (!read_float_output(component,
-                               graph,
-                               &value,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return false;
-        }
-        combine.links[input_name] = value;
-      }
-      else {
-        float value = 0.0f;
-        if (!component.Get(&value) || !std::isfinite(value)) {
-          set_error(error_message, nodedef + " requires finite float input '" + input_name + "'");
-          return false;
-        }
-        combine.inputs[input_name] = value;
-      }
-      return true;
-    };
-    if (nodedef == combine2_vector4vf_id) {
-      const pxr::UsdShadeInput vector = source_shader.GetInput(pxr::TfToken("in1"));
-      if (!vector || !is_usd_vector3_type(vector.GetTypeName())) {
-        set_error(error_message, nodedef + " requires vector3 input 'in1'");
-        return finish(false);
-      }
-      if (vector.HasConnectedSource()) {
-        Link value;
-        std::unordered_set<string> active_vector3_shaders;
-        if (!read_vector3_output(
-                vector, graph, &value, &active_vector3_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        combine.links["in1"] = value;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!vector.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message, nodedef + " requires literal finite vector3 input 'in1'");
-          return finish(false);
-        }
-        combine.vector3_inputs["in1"] = make_float3(value[0], value[1], value[2]);
-      }
-      if (!read_float_component("in2")) {
-        return finish(false);
-      }
-    }
-    else if (nodedef == combine2_vector4vv_id) {
-      for (const char *input_name : {"in1", "in2"}) {
-        const pxr::UsdShadeInput vector = source_shader.GetInput(pxr::TfToken(input_name));
-        if (!vector || vector.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-          set_error(error_message, nodedef + " requires vector2 input '" + input_name + "'");
-          return finish(false);
-        }
-        if (vector.HasConnectedSource()) {
-          Link value;
-          std::unordered_set<string> active_vector2_shaders;
-          if (!read_vector2_output(
-                  vector, graph, &value, &active_vector2_shaders, depth + 1, error_message))
-          {
-            return finish(false);
-          }
-          combine.links[input_name] = value;
-        }
-        else {
-          pxr::GfVec2f value;
-          if (!vector.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-            set_error(error_message,
-                      nodedef + " requires literal finite vector2 input '" + input_name + "'");
-            return finish(false);
-          }
-          combine.vector2_inputs[input_name] = make_float2(value[0], value[1]);
-        }
-      }
-    }
-    else {
-      for (const char *input_name : {"in1", "in2", "in3", "in4"}) {
-        if (!read_float_component(input_name)) {
-          return finish(false);
-        }
-      }
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Float4)
-    {
-      set_error(error_message, nodedef + " requires Float4 output 'out'");
-      return finish(false);
-    }
-    combine.outputs["out"] = Type::Vector4;
-    *result = {combine.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, combine.name);
-    graph->nodes.push_back(std::move(combine));
-    return finish(true);
-  }
 
   if (nodedef == convert_vector3_vector4_id || nodedef == convert_color3_vector4_id ||
       nodedef == convert_vector2_vector4_id)
@@ -6852,9 +6546,9 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  /* Conditionals/switch family branches that STAY: this matrix chain has
-   * no reader-registry hook, so the family cannot intercept it; the rest
-   * of the family reads in read_conditionals.cpp. */
+  /* Conditionals/switch family branches that STAY: they sit above this
+   * chain's registry hook, so their matrix reads keep dispatching here;
+   * the rest of the family reads in read_conditionals.cpp. */
   if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Matrix33) {
     Node switch_node;
     switch_node.name = unique_node_name(
@@ -6940,87 +6634,16 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_matrix33_literal_arithmetic(nodedef)) {
-    Node arithmetic;
-    arithmetic.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    arithmetic.nodedef = nodedef;
-    const bool unary = matrix_arithmetic_is_unary(nodedef);
-    const bool scalar_second = matrix_arithmetic_uses_scalar_second(nodedef);
-    const int expected_inputs = 1 + int(!unary);
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Matrix3d ||
-        int(source_shader.GetInputs().size()) != expected_inputs ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exact Matrix3d arithmetic signature");
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (string(name) == "in2" && unary) {
-        break;
-      }
-      if (string(name) == "in2" && scalar_second) {
-        const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-        if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            operand.HasConnectedSource() || !operand.Get(&arithmetic.inputs[name]) ||
-            !std::isfinite(arithmetic.inputs.at(name)))
-        {
-          set_error(error_message, nodedef + " requires literal finite float input 'in2'");
-          return finish(false);
-        }
-      }
-      else if (!read_matrix33_conditional_operand(source_shader,
-                                                  nodedef,
-                                                  name,
-                                                  graph,
-                                                  &arithmetic,
-                                                  active_shaders,
-                                                  emitted_shaders,
-                                                  depth,
-                                                  error_message,
-                                                  unary ? "in" : name))
-      {
-        return finish(false);
-      }
-    }
-    arithmetic.outputs["out"] = Type::Matrix33;
-    *result = {arithmetic.name, "out", Type::Matrix33};
-    emitted_shaders->emplace(shader_path, arithmetic.name);
-    graph->nodes.push_back(std::move(arithmetic));
-    return finish(true);
-  }
 
-  if (is_creatematrix_matrix33(nodedef)) {
-    /* Rows are literal or connected vector3s (batch 9); a connected row makes
-     * a runtime Matrix33 that graph.cpp's runtime Matrix33 pass consumes. */
-    std::unordered_set<string> active_row_shaders;
-    const auto read_row = [&](const char *name, Node *create) {
-      return read_vector3_operand(source_shader,
-                                  nodedef,
-                                  name,
-                                  graph,
-                                  create,
-                                  &active_row_shaders,
-                                  depth + 1,
-                                  error_message);
-    };
-    Node create;
-    create.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    create.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!shader_has_exact_signature(
-            source_shader, {"in1", "in2", "in3"}, {"out"}, error_message) ||
-        !output || output.GetTypeName() != pxr::SdfValueTypeNames->Matrix3d ||
-        !read_row("in1", &create) || !read_row("in2", &create) || !read_row("in3", &create))
-    {
+
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain tail below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Matrix33, ctx, result)) {
       return finish(false);
     }
-    create.outputs["out"] = Type::Matrix33;
-    *result = {create.name, "out", Type::Matrix33};
-    emitted_shaders->emplace(shader_path, create.name);
-    graph->nodes.push_back(std::move(create));
     return finish(true);
   }
 
@@ -7194,9 +6817,9 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  /* Conditionals/switch family branches that STAY: this matrix chain has
-   * no reader-registry hook, so the family cannot intercept it; the rest
-   * of the family reads in read_conditionals.cpp. */
+  /* Conditionals/switch family branches that STAY: they sit above this
+   * chain's registry hook, so their matrix reads keep dispatching here;
+   * the rest of the family reads in read_conditionals.cpp. */
   if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Matrix44) {
     Node switch_node;
     switch_node.name = unique_node_name(
@@ -7282,169 +6905,16 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_matrix44_literal_arithmetic(nodedef)) {
-    Node arithmetic;
-    arithmetic.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    arithmetic.nodedef = nodedef;
-    const bool unary = matrix_arithmetic_is_unary(nodedef);
-    const bool scalar_second = matrix_arithmetic_uses_scalar_second(nodedef);
-    const int expected_inputs = 1 + int(!unary);
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Matrix4d ||
-        int(source_shader.GetInputs().size()) != expected_inputs ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exact Matrix4d arithmetic signature");
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (string(name) == "in2" && unary) {
-        break;
-      }
-      if (string(name) == "in2" && nodedef == divide_matrix44_id) {
-        /* Batch 14 (b11x V1): a static affine divisor reached through
-         * ND_constant_matrix44 (or another full16-foldable static node) is the
-         * literal in2 of the b9x V0 multiply-by-inverse route below. */
-        const int divisor_fold = fold_static_affine_divisor44(
-            source_shader, &arithmetic, depth, error_message);
-        if (divisor_fold < 0) {
-          return finish(false);
-        }
-        if (divisor_fold > 0) {
-          continue;
-        }
-      }
-      if (string(name) == "in2" && scalar_second) {
-        const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-        if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            operand.HasConnectedSource() || !operand.Get(&arithmetic.inputs[name]) ||
-            !std::isfinite(arithmetic.inputs.at(name)))
-        {
-          set_error(error_message, nodedef + " requires literal finite float input 'in2'");
-          return finish(false);
-        }
-      }
-      else if (!read_matrix44_conditional_operand(
-                   source_shader,
-                   nodedef,
-                   name,
-                   graph,
-                   &arithmetic,
-                   active_shaders,
-                   emitted_shaders,
-                   depth,
-                   error_message,
-                   (nodedef == add_matrix44_id || nodedef == subtract_matrix44_id) &&
-                       string(name) == "in2",
-                   false,
-                   unary ? "in" : name))
-      {
-        return finish(false);
-      }
-    }
-    if (nodedef == divide_matrix44_id && arithmetic.links.contains("in1") &&
-        arithmetic.matrix44_inputs.contains("in2") && !arithmetic.links.contains("in2"))
-    {
-      /* Batch 11 (b9x V0): genglsl divide_matrix44 is mx_inverse(in2) * in1
-       * and multiply_matrix44 is in2 * in1, so a runtime in1 over a literal
-       * in2 is exactly multiply(in1, inverse(in2)) -- lowered by the runtime
-       * element-wise Matrix44 route. The inverse is precomputed in float32
-       * like the static full16 fold. */
-      std::array<float, 16> inverse{};
-      if (!full16_inverse(arithmetic.matrix44_inputs.at("in2"), &inverse)) {
-        set_error(error_message, nodedef + " requires a nonsingular finite literal 'in2'");
-        return finish(false);
-      }
-      arithmetic.nodedef = multiply_matrix44_id;
-      arithmetic.matrix44_inputs["in2"] = inverse;
-    }
-    arithmetic.outputs["out"] = Type::Matrix44;
-    *result = {arithmetic.name, "out", Type::Matrix44};
-    emitted_shaders->emplace(shader_path, arithmetic.name);
-    graph->nodes.push_back(std::move(arithmetic));
-    return finish(true);
-  }
 
-  if (is_creatematrix_matrix44(nodedef)) {
-    Node create;
-    create.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    create.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Matrix4d ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires Matrix4d output 'out'");
+
+  /* Registered NodeDefs read through the registry; unregistered ids fall
+   * through to the chain tail below unchanged. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
+  {
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
+    if (!handlers->read(source_shader, nodedef, shader_path, Type::Matrix44, ctx, result)) {
       return finish(false);
     }
-    if (nodedef == creatematrix_vector3_matrix44_id) {
-      if (!shader_has_exact_signature(
-              source_shader, {"in1", "in2", "in3", "in4"}, {"out"}, error_message) ||
-          !read_vector3_operand(source_shader,
-                                nodedef,
-                                "in1",
-                                graph,
-                                &create,
-                                active_shaders,
-                                depth + 1,
-                                error_message) ||
-          !read_vector3_operand(source_shader,
-                                nodedef,
-                                "in2",
-                                graph,
-                                &create,
-                                active_shaders,
-                                depth + 1,
-                                error_message) ||
-          !read_vector3_operand(source_shader,
-                                nodedef,
-                                "in3",
-                                graph,
-                                &create,
-                                active_shaders,
-                                depth + 1,
-                                error_message) ||
-          !read_vector3_operand(source_shader,
-                                nodedef,
-                                "in4",
-                                graph,
-                                &create,
-                                active_shaders,
-                                depth + 1,
-                                error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      /* Each vector4 row is a literal or a connected vector4. A connected row
-       * makes a runtime matrix that only ND_transformmatrix_vector4 (directly
-       * or through ND_invertmatrix_matrix44) can consume -- graph.cpp's
-       * validate() enforces that boundary. */
-      if (!shader_has_exact_signature(
-              source_shader, {"in1", "in2", "in3", "in4"}, {"out"}, error_message))
-      {
-        return finish(false);
-      }
-      for (const char *row : {"in1", "in2", "in3", "in4"}) {
-        if (!read_vector4_operand(source_shader,
-                                  nodedef,
-                                  row,
-                                  graph,
-                                  &create,
-                                  active_shaders,
-                                  depth + 1,
-                                  error_message))
-        {
-          return finish(false);
-        }
-      }
-    }
-    create.outputs["out"] = Type::Matrix44;
-    *result = {create.name, "out", Type::Matrix44};
-    emitted_shaders->emplace(shader_path, create.name);
-    graph->nodes.push_back(std::move(create));
     return finish(true);
   }
 
@@ -9966,6 +9436,10 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
+  /* separate3_color3 registers in read_vector_adapters.cpp, but this branch
+   * STAYS: it sits above the color3 chain's registry hook and reads the
+   * chain's requested-output and float-memo locals, which the registry hook
+   * cannot pass. The family's Float-chain branch moved onto the hook. */
   if (nodedef == separate3_color3_id) {
     if (source_output != "outr" && source_output != "outg" && source_output != "outb") {
       set_error(error_message, "ND_separate3_color3 requires outr, outg, or outb output");
@@ -10431,47 +9905,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == combine3_color3_id) {
-    Node combine;
-    combine.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    combine.nodedef = nodedef;
-    std::unordered_set<string> active_float_shaders;
-    std::unordered_map<string, string> emitted_float_shaders;
-    for (const char *name : {"in1", "in2", "in3"}) {
-      bool use_default;
-      float default_value;
-      if (!inspect_vector2_math_combine_sdk_default(
-              source_shader, nodedef, name, &use_default, &default_value, error_message))
-        return finish(false);
-      if (use_default) {
-        combine.inputs[name] = default_value;
-        continue;
-      }
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float)
-        return finish(false);
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-          return finish(false);
-        combine.links[name] = link;
-      }
-      else if (!operand.Get(&combine.inputs[name]))
-        return finish(false);
-    }
-    combine.outputs["out"] = Type::Color3;
-    *result = {combine.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(combine));
-    return finish(true);
-  }
 
   /* Registered NodeDefs read through the registry; unregistered ids fall
    * through to the chain below unchanged. */
@@ -14235,33 +13668,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_transformmatrix_vector2(nodedef)) {
-    switch (read_runtime_matrix_select_consumer(
-        source, nodedef, Type::Vector2, graph, active_shaders, depth, result, error_message))
-    {
-      case RuntimeMatrixSelect::Error:
-        return finish(false);
-      case RuntimeMatrixSelect::Done:
-        return finish(true);
-      case RuntimeMatrixSelect::NotApplicable:
-        break;
-    }
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-    if (!shader_has_exact_signature(source, {"in", "mat"}, {"out"}, error_message) || !output ||
-        output.GetTypeName() != pxr::SdfValueTypeNames->Float2 ||
-        /* 'in' is a literal or a connected vector2 (batch 9); a connected one
-         * lowers through graph.cpp's runtime Matrix33 pass. */
-        !read_vector2_operand(
-            source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message) ||
-        !read_matrix33_conditional_operand(
-            source, nodedef, "mat", graph, &node, active_shaders, nullptr, depth, error_message))
-    {
-      return finish(false);
-    }
-    *result = {node.name, "out", Type::Vector2};
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
   if (nodedef == blur_vector2_id) {
     pxr::SdfValueTypeName value_type;
     if (!blur_id_type(nodedef, &value_type) ||
@@ -14516,359 +13922,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
   }
-  else if (nodedef == usd_transform2d_id) {
-    /* Exact SDK IMP_UsdTransform2d -> place2d, pivot=0, operationorder=0:
-     * clockwise_rotate(in / scale, rotation) - translation. Keep the raw
-     * UsdTransform2d shader alias on its existing branch below. */
-    for (const auto &input : source.GetInputs()) {
-      const string name = input.GetBaseName().GetString();
-      if (name != "in" && name != "scale" && name != "rotation" && name != "translation") {
-        set_error(error_message, nodedef + " has no declared input '" + name + "'");
-        return finish(false);
-      }
-    }
-    if (source.GetOutputs().size() != 1 ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float2)
-    {
-      set_error(error_message, nodedef + " requires vector2 output 'out'");
-      return finish(false);
-    }
-    const auto vector_operand = [&](const char *name,
-                                    const char *destination,
-                                    const float2 &sdk_default,
-                                    Node *consumer) -> bool {
-      const auto input = source.GetInput(pxr::TfToken(name));
-      if (!input) {
-        consumer->vector2_inputs[destination] = sdk_default;
-        return true;
-      }
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-        set_error(error_message, nodedef + " requires vector2 input '" + name + "'");
-        return false;
-      }
-      if (composed_connection_count(input.GetAttr()) != 0) {
-        Link link;
-        if (!read_vector2_output(input, graph, &link, active_shaders, depth + 1, error_message))
-          return false;
-        consumer->links[destination] = link;
-        return true;
-      }
-      if (!input.GetAttr().HasAuthoredValueOpinion() && input.GetAttr().GetNumTimeSamples() == 0) {
-        consumer->vector2_inputs[destination] = sdk_default;
-        return true;
-      }
-      pxr::GfVec2f value;
-      if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected vector2 '" + name + "'");
-        return false;
-      }
-      consumer->vector2_inputs[destination] = make_float2(value[0], value[1]);
-      return true;
-    };
-    Node divide;
-    divide.name = unique_node_name(*graph, node.name + ".sdk_divide", path + ".sdk_divide");
-    divide.nodedef = "ND_divide_vector2";
-    divide.outputs["out"] = Type::Vector2;
-    if (!vector_operand("in", "in1", make_float2(0, 0), &divide) ||
-        !vector_operand("scale", "in2", make_float2(1, 1), &divide))
-      return finish(false);
-    Node rotate;
-    rotate.name = unique_node_name(*graph, node.name + ".sdk_rotate", path + ".sdk_rotate");
-    rotate.nodedef = rotate2d_vector2_id;
-    rotate.outputs["out"] = Type::Vector2;
-    rotate.links["in"] = {divide.name, "out", Type::Vector2};
-    const auto angle = source.GetInput(pxr::TfToken("rotation"));
-    if (angle && angle.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-      set_error(error_message, nodedef + " requires float input 'rotation'");
-      return finish(false);
-    }
-    if (angle && composed_connection_count(angle.GetAttr()) != 0) {
-      std::unordered_set<string> active_float;
-      std::unordered_map<string, string> emitted_float;
-      Link link;
-      if (!read_float_output(
-              angle, graph, &link, &active_float, &emitted_float, depth + 1, error_message))
-        return finish(false);
-      rotate.links["amount"] = link;
-    }
-    else {
-      float value = 0;
-      if (angle &&
-          (angle.GetAttr().HasAuthoredValueOpinion() ||
-           angle.GetAttr().GetNumTimeSamples() != 0) &&
-          (!angle.Get(&value) || !std::isfinite(value)))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected float 'rotation'");
-        return finish(false);
-      }
-      rotate.inputs["amount"] = value;
-    }
-    node.nodedef = "ND_subtract_vector2";
-    node.links["in1"] = {rotate.name, "out", Type::Vector2};
-    if (!vector_operand("translation", "in2", make_float2(0, 0), &node))
-      return finish(false);
-    graph->nodes.push_back(std::move(divide));
-    graph->nodes.push_back(std::move(rotate));
-  }
-  else if (nodedef == place2d_vector2_id || nodedef == usd_transform2d_id ||
-           nodedef == usd_transform2d_shader_id)
-  {
-    const bool usd_transform = nodedef == usd_transform2d_id ||
-                               nodedef == usd_transform2d_shader_id;
-    const auto place2d_default = [&](const pxr::UsdShadeInput &input,
-                                     const pxr::SdfValueTypeName &type) {
-      return !usd_transform && (!input || (input.GetTypeName() == type &&
-                                           !input.GetAttr().HasAuthoredValueOpinion() &&
-                                           input.GetAttr().GetNumTimeSamples() == 0 &&
-                                           composed_connection_count(input.GetAttr()) == 0));
-    };
-    const char *coordinate_name = usd_transform ? "in" : "texcoord";
-    if (place2d_default(source.GetInput(pxr::TfToken(coordinate_name)),
-                        pxr::SdfValueTypeNames->Float2))
-    {
-      node.vector2_inputs["texcoord"] = make_float2(0.0f, 0.0f);
-    }
-    else if (!read_vector2_operand(source,
-                                   nodedef,
-                                   coordinate_name,
-                                   graph,
-                                   &node,
-                                   active_shaders,
-                                   depth + 1,
-                                   error_message))
-    {
-      return finish(false);
-    }
-    if (usd_transform) {
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        node.links["texcoord"] = link->second;
-        node.links.erase(link);
-      }
-      else if (const auto value = node.vector2_inputs.find("in");
-               value != node.vector2_inputs.end())
-      {
-        node.vector2_inputs["texcoord"] = value->second;
-        node.vector2_inputs.erase(value);
-      }
-    }
-    const char *offset_input_name = usd_transform ? "translation" : "offset";
-    for (const char *name : {"scale", offset_input_name}) {
-      const char *stored_name = string(name) == "translation" ? "offset" : name;
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-      if (!usd_transform) {
-        if (place2d_default(input, pxr::SdfValueTypeNames->Float2)) {
-          const float value = string(name) == "scale" ? 1.0f : 0.0f;
-          node.vector2_inputs[name] = make_float2(value, value);
-        }
-        else if (!read_vector2_operand(source,
-                                       nodedef,
-                                       name,
-                                       graph,
-                                       &node,
-                                       active_shaders,
-                                       depth + 1,
-                                       error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      pxr::GfVec2f value(string(name) == "scale" ? 1.0f : 0.0f);
-      if (!place2d_default(input, pxr::SdfValueTypeNames->Float2) &&
-          (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float2 ||
-           input.HasConnectedSource() ||
-           (!usd_transform && composed_connection_count(input.GetAttr()) != 0) ||
-           !input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite vector2 input '" + name + "'");
-        return finish(false);
-      }
-      node.vector2_inputs[stored_name] = make_float2(value[0], value[1]);
-    }
-    if (!usd_transform) {
-      const pxr::UsdShadeInput pivot = source.GetInput(pxr::TfToken("pivot"));
-      if (place2d_default(pivot, pxr::SdfValueTypeNames->Float2)) {
-        node.vector2_inputs["pivot"] = make_float2(0.0f, 0.0f);
-      }
-      else if (!read_vector2_operand(source,
-                                     nodedef,
-                                     "pivot",
-                                     graph,
-                                     &node,
-                                     active_shaders,
-                                     depth + 1,
-                                     error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      node.vector2_inputs["pivot"] = make_float2(0.0f, 0.0f);
-    }
-    const auto literal_scale = node.vector2_inputs.find("scale");
-    if (literal_scale != node.vector2_inputs.end() &&
-        (literal_scale->second.x == 0.0f || literal_scale->second.y == 0.0f))
-    {
-      set_error(error_message, nodedef + " requires nonzero scale");
-      return finish(false);
-    }
-    const char *rotate_input_name = usd_transform ? "rotation" : "rotate";
-    for (const char *name : {rotate_input_name, "operationorder"}) {
-      const bool installed_operationorder = string(name) == "operationorder" && usd_transform;
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-      const auto place2d_type = string(name) == "operationorder" ? pxr::SdfValueTypeNames->Int :
-                                                                   pxr::SdfValueTypeNames->Float;
-      if (place2d_default(input, place2d_type)) {
-        node.inputs[name] = 0.0f;
-        continue;
-      }
-      /* Batch 29: a Float-typed literal operationorder keeps the pre-port float-selector
-       * route below; the integer (MaterialX-typed) form uses the SDK integer arm. */
-      const bool legacy_float_order = string(name) == "operationorder" && input &&
-                                      input.GetTypeName() == pxr::SdfValueTypeNames->Float;
-      if (!usd_transform && string(name) == "operationorder" && !legacy_float_order) {
-        if (input && composed_connection_count(input.GetAttr()) != 0) {
-          pxr::UsdShadeShader order_source;
-          pxr::UsdAttribute interface_literal;
-          if (!connected_shader(
-                  input, nullptr, &order_source, error_message, "out", &interface_literal))
-          {
-            return finish(false);
-          }
-          pxr::TfToken order_id;
-          if (!order_source || !order_source.GetShaderId(&order_id) ||
-              order_id.GetString() != constant_integer_id)
-          {
-            std::unordered_set<string> active_integer_shaders;
-            std::unordered_map<string, string> emitted_integer_shaders;
-            Link link;
-            if (!read_integer_output(input,
-                                     graph,
-                                     &link,
-                                     &active_integer_shaders,
-                                     &emitted_integer_shaders,
-                                     depth + 1,
-                                     error_message))
-            {
-              return finish(false);
-            }
-            node.links["operationorder"] = link;
-            continue;
-          }
-        }
-        int operationorder;
-        if (!read_integer_b_constant_arm(input, nodedef, name, &operationorder, error_message)) {
-          return finish(false);
-        }
-        if (operationorder != 0 && operationorder != 1) {
-          set_error(error_message, nodedef + " requires integer operationorder 0 or 1");
-          return finish(false);
-        }
-        /* SDK SRT/TRS is integer-valued; the existing lowerer uses a float selector. */
-        node.inputs["operationorder"] = static_cast<float>(operationorder);
-        continue;
-      }
-      if (!usd_transform && string(name) == "rotate" && input &&
-          composed_connection_count(input.GetAttr()) != 0)
-      {
-        if (input.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'rotate'");
-          return finish(false);
-        }
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(input,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links["rotate"] = link;
-        continue;
-      }
-      float value;
-      if (installed_operationorder && !input) {
-        node.inputs["operationorder"] = 0.0f;
-        continue;
-      }
-      if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          input.HasConnectedSource() ||
-          (!usd_transform && composed_connection_count(input.GetAttr()) != 0) ||
-          !input.Get(&value) || !std::isfinite(value))
-      {
-        set_error(error_message, nodedef + " requires literal finite float input '" + name + "'");
-        return finish(false);
-      }
-      node.inputs[string(name) == "rotation" ? "rotate" : name] = value;
-    }
-    node.nodedef = place2d_vector2_id;
-  }
-  else if (nodedef == rotate2d_vector2_id) {
-    if (!shader_has_exact_signature(source, {"in", "amount"}, {"out"}, error_message) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float2)
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-    if (input) {
-      if (input.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-        set_error(error_message, "ND_rotate2d_vector2 requires vector2 input 'in'");
-        return finish(false);
-      }
-      if (input.HasConnectedSource()) {
-        Link link;
-        if (!read_vector2_output(input, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-        node.links["in"] = link;
-      }
-      else {
-        pxr::GfVec2f value;
-        if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-          set_error(error_message,
-                    "ND_rotate2d_vector2 requires literal finite or connected vector2 input 'in'");
-          return finish(false);
-        }
-        node.vector2_inputs["in"] = make_float2(value[0], value[1]);
-      }
-    }
-    const pxr::UsdShadeInput amount = source.GetInput(pxr::TfToken("amount"));
-    if (amount) {
-      if (amount.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, "ND_rotate2d_vector2 requires float input 'amount'");
-        return finish(false);
-      }
-      if (amount.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(amount,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links["amount"] = link;
-      }
-      else if (!amount.Get(&node.inputs["amount"]) || !std::isfinite(node.inputs["amount"])) {
-        set_error(error_message,
-                  "ND_rotate2d_vector2 requires literal finite or connected float input 'amount'");
-        return finish(false);
-      }
-    }
-  }
   else if (nodedef == "ND_modulo_vector2" || nodedef == "ND_modulo_vector2FA") {
     if (!read_modulo_vector_operands(
             source, nodedef, graph, &node, active_shaders, depth, error_message))
@@ -14918,7 +13971,7 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
       }
     }
   }
-  else if (nodedef == "ND_normalize_vector2" || nodedef == "ND_absval_vector2" ||
+  else if (nodedef == "ND_absval_vector2" ||
            nodedef == "ND_floor_vector2" || nodedef == "ND_ceil_vector2" ||
            nodedef == "ND_fract_vector2" || nodedef == "ND_sin_vector2" ||
            nodedef == "ND_cos_vector2" || nodedef == "ND_tan_vector2" ||
@@ -14928,7 +13981,7 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
            nodedef == "ND_round_vector2")
   {
     if (nodedef == "ND_acos_vector2" || nodedef == "ND_asin_vector2" ||
-        nodedef == "ND_normalize_vector2" || nodedef == "ND_ln_vector2")
+        nodedef == "ND_ln_vector2")
     {
       if (!read_vector2_operand(
               source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
@@ -15217,44 +14270,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     if (!read_vector2_operand(
             source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
       return finish(false);
-  }
-  else if (nodedef == combine2_vector2_id) {
-    std::unordered_set<string> active_float_shaders;
-    std::unordered_map<string, string> emitted_float_shaders;
-    for (const char *name : {"in1", "in2"}) {
-      bool use_default;
-      float default_value;
-      if (!inspect_vector2_math_combine_sdk_default(
-              source, nodedef, name, &use_default, &default_value, error_message))
-        return finish(false);
-      if (use_default) {
-        node.inputs[name] = default_value;
-        continue;
-      }
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, "ND_combine2_vector2 requires float inputs 'in1' and 'in2'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-          return finish(false);
-        node.links[name] = link;
-      }
-      else if (!operand.Get(&node.inputs[name])) {
-        set_error(error_message,
-                  string("ND_combine2_vector2 requires literal or connected float input '") +
-                      name + "'");
-        return finish(false);
-      }
-    }
   }
   else if (nodedef == remap_vector2_id || nodedef == remap_vector2fa_id) {
     const bool scalar_bounds = nodedef == remap_vector2fa_id;
@@ -16128,153 +15143,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
     return finish(false);
   }
 
-  if (nodedef == determinant_matrix33_id || nodedef == determinant_matrix44_id) {
-    const bool matrix44 = nodedef == determinant_matrix44_id;
-    if (!shader_has_exact_signature(source, {"in"}, {"out"}, error_message) ||
-        source.GetInput(pxr::TfToken("in")).GetTypeName() !=
-            (matrix44 ? pxr::SdfValueTypeNames->Matrix4d : pxr::SdfValueTypeNames->Matrix3d) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float)
-    {
-      set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    if (matrix44) {
-      if (!read_matrix44_conditional_operand(source,
-                                             nodedef,
-                                             "in",
-                                             graph,
-                                             &node,
-                                             active_shaders,
-                                             emitted_shaders,
-                                             depth,
-                                             error_message,
-                                             false,
-                                             true))
-      {
-        return finish(false);
-      }
-    }
-    else if (!read_matrix33_conditional_operand(source,
-                                                nodedef,
-                                                "in",
-                                                graph,
-                                                &node,
-                                                active_shaders,
-                                                emitted_shaders,
-                                                depth,
-                                                error_message))
-    {
-      return finish(false);
-    }
-    node.outputs["out"] = Type::Float;
-    *result = {node.name, "out", Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
 
-  if (nodedef == separate4_vector4_id) {
-    if (source_output != "outx" && source_output != "outy" && source_output != "outz" &&
-        source_output != "outw")
-    {
-      set_error(error_message, "ND_separate4_vector4 requires outx, outy, outz, or outw output");
-      return finish(false);
-    }
-    for (const char *output_name : {"outx", "outy", "outz", "outw"}) {
-      const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken(output_name));
-      if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message,
-                  "ND_separate4_vector4 requires float outputs outx/outy/outz/outw");
-        return finish(false);
-      }
-    }
-    const pxr::UsdShadeInput separate_input = source.GetInput(pxr::TfToken("in"));
-    if (!separate_input || separate_input.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-      set_error(error_message, "ND_separate4_vector4 requires vector4 input 'in'");
-      return finish(false);
-    }
-    if (separate_input.HasConnectedSource()) {
-      Link vector;
-      std::unordered_set<string> active_vector4_shaders;
-      std::unordered_map<string, string> emitted_vector4_shaders;
-      if (!read_vector4_output(separate_input,
-                               graph,
-                               &vector,
-                               &active_vector4_shaders,
-                               &emitted_vector4_shaders,
-                               depth + 1,
-                               error_message))
-      {
-        return finish(false);
-      }
-      node.links["in"] = vector;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!separate_input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  "ND_separate4_vector4 requires finite literal or connected vector4 input 'in'");
-        return finish(false);
-      }
-      node.vector4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    node.outputs["outx"] = Type::Float;
-    node.outputs["outy"] = Type::Float;
-    node.outputs["outz"] = Type::Float;
-    node.outputs["outw"] = Type::Float;
-    *result = {node.name, source_output, Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
 
-  if (nodedef == separate3_vector3_id) {
-    if (source_output != "outx" && source_output != "outy" && source_output != "outz") {
-      set_error(error_message, "ND_separate3_vector3 requires outx, outy, or outz output");
-      return finish(false);
-    }
-    std::unordered_set<string> active_vector3_shaders;
-    if (!read_vector3_operand(source,
-                              nodedef,
-                              "in",
-                              graph,
-                              &node,
-                              &active_vector3_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    node.outputs["outx"] = Type::Float;
-    node.outputs["outy"] = Type::Float;
-    node.outputs["outz"] = Type::Float;
-    *result = {node.name, source_output, Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
-  if (nodedef == separate3_color3_id) {
-    if (source_output != "outr" && source_output != "outg" && source_output != "outb")
-      return finish(false);
-    std::unordered_set<string> active_color_shaders;
-    if (!read_color3_operand(source,
-                             nodedef,
-                             "in",
-                             graph,
-                             &node,
-                             &active_color_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-    {
-      return finish(false);
-    }
-    node.outputs = {{"outr", Type::Float}, {"outg", Type::Float}, {"outb", Type::Float}};
-    *result = {node.name, source_output, Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
   if (nodedef == gltf_image_float_id) {
     const string path = shader_path;
     GltfImageFactor factor;
@@ -16419,40 +15289,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
   }
-  else if (nodedef == separate2_vector2_id) {
-    const string source_output = selected ? selected->GetBaseName().GetString() :
-                                            connected_source_output_name(input);
-    if (source_output != "outx" && source_output != "outy") {
-      set_error(error_message, "ND_separate2_vector2 requires outx or outy output");
-      return finish(false);
-    }
-    const pxr::UsdShadeOutput outx = source.GetOutput(pxr::TfToken("outx"));
-    const pxr::UsdShadeOutput outy = source.GetOutput(pxr::TfToken("outy"));
-    if (!outx || outx.GetTypeName() != pxr::SdfValueTypeNames->Float || !outy ||
-        outy.GetTypeName() != pxr::SdfValueTypeNames->Float)
-    {
-      set_error(error_message, "ND_separate2_vector2 requires float outputs outx/outy");
-      return finish(false);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "in",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    node.outputs["outx"] = Type::Float;
-    node.outputs["outy"] = Type::Float;
-    *result = {node.name, source_output, Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
   else if (nodedef == extract_vector4_id) {
     const pxr::UsdShadeInput index_input = source.GetInput(pxr::TfToken("index"));
     if (!index_input || index_input.GetTypeName() != pxr::SdfValueTypeNames->Int ||
@@ -16491,54 +15327,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
         return finish(false);
       }
       node.vector4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-  }
-  else if (nodedef == magnitude_vector3_id || nodedef == dotproduct_vector3_id ||
-           nodedef == distance_vector3_id)
-  {
-    const char *first = nodedef == magnitude_vector3_id ? "in" : "in1";
-    std::unordered_set<string> active_vector_shaders;
-    if (!read_vector3_operand(
-            source, nodedef, first, graph, &node, &active_vector_shaders, 0, error_message))
-    {
-      return finish(false);
-    }
-    if (nodedef == dotproduct_vector3_id || nodedef == distance_vector3_id) {
-      if (!read_vector3_operand(
-              source, nodedef, "in2", graph, &node, &active_vector_shaders, 0, error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-  else if (nodedef == magnitude_vector2_id || nodedef == dotproduct_vector2_id ||
-           nodedef == distance_vector2_id)
-  {
-    const char *first = nodedef == magnitude_vector2_id ? "in" : "in1";
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              first,
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    if (nodedef != magnitude_vector2_id) {
-      if (!read_vector2_operand(source,
-                                nodedef,
-                                "in2",
-                                graph,
-                                &node,
-                                &active_vector2_shaders,
-                                depth + 1,
-                                error_message))
-      {
-        return finish(false);
-      }
     }
   }
   else if (nodedef == constant_float_id) {
@@ -16868,47 +15656,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       {
         return finish(false);
       }
-    }
-  }
-  else if (is_vector4_norm_or_metric_math(nodedef) &&
-           vector4_norm_or_metric_returns_float(nodedef))
-  {
-    const bool unary = nodedef == magnitude_vector4_id;
-    const auto read_vector4_operand = [&](const char *input_name) {
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(input_name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-        set_error(error_message, nodedef + " requires vector4 input '" + input_name + "'");
-        return false;
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_vector4_shaders;
-        std::unordered_map<string, string> emitted_vector4_shaders;
-        if (!read_vector4_output(operand,
-                                 graph,
-                                 &link,
-                                 &active_vector4_shaders,
-                                 &emitted_vector4_shaders,
-                                 depth + 1,
-                                 error_message))
-        {
-          return false;
-        }
-        node.links[input_name] = link;
-      }
-      else {
-        pxr::GfVec4f value;
-        if (!operand.Get(&value) || !color4_is_finite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector4 input '" + input_name + "'");
-          return false;
-        }
-        node.vector4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
-      }
-      return true;
-    };
-    if (!read_vector4_operand(unary ? "in" : "in1") || (!unary && !read_vector4_operand("in2"))) {
-      return finish(false);
     }
   }
   else if (nodedef == safepower_float_id) {
@@ -17688,52 +16435,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_transformmatrix_vector3(nodedef)) {
-    switch (read_runtime_matrix_select_consumer(
-        source, nodedef, Type::Vector3, graph, active_shaders, depth, result, error_message))
-    {
-      case RuntimeMatrixSelect::Error:
-        return finish(false);
-      case RuntimeMatrixSelect::Done:
-        return finish(true);
-      case RuntimeMatrixSelect::NotApplicable:
-        break;
-    }
-    const bool matrix44 = nodedef == transformmatrix_vector3m4_id;
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-    if (!shader_has_exact_signature(source, {"in", "mat"}, {"out"}, error_message) || !output ||
-        !is_usd_vector3_type(output.GetTypeName()) ||
-        /* 'in' is a literal XOR a connected vector3 for both matrix sizes
-         * (vector3M4 since batch 41: b51x tf2 K0-K2/V0-V2). */
-        !read_vector3_operand(
-            source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message) ||
-        !(matrix44 ? read_matrix44_conditional_operand(source,
-                                                       nodedef,
-                                                       "mat",
-                                                       graph,
-                                                       &node,
-                                                       active_shaders,
-                                                       nullptr,
-                                                       depth,
-                                                       error_message,
-                                                       false,
-                                                       true) :
-                     read_matrix33_conditional_operand(source,
-                                                       nodedef,
-                                                       "mat",
-                                                       graph,
-                                                       &node,
-                                                       active_shaders,
-                                                       nullptr,
-                                                       depth,
-                                                       error_message)))
-    {
-      return finish(false);
-    }
-    *result = {node.name, "out", Type::Vector3};
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
   if (nodedef == blur_vector3_id) {
     pxr::SdfValueTypeName value_type;
     if (!blur_id_type(nodedef, &value_type) ||
@@ -17994,69 +16695,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     }
     node.vector3_inputs["value"] = make_float3(vector[0], vector[1], vector[2]);
   }
-  else if (is_space_transform(nodedef)) {
-    if (!shader_has_exact_signature(
-            source, {"in", "fromspace", "tospace"}, {"out"}, error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput vector = source.GetInput(pxr::TfToken("in"));
-    if (!vector || !is_usd_vector3_type(vector.GetTypeName())) {
-      set_error(error_message, nodedef + " requires vector3 input 'in'");
-      return finish(false);
-    }
-    if (vector.HasConnectedSource()) {
-      Link link;
-      if (!read_vector3_output(vector, graph, &link, active_shaders, depth + 1, error_message)) {
-        return finish(false);
-      }
-      node.links["in"] = link;
-    }
-    else if (!vector.GetAttr().HasAuthoredValueOpinion() &&
-             !vector.GetAttr().HasAuthoredConnections())
-    {
-      /* Declared without a value (SDK-default export): the NodeDef default,
-       * (0,0,1) for transformnormal and (0,0,0) for transformpoint/vector. */
-      node.vector3_inputs["in"] = nodedef == transformnormal_vector3_id ?
-                                      make_float3(0.0f, 0.0f, 1.0f) :
-                                      make_float3(0.0f, 0.0f, 0.0f);
-    }
-    else {
-      pxr::GfVec3f value;
-      if (!vector.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected vector3 input 'in'");
-        return finish(false);
-      }
-      node.vector3_inputs["in"] = make_float3(value[0], value[1], value[2]);
-    }
-    for (const char *name : {"fromspace", "tospace"}) {
-      const pxr::UsdShadeInput space = source.GetInput(pxr::TfToken(name));
-      string value;
-      /* An omitted or value-less space is the NodeDef default "". Both
-       * spaces empty is MaterialX's identity transform (validate() rejects
-       * a single empty space). */
-      const bool sdk_default = !space || (space.GetTypeName() == pxr::SdfValueTypeNames->String &&
-                                          !space.GetAttr().HasAuthoredValueOpinion() &&
-                                          !space.GetAttr().HasAuthoredConnections());
-      if (!sdk_default &&
-          (space.GetTypeName() != pxr::SdfValueTypeNames->String || space.HasConnectedSource() ||
-           !space.Get(&value) || (!value.empty() && !is_supported_transform_space(value))))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal supported transform space '" + name + "'");
-        return finish(false);
-      }
-      node.string_inputs[name] = value;
-    }
-    if (node.string_inputs.at("fromspace").empty() != node.string_inputs.at("tospace").empty()) {
-      set_error(error_message,
-                nodedef + " requires both transform spaces named, or both empty (identity)");
-      return finish(false);
-    }
-  }
   else if (nodedef == convert_vector2_vector3_id) {
     std::unordered_set<string> active_vector2_shaders;
     if (!read_vector2_operand(source,
@@ -18188,7 +16826,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       node.links["in"] = value;
     }
   }
-  else if (nodedef == normalize_vector3_id || nodedef == absval_vector3_id ||
+  else if (nodedef == absval_vector3_id ||
            nodedef == floor_vector3_id || nodedef == ceil_vector3_id ||
            nodedef == fract_vector3_id || nodedef == sin_vector3_id || nodedef == cos_vector3_id ||
            nodedef == tan_vector3_id || nodedef == sign_vector3_id || nodedef == acos_vector3_id ||
@@ -18565,93 +17203,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
             source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
       return finish(false);
   }
-  else if (nodedef == rotate3d_vector3_id) {
-    if (!shader_has_exact_signature(source, {"in", "amount", "axis"}, {"out"}, error_message) ||
-        !is_usd_vector3_type(source.GetOutput(pxr::TfToken("out")).GetTypeName()))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-    if (input) {
-      if (!is_usd_vector3_type(input.GetTypeName())) {
-        set_error(error_message, "ND_rotate3d_vector3 requires vector3 input 'in'");
-        return finish(false);
-      }
-      if (input.HasConnectedSource()) {
-        Link link;
-        if (!read_vector3_output(input, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-        node.links["in"] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    "ND_rotate3d_vector3 requires literal finite or connected vector3 input 'in'");
-          return finish(false);
-        }
-        node.vector3_inputs["in"] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    const pxr::UsdShadeInput amount = source.GetInput(pxr::TfToken("amount"));
-    if (amount) {
-      if (amount.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, "ND_rotate3d_vector3 requires float input 'amount'");
-        return finish(false);
-      }
-      if (amount.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(amount,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links["amount"] = link;
-      }
-      else if (!amount.Get(&node.inputs["amount"]) || !std::isfinite(node.inputs["amount"])) {
-        set_error(error_message,
-                  "ND_rotate3d_vector3 requires literal finite or connected float input 'amount'");
-        return finish(false);
-      }
-    }
-    const pxr::UsdShadeInput axis = source.GetInput(pxr::TfToken("axis"));
-    if (axis) {
-      if (!is_usd_vector3_type(axis.GetTypeName())) {
-        set_error(error_message, "ND_rotate3d_vector3 requires vector3 input 'axis'");
-        return finish(false);
-      }
-      if (axis.HasConnectedSource()) {
-        Link link;
-        if (!read_vector3_output(axis, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-        node.links["axis"] = link;
-      }
-      else {
-        pxr::GfVec3f axis_value;
-        if (!axis.Get(&axis_value) || !std::isfinite(axis_value[0]) ||
-            !std::isfinite(axis_value[1]) || !std::isfinite(axis_value[2]) ||
-            axis_value.GetLength() == 0.0f)
-        {
-          set_error(error_message,
-                    "ND_rotate3d_vector3 requires literal finite nonzero or connected vector3 "
-                    "input 'axis'");
-          return finish(false);
-        }
-        node.vector3_inputs["axis"] = make_float3(axis_value[0], axis_value[1], axis_value[2]);
-      }
-    }
-  }
   else if (nodedef == "ND_atan2_vector3") {
     for (const char *name : {"iny", "inx"}) {
       if (!read_vector3_operand(
@@ -18713,7 +17264,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
   }
   else if (nodedef == "ND_add_vector3" || nodedef == "ND_subtract_vector3" ||
            nodedef == "ND_multiply_vector3" || nodedef == "ND_divide_vector3" ||
-           nodedef == crossproduct_vector3_id || nodedef == min_vector3_id ||
+           nodedef == min_vector3_id ||
            nodedef == max_vector3_id || nodedef == "ND_power_vector3" ||
            nodedef == safepower_vector3_id)
   {
@@ -18731,122 +17282,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       {
         return finish(false);
       }
-    }
-  }
-  else if (nodedef == reflect_vector3_id) {
-    for (const auto &[source_name, lowered_name] :
-         {std::pair{"in", "in1"}, std::pair{"normal", "in2"}})
-    {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(source_name));
-      if (!input || !is_usd_vector3_type(input.GetTypeName())) {
-        set_error(error_message,
-                  "ND_reflect_vector3 requires vector3 input '" + string(source_name) + "'");
-        return finish(false);
-      }
-      if (string(source_name) == "normal" && !input.HasConnectedSource() &&
-          composed_connection_count(input.GetAttr()) == 0 &&
-          !input.GetAttr().HasAuthoredValueOpinion())
-      {
-        /* A declared, unvalued 'normal' keeps the NodeDef's defaultgeomprop
-         * Nworld (lineage: certified private host d5a060ca,
-         * reflect-refract-nworld-v1). */
-        Node geometric;
-        geometric.name = unique_node_name(*graph, node.name + "__Nworld", path + "/Nworld");
-        geometric.nodedef = normal_vector3_id;
-        geometric.string_inputs["space"] = "world";
-        geometric.outputs["out"] = Type::Vector3;
-        node.links[lowered_name] = {geometric.name, "out", Type::Vector3};
-        graph->nodes.push_back(std::move(geometric));
-        continue;
-      }
-      if (input.HasConnectedSource()) {
-        Link link;
-        if (!read_vector3_output(input, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-        node.links[lowered_name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!input.Get(&value)) {
-          set_error(error_message,
-                    "ND_reflect_vector3 requires literal or connected vector3 input '" +
-                        string(source_name) + "'");
-          return finish(false);
-        }
-        node.vector3_inputs[lowered_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-  }
-  else if (nodedef == refract_vector3_id) {
-    for (const auto &[source_name, lowered_name] :
-         {std::pair{"in", "in1"}, std::pair{"normal", "in2"}})
-    {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(source_name));
-      if (!input || !is_usd_vector3_type(input.GetTypeName())) {
-        set_error(error_message,
-                  "ND_refract_vector3 requires vector3 input '" + string(source_name) + "'");
-        return finish(false);
-      }
-      if (string(source_name) == "normal" && !input.HasConnectedSource() &&
-          composed_connection_count(input.GetAttr()) == 0 &&
-          !input.GetAttr().HasAuthoredValueOpinion())
-      {
-        /* A declared, unvalued 'normal' keeps the NodeDef's defaultgeomprop
-         * Nworld (lineage: certified private host d5a060ca,
-         * reflect-refract-nworld-v1). */
-        Node geometric;
-        geometric.name = unique_node_name(*graph, node.name + "__Nworld", path + "/Nworld");
-        geometric.nodedef = normal_vector3_id;
-        geometric.string_inputs["space"] = "world";
-        geometric.outputs["out"] = Type::Vector3;
-        node.links[lowered_name] = {geometric.name, "out", Type::Vector3};
-        graph->nodes.push_back(std::move(geometric));
-        continue;
-      }
-      if (input.HasConnectedSource()) {
-        Link link;
-        if (!read_vector3_output(input, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-        node.links[lowered_name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!input.Get(&value)) {
-          set_error(error_message,
-                    "ND_refract_vector3 requires literal or connected vector3 input '" +
-                        string(source_name) + "'");
-          return finish(false);
-        }
-        node.vector3_inputs[lowered_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    const pxr::UsdShadeInput ior = source.GetInput(pxr::TfToken("ior"));
-    if (!ior || ior.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-      set_error(error_message, "ND_refract_vector3 requires float input 'ior'");
-      return finish(false);
-    }
-    if (ior.HasConnectedSource()) {
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      Link link;
-      if (!read_float_output(ior,
-                             graph,
-                             &link,
-                             &active_float_shaders,
-                             &emitted_float_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      node.links["scale"] = link;
-    }
-    else if (!ior.Get(&node.inputs["scale"]) || !std::isfinite(node.inputs["scale"])) {
-      set_error(error_message,
-                "ND_refract_vector3 requires literal finite or connected float input 'ior'");
-      return finish(false);
     }
   }
   else if (nodedef == multiply_vector3_fa_id || nodedef == add_vector3_fa_id ||
@@ -19012,51 +17447,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     {
       set_error(error_message, nodedef + " requires low < high per component");
       return finish(false);
-    }
-  }
-  else if (nodedef == combine3_vector3_id) {
-    std::unordered_set<string> active_float_shaders;
-    std::unordered_map<string, string> emitted_float_shaders;
-    for (const char *input_name : {"in1", "in2", "in3"}) {
-      bool use_default;
-      float default_value;
-      if (!inspect_vector2_math_combine_sdk_default(
-              source, nodedef, input_name, &use_default, &default_value, error_message))
-        return finish(false);
-      if (use_default) {
-        node.inputs[input_name] = default_value;
-        continue;
-      }
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(input_name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message,
-                  "ND_combine3_vector3 requires float inputs 'in1', 'in2', and 'in3'");
-        return finish(false);
-      }
-      if (!operand.HasConnectedSource()) {
-        float value;
-        if (!operand.Get(&value)) {
-          set_error(error_message,
-                    string("ND_combine3_vector3 requires literal or connected float input '") +
-                        input_name + "'");
-          return finish(false);
-        }
-        node.inputs[input_name] = value;
-      }
-      else {
-        Link scalar_source;
-        if (!read_float_output(operand,
-                               graph,
-                               &scalar_source,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = scalar_source;
-      }
     }
   }
   /* ND_bump_vector3 is a geometric-nodegroup id, but its reader is
@@ -25468,9 +23858,113 @@ bool core_read_non_color_file_colorspace(const pxr::UsdShadeInput &file,
 bool core_connected_shader(const pxr::UsdShadeInput &input,
                            const char *expected_id,
                            pxr::UsdShadeShader *shader,
-                           string *error_message)
+                           string *error_message,
+                           const char *expected_output_name,
+                           pxr::UsdAttribute *literal_attribute)
 {
-  return connected_shader(input, expected_id, shader, error_message);
+  return connected_shader(
+      input, expected_id, shader, error_message, expected_output_name, literal_attribute);
+}
+
+bool core_read_matrix33_conditional_operand(const pxr::UsdShadeShader &shader,
+                                            const string &nodedef,
+                                            const char *input_name,
+                                            Graph *graph,
+                                            Node *node,
+                                            std::unordered_set<string> *active_shaders,
+                                            std::unordered_map<string, string> *emitted_shaders,
+                                            const int depth,
+                                            string *error_message,
+                                            const char *usd_input_name)
+{
+  return read_matrix33_conditional_operand(shader,
+                                           nodedef,
+                                           input_name,
+                                           graph,
+                                           node,
+                                           active_shaders,
+                                           emitted_shaders,
+                                           depth,
+                                           error_message,
+                                           usd_input_name);
+}
+
+bool core_read_matrix44_conditional_operand(const pxr::UsdShadeShader &shader,
+                                            const string &nodedef,
+                                            const char *input_name,
+                                            Graph *graph,
+                                            Node *node,
+                                            std::unordered_set<string> *active_shaders,
+                                            std::unordered_map<string, string> *emitted_shaders,
+                                            const int depth,
+                                            string *error_message,
+                                            const bool allow_affine_delta,
+                                            const bool allow_projective,
+                                            const char *usd_input_name)
+{
+  return read_matrix44_conditional_operand(shader,
+                                           nodedef,
+                                           input_name,
+                                           graph,
+                                           node,
+                                           active_shaders,
+                                           emitted_shaders,
+                                           depth,
+                                           error_message,
+                                           allow_affine_delta,
+                                           allow_projective,
+                                           usd_input_name);
+}
+
+bool core_read_vector4_operand(const pxr::UsdShadeShader &shader,
+                               const string &nodedef,
+                               const char *input_name,
+                               Graph *graph,
+                               Node *node,
+                               std::unordered_set<string> *active_shaders,
+                               const int depth,
+                               string *error_message)
+{
+  return read_vector4_operand(
+      shader, nodedef, input_name, graph, node, active_shaders, depth, error_message);
+}
+
+RuntimeMatrixSelect core_read_runtime_matrix_select_consumer(
+    const pxr::UsdShadeShader &consumer,
+    const string &nodedef,
+    const Type vector_type,
+    Graph *graph,
+    std::unordered_set<string> *active_shaders,
+    const int depth,
+    Link *result,
+    string *error_message)
+{
+  return read_runtime_matrix_select_consumer(
+      consumer, nodedef, vector_type, graph, active_shaders, depth, result, error_message);
+}
+
+int core_fold_static_affine_divisor44(const pxr::UsdShadeShader &shader,
+                                      Node *node,
+                                      const int depth,
+                                      string *error_message)
+{
+  return fold_static_affine_divisor44(shader, node, depth, error_message);
+}
+
+bool core_full16_inverse(const std::array<float, 16> &m, std::array<float, 16> *out)
+{
+  return full16_inverse(m, out);
+}
+
+bool core_inspect_vector2_math_combine_sdk_default(const pxr::UsdShadeShader &shader,
+                                                   const string &nodedef,
+                                                   const char *input_name,
+                                                   bool *use_default,
+                                                   float *default_value,
+                                                   string *error_message)
+{
+  return inspect_vector2_math_combine_sdk_default(
+      shader, nodedef, input_name, use_default, default_value, error_message);
 }
 
 bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,

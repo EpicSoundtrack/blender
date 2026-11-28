@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <initializer_list>
 #include <unordered_map>
 #include <unordered_set>
@@ -103,6 +104,10 @@ const ReaderRegistry &reader_registry();
  * means the same as an omitted one. */
 enum class ProceduralControl { Default, Literal, Connected, Invalid };
 
+/* How the matrix runtime-select consumer service resolved a transformmatrix
+ * read: not its shape, finished the read itself, or failed. */
+enum class RuntimeMatrixSelect { NotApplicable, Done, Error };
+
 void core_set_error(string *error_message, const string &message);
 string core_unique_node_name(const Graph &graph,
                              const string &base_name,
@@ -125,7 +130,9 @@ bool core_read_non_color_file_colorspace(const pxr::UsdShadeInput &file,
 bool core_connected_shader(const pxr::UsdShadeInput &input,
                            const char *expected_id,
                            pxr::UsdShadeShader *shader,
-                           string *error_message);
+                           string *error_message,
+                           const char *expected_output_name = "out",
+                           pxr::UsdAttribute *literal_attribute = nullptr);
 bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,
                                      std::initializer_list<const char *> expected_inputs,
                                      std::initializer_list<const char *> expected_outputs,
@@ -371,6 +378,60 @@ bool core_read_vector4_output(const pxr::UsdShadeInput &input,
                               std::unordered_map<string, string> *emitted_shaders,
                               int depth,
                               string *error_message);
+/* Vector/matrix family shared services (the definitions stay in
+ * usdshade_reader.cpp: the staying matrix-conditional chain branches, the
+ * matrix fold surface and the surface-interop rewrites still call them
+ * there). */
+bool core_read_matrix33_conditional_operand(const pxr::UsdShadeShader &shader,
+                                            const string &nodedef,
+                                            const char *input_name,
+                                            Graph *graph,
+                                            Node *node,
+                                            std::unordered_set<string> *active_shaders,
+                                            std::unordered_map<string, string> *emitted_shaders,
+                                            int depth,
+                                            string *error_message,
+                                            const char *usd_input_name = nullptr);
+bool core_read_matrix44_conditional_operand(const pxr::UsdShadeShader &shader,
+                                            const string &nodedef,
+                                            const char *input_name,
+                                            Graph *graph,
+                                            Node *node,
+                                            std::unordered_set<string> *active_shaders,
+                                            std::unordered_map<string, string> *emitted_shaders,
+                                            int depth,
+                                            string *error_message,
+                                            bool allow_affine_delta = false,
+                                            bool allow_projective = false,
+                                            const char *usd_input_name = nullptr);
+bool core_read_vector4_operand(const pxr::UsdShadeShader &shader,
+                               const string &nodedef,
+                               const char *input_name,
+                               Graph *graph,
+                               Node *node,
+                               std::unordered_set<string> *active_shaders,
+                               int depth,
+                               string *error_message);
+RuntimeMatrixSelect core_read_runtime_matrix_select_consumer(
+    const pxr::UsdShadeShader &consumer,
+    const string &nodedef,
+    Type vector_type,
+    Graph *graph,
+    std::unordered_set<string> *active_shaders,
+    int depth,
+    Link *result,
+    string *error_message);
+int core_fold_static_affine_divisor44(const pxr::UsdShadeShader &shader,
+                                      Node *node,
+                                      int depth,
+                                      string *error_message);
+bool core_full16_inverse(const std::array<float, 16> &m, std::array<float, 16> *out);
+bool core_inspect_vector2_math_combine_sdk_default(const pxr::UsdShadeShader &shader,
+                                                   const string &nodedef,
+                                                   const char *input_name,
+                                                   bool *use_default,
+                                                   float *default_value,
+                                                   string *error_message);
 
 }  // namespace materialx
 

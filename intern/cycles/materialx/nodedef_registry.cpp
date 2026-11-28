@@ -43,6 +43,7 @@ const NodeDefRegistry &nodedef_registry()
     register_color4_adapter_nodedefs(built);
     register_color4_composite_nodedefs(built);
     register_color4_mix_nodedefs(built);
+    register_combine_separate_nodedefs(built);
     register_conditionals_nodedefs(built);
     register_conditionals_predicate_nodedefs(built);
     register_geometric_nodedefs(built);
@@ -54,6 +55,7 @@ const NodeDefRegistry &nodedef_registry()
     register_textures_nodedefs(built);
     register_textures_hextiled_nodedefs(built);
     register_triplanar_nodedefs(built);
+    register_vector_nodedefs(built);
     return built;
   }();
   return registry;

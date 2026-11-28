@@ -432,8 +432,9 @@ bool read_triplanarprojection_shader(const pxr::UsdShadeShader &source,
  * before, and a cross-typed link is still caught downstream by lower()'s
  * validate_link type agreement. The Boolean and Integer chains had no
  * triplanarprojection branch and failed closed at their trailing
- * unsupported-node tails; the explicit type gate below reproduces those
- * tails so a Boolean/Integer request still fails at reader level. The
+ * unsupported-node tails, as do the Matrix33 and Matrix44 chains hooked
+ * since; the explicit type gates below reproduce those
+ * tails so a Boolean/Integer/Matrix request still fails at reader level. The
  * color4 and vector4 chains recorded the produced node in their emitted
  * map, which ctx.emitted_shaders carries (nullptr for the other chains). */
 bool read_triplanarprojection(const pxr::UsdShadeShader &source,
@@ -457,6 +458,24 @@ bool read_triplanarprojection(const pxr::UsdShadeShader &source,
                        "' is not a supported native Integer lowerer (ND_constant_integer, "
                        "literal "
                        "integer math, and bool/int converts are "
+                       "implemented)");
+    return false;
+  }
+  if (output_type == Type::Matrix33) {
+    core_set_error(ctx.error_message,
+                   "MaterialX Matrix33 node '" + nodedef +
+                       "' is not a supported native Matrix33 lowerer (only "
+                       "ND_constant_matrix33, literal "
+                       "matrix conditionals, and literal matrix arithmetic are "
+                       "implemented)");
+    return false;
+  }
+  if (output_type == Type::Matrix44) {
+    core_set_error(ctx.error_message,
+                   "MaterialX Matrix44 node '" + nodedef +
+                       "' is not a supported native Matrix44 lowerer (only "
+                       "ND_constant_matrix44, literal "
+                       "matrix conditionals, and literal matrix arithmetic are "
                        "implemented)");
     return false;
   }

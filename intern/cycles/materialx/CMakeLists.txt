@@ -16,6 +16,7 @@ set(SRC
   lower_color_transform.cpp
   lower_color4.cpp
   lower_color4_adapters.cpp
+  lower_combine_separate.cpp
   lower_color4_composite.cpp
   lower_color4_mix.cpp
   lower_conditionals.cpp
@@ -29,6 +30,7 @@ set(SRC
   lower_textures.cpp
   lower_textures_hextiled.cpp
   lower_triplanar.cpp
+  lower_vector.cpp
   nodedef_registry.cpp
   sha256.cpp
 )
@@ -52,6 +54,7 @@ if(WITH_USD)
     read_color4.cpp
     read_conditionals.cpp
     read_geometric.cpp
+  read_matrix.cpp
     read_noise.cpp
     read_ramps.cpp
     read_shapes2d.cpp
@@ -59,6 +62,8 @@ if(WITH_USD)
     read_textures.cpp
     read_textures_hextiled.cpp
     read_triplanar.cpp
+  read_vector.cpp
+  read_vector_adapters.cpp
     usdshade_reader.cpp
   )
   list(APPEND SRC_HEADERS

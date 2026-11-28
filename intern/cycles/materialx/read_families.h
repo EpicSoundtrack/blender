@@ -17,6 +17,7 @@ class ReaderRegistry;
 void register_color_reader_nodedefs(ReaderRegistry &registry);
 void register_color4_reader_nodedefs(ReaderRegistry &registry);
 void register_conditionals_reader_nodedefs(ReaderRegistry &registry);
+void register_matrix_reader_nodedefs(ReaderRegistry &registry);
 void register_geometric_reader_nodedefs(ReaderRegistry &registry);
 void register_noise_reader_nodedefs(ReaderRegistry &registry);
 void register_ramps_reader_nodedefs(ReaderRegistry &registry);
@@ -24,6 +25,8 @@ void register_shapes2d_reader_nodedefs(ReaderRegistry &registry);
 void register_textures_reader_nodedefs(ReaderRegistry &registry);
 void register_textures_hextiled_reader_nodedefs(ReaderRegistry &registry);
 void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
+void register_vector_reader_nodedefs(ReaderRegistry &registry);
+void register_vector_adapters_reader_nodedefs(ReaderRegistry &registry);
 
 }  // namespace materialx
 

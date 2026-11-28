@@ -19,6 +19,7 @@ void register_color4_nodedefs(NodeDefRegistry &registry);
 void register_color4_adapter_nodedefs(NodeDefRegistry &registry);
 void register_color4_composite_nodedefs(NodeDefRegistry &registry);
 void register_color4_mix_nodedefs(NodeDefRegistry &registry);
+void register_combine_separate_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
@@ -30,6 +31,7 @@ void register_switch_nodedefs(NodeDefRegistry &registry);
 void register_textures_nodedefs(NodeDefRegistry &registry);
 void register_textures_hextiled_nodedefs(NodeDefRegistry &registry);
 void register_triplanar_nodedefs(NodeDefRegistry &registry);
+void register_vector_nodedefs(NodeDefRegistry &registry);
 
 }  // namespace materialx
 

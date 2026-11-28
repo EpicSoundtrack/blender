@@ -2641,6 +2641,14 @@ bool color4_has_finite_components(const float4 &value)
          std::isfinite(value.w);
 }
 
+/* The vector family lowers in lower_vector.cpp and
+ * lower_combine_separate.cpp (which carry their own copies of these
+ * predicates). The originals below STAY because shared validate
+ * infrastructure inspects nodes of any nodedef through them: the Vector4
+ * literal-payload admission allow-list runs before the validate hook for
+ * every node, and the staying separate4_vector4 and
+ * convert_color4<->vector4 branches read them through their has_native_w
+ * neighbor checks. */
 bool is_vector4_combine(const string &nodedef)
 {
   return nodedef == combine2_vector4vf_id || nodedef == combine2_vector4vv_id ||
@@ -2759,11 +2767,8 @@ bool vector4_math_uses_scalar_second(const string &nodedef)
          nodedef == modulo_vector4fa_id || nodedef == power_vector4fa_id;
 }
 
-bool vector4_math_is_unary(const string &nodedef)
-{
-  return nodedef == normalize_vector4_id || nodedef == magnitude_vector4_id;
-}
-
+/* STAYS with is_vector4_combine above: shared validate-surface members the
+ * vector family's files carry their own copies of. */
 bool vector4_math_returns_float(const string &nodedef)
 {
   return nodedef == magnitude_vector4_id || nodedef == distance_vector4_id ||
@@ -5256,12 +5261,6 @@ bool colortransform_is_color4(const string &nodedef)
          nodedef == lin_displayp3_to_lin_rec709_color4_id;
 }
 
-bool is_space_transform(const string &nodedef)
-{
-  return nodedef == transformpoint_vector3_id || nodedef == transformvector_vector3_id ||
-         nodedef == transformnormal_vector3_id;
-}
-
 struct TranslationPassthroughSpec {
   const char *nodedef;
   const char *output_name;
@@ -5493,23 +5492,6 @@ bool validate_translation_passthrough_node(
 }
 
 
-bool is_supported_transform_space(const string &space)
-{
-  return space == "world" || space == "object" || space == "camera" || space.empty();
-}
-
-
-NodeVectorTransformConvertSpace vector_transform_space(const string &space)
-{
-  if (space == "object") {
-    return NODE_VECTOR_TRANSFORM_CONVERT_SPACE_OBJECT;
-  }
-  if (space == "camera") {
-    return NODE_VECTOR_TRANSFORM_CONVERT_SPACE_CAMERA;
-  }
-  return NODE_VECTOR_TRANSFORM_CONVERT_SPACE_WORLD;
-}
-
 bool validate_link(const Link &link,
                    const Type expected_type,
                    const unordered_map<string, const Node *> &nodes_by_name)
@@ -5668,11 +5650,6 @@ bool blur_type(const string &nodedef, Type *type = nullptr)
     *type = result;
   }
   return true;
-}
-
-bool is_place2d_lowering(const string &nodedef)
-{
-  return nodedef == place2d_vector2_id || nodedef == usd_transform2d_id;
 }
 
 bool value_dot_literal_is_finite(const Node &node, const Type type)
@@ -6099,41 +6076,6 @@ bool validate(const Graph &source,
       }
       continue;
     }
-    if (is_vector4_norm_or_metric_math(node.nodedef)) {
-      const bool unary = vector4_math_is_unary(node.nodedef);
-      const Type output_type = vector4_math_returns_float(node.nodedef) ? Type::Float :
-                                                                          Type::Vector4;
-      const auto valid_vector4_operand = [&](const char *name) {
-        const auto literal = node.vector4_inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.vector4_inputs.end()) != (link != node.links.end()) &&
-               (literal != node.vector4_inputs.end() ?
-                    finite_value(literal->second) :
-                    validate_link(link->second, Type::Vector4, *nodes_by_name));
-      };
-      if (!valid_vector4_operand(unary ? "in" : "in1") ||
-          (!unary && !valid_vector4_operand("in2")) ||
-          node.vector4_inputs.size() + node.links.size() != size_t(unary ? 1 : 2) ||
-          node.outputs.size() != 1 || node.outputs.find("out") == node.outputs.end() ||
-          node.outputs.at("out") != output_type || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          std::any_of(node.vector4_inputs.begin(),
-                      node.vector4_inputs.end(),
-                      [&](const auto &input) {
-                        return unary ? input.first != "in" :
-                                       input.first != "in1" && input.first != "in2";
-                      }) ||
-          std::any_of(node.links.begin(), node.links.end(), [&](const auto &input) {
-            return unary ? input.first != "in" : input.first != "in1" && input.first != "in2";
-          }))
-      {
-        return false;
-      }
-      continue;
-    }
     if (is_vector4_math_or_clamp(node.nodedef)) {
       if (vector4_unary_math_type(node.nodedef, nullptr)) {
         const auto literal = node.vector4_inputs.find("in");
@@ -6279,57 +6221,13 @@ bool validate(const Graph &source,
       }
       continue;
     }
-    if (is_vector4_combine(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const auto valid_float = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal != node.inputs.end() ?
-                    std::isfinite(literal->second) :
-                    validate_link(link->second, Type::Float, *nodes_by_name));
-      };
-      const auto valid_vector2 = [&](const char *name) {
-        const auto literal = node.vector2_inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.vector2_inputs.end()) != (link != node.links.end()) &&
-               (literal != node.vector2_inputs.end() ?
-                    (std::isfinite(literal->second.x) && std::isfinite(literal->second.y)) :
-                    validate_link(link->second, Type::Vector2, *nodes_by_name));
-      };
-      const auto valid_vector3 = [&](const char *name) {
-        const auto literal = node.vector3_inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.vector3_inputs.end()) != (link != node.links.end()) &&
-               (literal != node.vector3_inputs.end() ?
-                    (std::isfinite(literal->second.x) && std::isfinite(literal->second.y) &&
-                     std::isfinite(literal->second.z)) :
-                    validate_link(link->second, Type::Vector3, *nodes_by_name));
-      };
-      bool ok = false;
-      if (node.nodedef == combine2_vector4vf_id) {
-        ok = valid_vector3("in1") && valid_float("in2") &&
-             node.vector3_inputs.size() + node.links.size() + node.inputs.size() == 2 &&
-             node.vector2_inputs.empty();
-      }
-      else if (node.nodedef == combine2_vector4vv_id) {
-        ok = valid_vector2("in1") && valid_vector2("in2") &&
-             node.vector2_inputs.size() + node.links.size() == 2 && node.inputs.empty();
-      }
-      else {
-        ok = valid_float("in1") && valid_float("in2") && valid_float("in3") &&
-             valid_float("in4") && node.inputs.size() + node.links.size() == 4;
-      }
-      if (!ok || output == node.outputs.end() || output->second != Type::Vector4 ||
-          node.outputs.size() != 1 || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
+    /* separate4_vector4 registers in lower_combine_separate.cpp with a NULL
+     * validate hook: this branch STAYS because its outw admission is a
+     * has_native_w neighbor check on arbitrary vector4 producers through the
+     * shared vector4 predicate surface (switch_output_type, the conditional
+     * output-type maps, is_vector4_math_or_clamp and their callees), which
+     * spans several families and stays in this file -- the same deviation as
+     * convert_vector4_color4 below. */
     if (node.nodedef == separate4_vector4_id) {
       const auto input = node.links.find("in");
       const auto literal = node.vector4_inputs.find("in");
@@ -7780,22 +7678,6 @@ bool validate(const Graph &source,
       }
       continue;
     }
-    if (node.nodedef == combine2_vector2_id) {
-      for (const char *component : {"in1", "in2"}) {
-        const bool has_value = node.inputs.find(component) != node.inputs.end();
-        const bool has_link = node.links.find(component) != node.links.end();
-        if (has_value == has_link ||
-            (has_link && !validate_link(node.links.at(component), Type::Float, *nodes_by_name)))
-          return false;
-      }
-      if (node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector2 ||
-          node.links.size() + node.inputs.size() != 2 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
     if (node.nodedef == convert_vector3_vector2_id) {
       const auto input = node.links.find("in");
       const auto literal = node.vector3_inputs.find("in");
@@ -7810,113 +7692,6 @@ bool validate(const Graph &source,
           !node.vector2_inputs.empty() || node.vector3_inputs.size() != size_t(has_literal) ||
           !node.string_inputs.empty() || !node.asset_inputs.empty())
         return false;
-      continue;
-    }
-    if (node.nodedef == place2d_vector2_id) {
-      size_t vector_links = 0, vector_literals = 0;
-      for (const char *name : {"texcoord", "pivot", "scale", "offset"}) {
-        const auto link = node.links.find(name);
-        const auto literal = node.vector2_inputs.find(name);
-        const bool has_link = link != node.links.end();
-        const bool has_literal = literal != node.vector2_inputs.end();
-        if (has_link == has_literal ||
-            (has_link && !validate_link(link->second, Type::Vector2, *nodes_by_name)) ||
-            (has_literal && !finite_value(literal->second)) ||
-            (has_literal && string(name) == "scale" &&
-             (literal->second.x == 0.0f || literal->second.y == 0.0f)))
-        {
-          return false;
-        }
-        vector_links += size_t(has_link);
-        vector_literals += size_t(has_literal);
-      }
-      const auto rotate_link = node.links.find("rotate");
-      const auto rotate_value = node.inputs.find("rotate");
-      const bool has_rotate_link = rotate_link != node.links.end();
-      const bool has_rotate_value = rotate_value != node.inputs.end();
-      const auto operationorder = node.inputs.find("operationorder");
-      const auto order_link = node.links.find("operationorder");
-      const bool has_order_value = operationorder != node.inputs.end();
-      const bool has_order_link = order_link != node.links.end();
-      const auto output = node.outputs.find("out");
-      if (has_rotate_link == has_rotate_value ||
-          (has_rotate_link && !validate_link(rotate_link->second, Type::Float, *nodes_by_name)) ||
-          (has_rotate_value && !std::isfinite(rotate_value->second)) ||
-          has_order_link == has_order_value ||
-          (has_order_value && !std::isfinite(operationorder->second)) ||
-          (has_order_link && !validate_link(order_link->second, Type::Integer, *nodes_by_name)) ||
-          node.links.size() != vector_links + size_t(has_rotate_link) + size_t(has_order_link) ||
-          node.vector2_inputs.size() != vector_literals ||
-          node.inputs.size() != size_t(has_order_value) + size_t(has_rotate_value) ||
-          output == node.outputs.end() || output->second != Type::Vector2 ||
-          node.outputs.size() != 1 || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-    if (is_place2d_lowering(node.nodedef)) {
-      const bool usd_transform = node.nodedef == usd_transform2d_id;
-      const char *texcoord_name = usd_transform ? "in" : "texcoord";
-      const auto texcoord = node.links.find(texcoord_name);
-      const auto texcoord_value = node.vector2_inputs.find(texcoord_name);
-      const auto pivot = usd_transform ? node.vector2_inputs.end() :
-                                         node.vector2_inputs.find("pivot");
-      const auto scale = node.vector2_inputs.find("scale");
-      const auto offset = node.vector2_inputs.find(usd_transform ? "translation" : "offset");
-      const auto rotate = node.inputs.find(usd_transform ? "rotation" : "rotate");
-      const auto operationorder = node.inputs.find("operationorder");
-      if ((texcoord == node.links.end()) == (texcoord_value == node.vector2_inputs.end()) ||
-          (texcoord != node.links.end() &&
-           !validate_link(texcoord->second, Type::Vector2, *nodes_by_name)) ||
-          (texcoord_value != node.vector2_inputs.end() &&
-           (!std::isfinite(texcoord_value->second.x) ||
-            !std::isfinite(texcoord_value->second.y))) ||
-          (!usd_transform && pivot == node.vector2_inputs.end()) ||
-          scale == node.vector2_inputs.end() || offset == node.vector2_inputs.end() ||
-          (!usd_transform &&
-           (!std::isfinite(pivot->second.x) || !std::isfinite(pivot->second.y))) ||
-          !std::isfinite(scale->second.x) || !std::isfinite(scale->second.y) ||
-          !std::isfinite(offset->second.x) || !std::isfinite(offset->second.y) ||
-          scale->second.x == 0.0f || scale->second.y == 0.0f || rotate == node.inputs.end() ||
-          (!usd_transform && operationorder == node.inputs.end()) ||
-          !std::isfinite(rotate->second) ||
-          (!usd_transform && !std::isfinite(operationorder->second)) ||
-          node.links.size() != (texcoord == node.links.end() ? 0u : 1u) ||
-          node.vector2_inputs.size() !=
-              ((usd_transform ? 2u : 3u) +
-               (texcoord_value == node.vector2_inputs.end() ? 0u : 1u)) ||
-          node.inputs.size() != (usd_transform ? 1u : 2u) || node.outputs.size() != 1 ||
-          node.outputs.at("out") != Type::Vector2 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (node.nodedef == rotate2d_vector2_id) {
-      const bool input_value = node.vector2_inputs.find("in") != node.vector2_inputs.end();
-      const bool input_link = node.links.find("in") != node.links.end();
-      const bool amount_value = node.inputs.find("amount") != node.inputs.end();
-      const bool amount_link = node.links.find("amount") != node.links.end();
-      if ((input_value && input_link) || (amount_value && amount_link) ||
-          (input_value && (!std::isfinite(node.vector2_inputs.at("in").x) ||
-                           !std::isfinite(node.vector2_inputs.at("in").y))) ||
-          (amount_value && !std::isfinite(node.inputs.at("amount"))) ||
-          (input_link && !validate_link(node.links.at("in"), Type::Vector2, *nodes_by_name)) ||
-          (amount_link && !validate_link(node.links.at("amount"), Type::Float, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector2 ||
-          node.links.size() != size_t(input_link) + size_t(amount_link) ||
-          node.vector2_inputs.size() != size_t(input_value) ||
-          node.inputs.size() != size_t(amount_value) || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
       continue;
     }
     if (node.nodedef == extract_vector2_id) {
@@ -7937,28 +7712,6 @@ bool validate(const Graph &source,
           !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
           !node.asset_inputs.empty())
         return false;
-      continue;
-    }
-    if (node.nodedef == separate2_vector2_id) {
-      const auto input = node.links.find("in");
-      const auto literal = node.vector2_inputs.find("in");
-      if ((input == node.links.end()) == (literal == node.vector2_inputs.end()) ||
-          (input != node.links.end() &&
-           !validate_link(input->second, Type::Vector2, *nodes_by_name)) ||
-          (literal != node.vector2_inputs.end() && !finite_value(literal->second)) ||
-          node.links.size() != size_t(input != node.links.end()) ||
-          node.vector2_inputs.size() != size_t(literal != node.vector2_inputs.end()) ||
-          node.outputs.size() != 2 || node.outputs.find("outx") == node.outputs.end() ||
-          node.outputs.find("outy") == node.outputs.end() ||
-          node.outputs.at("outx") != Type::Float || node.outputs.at("outy") != Type::Float ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
       continue;
     }
     if (node.nodedef == roughness_anisotropy_id || node.nodedef == glossiness_anisotropy_id) {
@@ -8500,37 +8253,6 @@ bool validate(const Graph &source,
 
 
 
-    if (is_space_transform(node.nodedef)) {
-      const auto input = node.vector3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto fromspace = node.string_inputs.find("fromspace");
-      const auto tospace = node.string_inputs.find("tospace");
-      const auto output = node.outputs.find("out");
-      /* fromspace == tospace == "" (the NodeDef defaults) is MaterialX's
-       * identity transform for all three nodes. */
-      const bool same_default_space = fromspace != node.string_inputs.end() &&
-                                      tospace != node.string_inputs.end() &&
-                                      fromspace->second.empty() && tospace->second.empty();
-      const bool named_transform_spaces = fromspace != node.string_inputs.end() &&
-                                          tospace != node.string_inputs.end() &&
-                                          is_supported_transform_space(fromspace->second) &&
-                                          is_supported_transform_space(tospace->second);
-      if ((input == node.vector3_inputs.end()) == (input_link == node.links.end()) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector3, *nodes_by_name)) ||
-          fromspace == node.string_inputs.end() || tospace == node.string_inputs.end() ||
-          (!named_transform_spaces && !same_default_space) || output == node.outputs.end() ||
-          output->second != Type::Vector3 || node.outputs.size() != 1 ||
-          node.vector3_inputs.size() != size_t(input != node.vector3_inputs.end()) ||
-          node.links.size() != size_t(input_link != node.links.end()) ||
-          node.string_inputs.size() != 2 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -8973,63 +8695,6 @@ bool validate(const Graph &source,
         return false;
       continue;
     }
-    if (node.nodedef == combine3_color3_id) {
-      for (const char *component : {"in1", "in2", "in3"}) {
-        const bool value = node.inputs.contains(component), link = node.links.contains(component);
-        if (value == link ||
-            (link && !validate_link(node.links.at(component), Type::Float, *nodes_by_name)))
-          return false;
-      }
-      if (node.inputs.size() + node.links.size() != 3 || node.outputs.size() != 1 ||
-          node.outputs.at("out") != Type::Color3 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (node.nodedef == separate3_color3_id) {
-      const auto input = node.links.find("in");
-      const auto literal = node.color3_inputs.find("in");
-      if ((input == node.links.end()) == (literal == node.color3_inputs.end()) ||
-          (input != node.links.end() &&
-           !validate_link(input->second, Type::Color3, *nodes_by_name)) ||
-          (literal != node.color3_inputs.end() && !finite_value(literal->second)) ||
-          node.links.size() != size_t(input != node.links.end()) ||
-          node.color3_inputs.size() != size_t(literal != node.color3_inputs.end()) ||
-          node.outputs.size() != 3 || node.outputs.find("outr") == node.outputs.end() ||
-          node.outputs.find("outg") == node.outputs.end() ||
-          node.outputs.find("outb") == node.outputs.end() ||
-          node.outputs.at("outr") != Type::Float || node.outputs.at("outg") != Type::Float ||
-          node.outputs.at("outb") != Type::Float || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (node.nodedef == combine3_vector3_id) {
-      size_t component_count = 0;
-      for (const char *component : {"in1", "in2", "in3"}) {
-        const bool has_value = node.inputs.find(component) != node.inputs.end();
-        const bool has_link = node.links.find(component) != node.links.end();
-        if (has_value == has_link ||
-            (has_link && !validate_link(node.links.at(component), Type::Float, *nodes_by_name)))
-        {
-          return false;
-        }
-        component_count += size_t(has_value || has_link);
-      }
-      if (component_count != 3 || node.outputs.size() != 1 ||
-          node.outputs.at("out") != Type::Vector3 || node.links.size() + node.inputs.size() != 3 ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
     if (node.nodedef == extract_vector3_id) {
       const auto index = node.int_inputs.find("index");
       const auto input_link = node.links.find("in");
@@ -9048,60 +8713,6 @@ bool validate(const Graph &source,
           !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
           !node.asset_inputs.empty())
         return false;
-      continue;
-    }
-    if (node.nodedef == separate3_vector3_id) {
-      const auto input = node.links.find("in");
-      const auto literal = node.vector3_inputs.find("in");
-      if ((input == node.links.end()) == (literal == node.vector3_inputs.end()) ||
-          (input != node.links.end() &&
-           !validate_link(input->second, Type::Vector3, *nodes_by_name)) ||
-          (literal != node.vector3_inputs.end() && !finite_value(literal->second)) ||
-          node.links.size() != size_t(input != node.links.end()) ||
-          node.vector3_inputs.size() != size_t(literal != node.vector3_inputs.end()) ||
-          node.outputs.size() != 3 || node.outputs.find("outx") == node.outputs.end() ||
-          node.outputs.find("outy") == node.outputs.end() ||
-          node.outputs.find("outz") == node.outputs.end() ||
-          node.outputs.at("outx") != Type::Float || node.outputs.at("outy") != Type::Float ||
-          node.outputs.at("outz") != Type::Float || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-    if (node.nodedef == rotate3d_vector3_id) {
-      const bool input_value = node.vector3_inputs.find("in") != node.vector3_inputs.end();
-      const bool input_link = node.links.find("in") != node.links.end();
-      const bool amount_value = node.inputs.find("amount") != node.inputs.end();
-      const bool amount_link = node.links.find("amount") != node.links.end();
-      const auto axis = node.vector3_inputs.find("axis");
-      const bool axis_value = axis != node.vector3_inputs.end();
-      const bool axis_link = node.links.find("axis") != node.links.end();
-      const bool valid_axis = !axis_value ||
-                              (std::isfinite(axis->second.x) && std::isfinite(axis->second.y) &&
-                               std::isfinite(axis->second.z) && len(axis->second) != 0.0f);
-      if ((input_value && input_link) || (amount_value && amount_link) ||
-          (axis_value && axis_link) || !valid_axis ||
-          (input_value && (!std::isfinite(node.vector3_inputs.at("in").x) ||
-                           !std::isfinite(node.vector3_inputs.at("in").y) ||
-                           !std::isfinite(node.vector3_inputs.at("in").z))) ||
-          (amount_value && !std::isfinite(node.inputs.at("amount"))) ||
-          (input_link && !validate_link(node.links.at("in"), Type::Vector3, *nodes_by_name)) ||
-          (amount_link && !validate_link(node.links.at("amount"), Type::Float, *nodes_by_name)) ||
-          (axis_link && !validate_link(node.links.at("axis"), Type::Vector3, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector3 ||
-          node.links.size() != size_t(input_link) + size_t(amount_link) + size_t(axis_link) ||
-          node.vector3_inputs.size() != size_t(input_value) + size_t(axis_value) ||
-          node.inputs.size() != size_t(amount_value) || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
       continue;
     }
     NodeVectorMathType vector_type;
@@ -11947,46 +11558,6 @@ ShaderOutput *lowered_output(const Link &link,
     }
     return lowered->output("Value");
   }
-  if (source.nodedef == separate3_vector3_id) {
-    if (link.source_output == "outx")
-      return lowered->output("X");
-    if (link.source_output == "outy")
-      return lowered->output("Y");
-    if (link.source_output == "outz")
-      return lowered->output("Z");
-    return nullptr;
-  }
-  if (source.nodedef == separate2_vector2_id) {
-    if (link.source_output == "outx")
-      return lowered->output("X");
-    if (link.source_output == "outy")
-      return lowered->output("Y");
-    return nullptr;
-  }
-  if (source.nodedef == separate4_vector4_id) {
-    if (link.source_output == "outx")
-      return lowered->output("X");
-    if (link.source_output == "outy")
-      return lowered->output("Y");
-    if (link.source_output == "outz")
-      return lowered->output("Z");
-    if (link.source_output == "outw") {
-      if (const auto input = source.links.find("in"); input != source.links.end()) {
-        return lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      return lowered_nodes.at(link.source_node + ".W")->output("Value");
-    }
-    return nullptr;
-  }
-  if (source.nodedef == separate3_color3_id) {
-    if (link.source_output == "outr")
-      return lowered->output("Red");
-    if (link.source_output == "outg")
-      return lowered->output("Green");
-    if (link.source_output == "outb")
-      return lowered->output("Blue");
-    return nullptr;
-  }
   if (source.nodedef == extract_vector2_id) {
     static const char *channels[] = {"X", "Y"};
     return lowered->output(channels[source.int_inputs.at("index")]);
@@ -12036,12 +11607,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == clamp_vector2fa_id) {
       return lowered->output("Vector");
     }
-    if (is_place2d_lowering(source.nodedef)) {
-      return lowered->output("Result");
-    }
-    if (source.nodedef == rotate2d_vector2_id) {
-      return lowered->output("Vector");
-    }
     if (is_transformmatrix_vector2(source.nodedef)) {
       return lowered->output("Vector");
     }
@@ -12066,14 +11631,14 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == heighttonormal_vector3_id) {
       return lowered->output("Vector");
     }
-    if (source.nodedef == "ND_constant_vector3" || source.nodedef == combine3_vector3_id ||
+    if (source.nodedef == "ND_constant_vector3" ||
         source.nodedef == convert_color3_vector3_id ||
         source.nodedef == convert_float_vector3_id ||
         source.nodedef == convert_boolean_vector3_id ||
         source.nodedef == convert_integer_vector3_id ||
         source.nodedef == convert_vector2_vector3_id ||
         source.nodedef == convert_vector4_vector3_id ||
-        source.nodedef == convert_vector4_vector2_id || is_space_transform(source.nodedef) ||
+        source.nodedef == convert_vector4_vector2_id ||
         source.nodedef == mix_vector3_id ||
         source.nodedef == mix_vector3_vector3_id || vector_math_type(source.nodedef, nullptr) ||
         vector3_binary_component_math_type(source.nodedef, nullptr) ||
@@ -12084,8 +11649,7 @@ ShaderOutput *lowered_output(const Link &link,
         vector3_invert_type(source.nodedef, nullptr) ||
         vector3_smoothstep_type(source.nodedef, nullptr) || is_smoothstep_color3(source.nodedef) ||
         source.nodedef == clamp_vector3_id || source.nodedef == clamp_vector3fa_id ||
-        is_linear_range_vector3(source.nodedef) || is_transformmatrix_vector3(source.nodedef) ||
-        source.nodedef == rotate3d_vector3_id)
+        is_linear_range_vector3(source.nodedef) || is_transformmatrix_vector3(source.nodedef))
     {
       return lowered->output("Vector");
     }
@@ -12117,9 +11681,8 @@ ShaderOutput *lowered_output(const Link &link,
         source.nodedef == convert_vector2_vector4_id ||
         source.nodedef == convert_float_vector4_id ||
         source.nodedef == convert_boolean_vector4_id ||
-        source.nodedef == convert_integer_vector4_id || is_vector4_combine(source.nodedef) ||
+        source.nodedef == convert_integer_vector4_id ||
         is_vector4_math_or_clamp(source.nodedef) ||
-        source.nodedef == normalize_vector4_id ||
         vector4_smoothstep_type(source.nodedef, nullptr) || is_mix(source.nodedef) ||
         is_linear_range_vector4(source.nodedef) || is_transformmatrix_vector4(source.nodedef) ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()))
@@ -12228,6 +11791,8 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
  * textures, color, conditionals/switch and color4-sidecar families: every
  * earlier branch gates on explicit ids or predicates outside the
  * registering family; the
+ * registering family (also verified for the vector and combine/separate
+ * families); the
  * trailing noise-named "vector4" substring catch-all below can also name the
  * REGISTERED image/tiledimage vector4 ids and the vector4-named conditional
  * and switch ids, which resolve through the hook above and never reach it). */
@@ -12249,16 +11814,12 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   {
     return lowered_nodes.at(link.source_node + ".W")->output("Result");
   }
-  if (source.nodedef == normalize_vector4_id) {
-    return lowered_nodes.at(link.source_node + ".W")->output("Value");
-  }
   if (source.nodedef == constant_vector4_id ||
       source.nodedef == convert_color3_vector4_id ||
       source.nodedef == convert_vector2_vector4_id ||
       source.nodedef == convert_float_vector4_id ||
       source.nodedef == convert_boolean_vector4_id ||
       source.nodedef == convert_integer_vector4_id || is_vector4_math_or_clamp(source.nodedef) ||
-      source.nodedef == normalize_vector4_id || is_vector4_combine(source.nodedef) ||
       /* NOT a procedural-noise family term (the family's W resolves through
        * the registry hook above): native_noise_or_fractal_output_type()
        * falls back to a "vector4" substring test, so this term is the
@@ -13869,292 +13430,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (node.nodedef == combine2_vector4vf_id) {
-      SeparateXYZNode *first = graph->create_node<SeparateXYZNode>();
-      first->name = node.name + ".first";
-      lowered_nodes.emplace(first->name, first);
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      if (const auto input = node.vector3_inputs.find("in1"); input != node.vector3_inputs.end()) {
-        vector->set_x(input->second.x);
-        vector->set_y(input->second.y);
-        vector->set_z(input->second.z);
-        first->set_vector(input->second);
-      }
-      MathNode *w = graph->create_node<MathNode>();
-      w->name = node.name + ".W";
-      w->set_math_type(NODE_MATH_ADD);
-      w->set_value1(node.inputs.contains("in2") ? node.inputs.at("in2") : 0.0f);
-      w->set_value2(0.0f);
-      lowered_nodes.emplace(w->name, w);
-      lowered = vector;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == combine2_vector4vv_id) {
-      SeparateXYZNode *first = graph->create_node<SeparateXYZNode>();
-      first->name = node.name + ".first";
-      SeparateXYZNode *second = graph->create_node<SeparateXYZNode>();
-      second->name = node.name + ".second";
-      lowered_nodes.emplace(first->name, first);
-      lowered_nodes.emplace(second->name, second);
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      if (const auto input = node.vector2_inputs.find("in1"); input != node.vector2_inputs.end()) {
-        vector->set_x(input->second.x);
-        vector->set_y(input->second.y);
-        first->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
-      }
-      if (const auto input = node.vector2_inputs.find("in2"); input != node.vector2_inputs.end()) {
-        vector->set_z(input->second.x);
-        second->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
-      }
-      MathNode *w = graph->create_node<MathNode>();
-      w->name = node.name + ".W";
-      w->set_math_type(NODE_MATH_ADD);
-      w->set_value1(node.vector2_inputs.contains("in2") ? node.vector2_inputs.at("in2").y : 0.0f);
-      w->set_value2(0.0f);
-      lowered_nodes.emplace(w->name, w);
-      lowered = vector;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == combine4_vector4_id) {
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-        vector->set_x(input->second);
-      }
-      if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-        vector->set_y(input->second);
-      }
-      if (const auto input = node.inputs.find("in3"); input != node.inputs.end()) {
-        vector->set_z(input->second);
-      }
-      MathNode *w = graph->create_node<MathNode>();
-      w->name = node.name + ".W";
-      w->set_math_type(NODE_MATH_ADD);
-      w->set_value1(node.inputs.contains("in4") ? node.inputs.at("in4") : 0.0f);
-      w->set_value2(0.0f);
-      lowered_nodes.emplace(w->name, w);
-      lowered = vector;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == separate4_vector4_id) {
-      SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-      if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end()) {
-        separate->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-        ValueNode *w = graph->create_node<ValueNode>();
-        w->name = node.name + ".W";
-        w->set_value(input->second.w);
-        lowered_nodes.emplace(w->name, w);
-      }
-      lowered = separate;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (is_vector4_norm_or_metric_math(node.nodedef)) {
-      const bool unary = vector4_math_is_unary(node.nodedef);
-      SeparateXYZNode *first = graph->create_node<SeparateXYZNode>();
-      first->name = node.name + (unary ? ".input" : ".first");
-      lowered_nodes.emplace(first->name, first);
-      if (node.nodedef == normalize_vector4_id) {
-        VectorMathNode *xyz_length = graph->create_node<VectorMathNode>();
-        xyz_length->name = node.name + ".xyz_length";
-        xyz_length->set_math_type(NODE_VECTOR_MATH_LENGTH);
-        MathNode *xyz_square = graph->create_node<MathNode>();
-        xyz_square->name = node.name + ".xyz_square";
-        xyz_square->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *w_square = graph->create_node<MathNode>();
-        w_square->name = node.name + ".W.square";
-        w_square->set_math_type(NODE_MATH_MULTIPLY);
-        VectorMathNode *scaled = graph->create_node<VectorMathNode>();
-        scaled->set_math_type(NODE_VECTOR_MATH_SCALE);
-        if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end())
-        {
-          xyz_length->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
-          scaled->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
-          w_square->set_value1(input->second.w);
-          w_square->set_value2(input->second.w);
-        }
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->name = node.name + ".length_squared";
-        sum->set_math_type(NODE_MATH_ADD);
-        MathNode *length = graph->create_node<MathNode>();
-        length->name = node.name + ".length";
-        length->set_math_type(NODE_MATH_SQRT);
-        MathNode *inverse = graph->create_node<MathNode>();
-        inverse->name = node.name + ".inverse_length";
-        inverse->set_math_type(NODE_MATH_DIVIDE);
-        inverse->set_value1(1.0f);
-        MathNode *w = graph->create_node<MathNode>();
-        w->name = node.name + ".W";
-        w->set_math_type(NODE_MATH_DIVIDE);
-        if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end())
-        {
-          w->set_value1(input->second.w);
-        }
-        lowered_nodes.emplace(xyz_length->name, xyz_length);
-        lowered_nodes.emplace(xyz_square->name, xyz_square);
-        lowered_nodes.emplace(w_square->name, w_square);
-        lowered_nodes.emplace(sum->name, sum);
-        lowered_nodes.emplace(length->name, length);
-        lowered_nodes.emplace(inverse->name, inverse);
-        lowered_nodes.emplace(w->name, w);
-        lowered = scaled;
-      }
-      else if (node.nodedef == magnitude_vector4_id) {
-        /* Scaling before squaring keeps a finite vector such as (1e20, 0, 0, 0)
-         * finite in FP32. The former XYZ length and W-square path overflowed
-         * before the final square root. Divide each component by the largest
-         * absolute component rather than multiplying by a reciprocal, which
-         * could itself underflow for inputs near FLT_MAX. */
-        const auto create_math = [&](const string &suffix, const NodeMathType operation) {
-          MathNode *math = graph->create_node<MathNode>();
-          math->name = node.name + suffix;
-          math->set_math_type(operation);
-          lowered_nodes.emplace(math->name, math);
-          return math;
-        };
-        if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end())
-        {
-          first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-        }
-        for (const char *component : {"X", "Y", "Z", "W"}) {
-          const string prefix = string(".") + component;
-          MathNode *absolute = create_math(prefix + ".absolute", NODE_MATH_ABSOLUTE);
-          MathNode *scaled = create_math(prefix + ".scaled", NODE_MATH_DIVIDE);
-          create_math(prefix + ".square", NODE_MATH_MULTIPLY);
-          if (component[0] == 'W') {
-            if (const auto input = node.vector4_inputs.find("in");
-                input != node.vector4_inputs.end())
-            {
-              absolute->set_value1(input->second.w);
-              scaled->set_value1(input->second.w);
-            }
-          }
-        }
-        create_math(".max_xy", NODE_MATH_MAXIMUM);
-        create_math(".max_xyz", NODE_MATH_MAXIMUM);
-        create_math(".max_xyzw", NODE_MATH_MAXIMUM);
-        MathNode *scale = create_math(".scale", NODE_MATH_MAXIMUM);
-        scale->set_value2(std::numeric_limits<float>::min());
-        create_math(".sum_xy", NODE_MATH_ADD);
-        create_math(".sum_xyz", NODE_MATH_ADD);
-        create_math(".sum_xyzw", NODE_MATH_ADD);
-        create_math(".unit_length", NODE_MATH_SQRT);
-        MathNode *length = graph->create_node<MathNode>();
-        length->set_math_type(NODE_MATH_MULTIPLY);
-        lowered = length;
-      }
-      else if (node.nodedef == distance_vector4_id) {
-        SeparateXYZNode *second = nullptr;
-        VectorMathNode *xyz = graph->create_node<VectorMathNode>();
-        xyz->name = node.name + ".xyz";
-        xyz->set_math_type(NODE_VECTOR_MATH_DISTANCE);
-        if (node.nodedef == distance_vector4_id) {
-          second = graph->create_node<SeparateXYZNode>();
-          second->name = node.name + ".second";
-          lowered_nodes.emplace(second->name, second);
-          if (const auto input = node.vector4_inputs.find("in2");
-              input != node.vector4_inputs.end())
-          {
-            second->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-            xyz->set_vector2(make_float3(input->second.x, input->second.y, input->second.z));
-          }
-        }
-        const char *first_name = unary ? "in" : "in1";
-        if (const auto input = node.vector4_inputs.find(first_name);
-            input != node.vector4_inputs.end())
-        {
-          first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-          xyz->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
-        }
-        MathNode *xyz_square = graph->create_node<MathNode>();
-        xyz_square->name = node.name + ".xyz_square";
-        xyz_square->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *w_delta = nullptr;
-        float w_value = 0.0f;
-        if (node.nodedef == distance_vector4_id) {
-          w_delta = graph->create_node<MathNode>();
-          w_delta->name = node.name + ".W.delta";
-          w_delta->set_math_type(NODE_MATH_SUBTRACT);
-          if (const auto input = node.vector4_inputs.find("in1");
-              input != node.vector4_inputs.end())
-          {
-            w_delta->set_value1(input->second.w);
-          }
-          if (const auto input = node.vector4_inputs.find("in2");
-              input != node.vector4_inputs.end())
-          {
-            w_delta->set_value2(input->second.w);
-          }
-          lowered_nodes.emplace(w_delta->name, w_delta);
-        }
-        else if (const auto input = node.vector4_inputs.find("in");
-                 input != node.vector4_inputs.end())
-        {
-          w_value = input->second.w;
-        }
-        MathNode *w_square = graph->create_node<MathNode>();
-        w_square->name = node.name + ".W.square";
-        w_square->set_math_type(NODE_MATH_MULTIPLY);
-        w_square->set_value1(w_value);
-        w_square->set_value2(w_value);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->name = node.name + ".length_squared";
-        sum->set_math_type(NODE_MATH_ADD);
-        MathNode *length = graph->create_node<MathNode>();
-        /* Distance must preserve an unordered W delta just like its XYZ metric.
-         * Reuse the MaterialX-only Sqrt hook; other vector4 norms stay unchanged. */
-        length->set_math_type(node.nodedef == distance_vector4_id ? NODE_MATH_MATERIALX_SQRT :
-                                                                    NODE_MATH_SQRT);
-        lowered_nodes.emplace(xyz->name, xyz);
-        lowered_nodes.emplace(xyz_square->name, xyz_square);
-        lowered_nodes.emplace(w_square->name, w_square);
-        lowered_nodes.emplace(sum->name, sum);
-        lowered = length;
-      }
-      else {
-        SeparateXYZNode *second = graph->create_node<SeparateXYZNode>();
-        second->name = node.name + ".second";
-        VectorMathNode *xyz = graph->create_node<VectorMathNode>();
-        xyz->name = node.name + ".xyz";
-        xyz->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-        if (const auto input = node.vector4_inputs.find("in1"); input != node.vector4_inputs.end())
-        {
-          first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-          xyz->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
-        }
-        if (const auto input = node.vector4_inputs.find("in2"); input != node.vector4_inputs.end())
-        {
-          second->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-          xyz->set_vector2(make_float3(input->second.x, input->second.y, input->second.z));
-        }
-        MathNode *w_product = graph->create_node<MathNode>();
-        w_product->name = node.name + ".W.product";
-        w_product->set_math_type(NODE_MATH_MULTIPLY);
-        if (const auto input = node.vector4_inputs.find("in1"); input != node.vector4_inputs.end())
-        {
-          w_product->set_value1(input->second.w);
-        }
-        if (const auto input = node.vector4_inputs.find("in2"); input != node.vector4_inputs.end())
-        {
-          w_product->set_value2(input->second.w);
-        }
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->set_math_type(NODE_MATH_ADD);
-        lowered_nodes.emplace(second->name, second);
-        lowered_nodes.emplace(xyz->name, xyz);
-        lowered_nodes.emplace(w_product->name, w_product);
-        lowered = sum;
-      }
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (is_vector4_math_or_clamp(node.nodedef)) {
       if (NodeMathType unary_type; vector4_unary_math_type(node.nodedef, &unary_type)) {
         SeparateXYZNode *input = graph->create_node<SeparateXYZNode>();
@@ -15323,31 +14598,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(separate->name, separate);
       lowered = combine;
     }
-    else if (node.nodedef == combine3_color3_id) {
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      for (const auto &[input, channel] :
-           {std::pair{"in1", 0}, std::pair{"in2", 1}, std::pair{"in3", 2}})
-      {
-        if (const auto value = node.inputs.find(input); value != node.inputs.end()) {
-          if (channel == 0)
-            combine->set_r(value->second);
-          else if (channel == 1)
-            combine->set_g(value->second);
-          else
-            combine->set_b(value->second);
-        }
-      }
-      lowered = combine;
-    }
-    else if (node.nodedef == separate3_color3_id) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto input = node.color3_inputs.find("in"); input != node.color3_inputs.end()) {
-        separate->set_color(input->second);
-      }
-      lowered = separate;
-    }
     else if (NodeMathType math_type; color_unary_math_type(node.nodedef, &math_type)) {
       SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
       separate->name = node.name + ".separate";
@@ -16351,14 +15601,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         }
         lowered = separate;
       }
-      else if (node.nodedef == separate3_vector3_id) {
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        if (const auto input = node.vector3_inputs.find("in"); input != node.vector3_inputs.end())
-        {
-          separate->set_vector(input->second);
-        }
-        lowered = separate;
-      }
       else if (node.nodedef == extract_vector2_id) {
         SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
         if (const auto input = node.vector2_inputs.find("in"); input != node.vector2_inputs.end())
@@ -16366,34 +15608,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           separate->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
         }
         lowered = separate;
-      }
-      else if (node.nodedef == transformnormal_vector3_id &&
-               node.string_inputs.at("fromspace") == node.string_inputs.at("tospace"))
-      {
-        /* Identity transformnormal (both spaces empty, or any space to itself,
-         * e.g. world->world, b9x L2): MaterialX's hardware transform node still
-         * normalizes its result, which VectorTransform X->X does not. */
-        VectorMathNode *normalize = graph->create_node<VectorMathNode>();
-        normalize->set_math_type(NODE_VECTOR_MATH_NORMALIZE);
-        if (const auto input = node.vector3_inputs.find("in"); input != node.vector3_inputs.end())
-        {
-          normalize->set_vector1(input->second);
-        }
-        lowered = normalize;
-      }
-      else if (is_space_transform(node.nodedef)) {
-        VectorTransformNode *transform = graph->create_node<VectorTransformNode>();
-        transform->set_transform_type(
-            node.nodedef == transformpoint_vector3_id  ? NODE_VECTOR_TRANSFORM_TYPE_POINT :
-            node.nodedef == transformnormal_vector3_id ? NODE_VECTOR_TRANSFORM_TYPE_NORMAL :
-                                                         NODE_VECTOR_TRANSFORM_TYPE_VECTOR);
-        transform->set_convert_from(vector_transform_space(node.string_inputs.at("fromspace")));
-        transform->set_convert_to(vector_transform_space(node.string_inputs.at("tospace")));
-        if (const auto input = node.vector3_inputs.find("in"); input != node.vector3_inputs.end())
-        {
-          transform->set_vector(input->second);
-        }
-        lowered = transform;
       }
       else if (node.nodedef == latlongimage_id) {
         ImageTextureNode *image = graph->create_node<ImageTextureNode>();
@@ -16651,36 +15865,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         combine->set_z(0.0f);
         lowered = combine;
       }
-      else if (node.nodedef == combine3_vector3_id) {
-        CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-        if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-          combine->set_x(input->second);
-        }
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-          combine->set_y(input->second);
-        }
-        if (const auto input = node.inputs.find("in3"); input != node.inputs.end()) {
-          combine->set_z(input->second);
-        }
-        lowered = combine;
-      }
-      else if (node.nodedef == combine2_vector2_id) {
-        CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-        if (const auto input = node.inputs.find("in1"); input != node.inputs.end())
-          combine->set_x(input->second);
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end())
-          combine->set_y(input->second);
-        combine->set_z(0.0f);
-        lowered = combine;
-      }
-      else if (node.nodedef == separate2_vector2_id) {
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        if (const auto input = node.vector2_inputs.find("in"); input != node.vector2_inputs.end())
-        {
-          separate->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
-        }
-        lowered = separate;
-      }
       else if (node.nodedef == roughness_anisotropy_id || node.nodedef == glossiness_anisotropy_id)
       {
         /* See roughness_anisotropy_id's declaration comment above for the real
@@ -16907,113 +16091,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(separate->name, separate);
         lowered = combine;
       }
-      else if (is_place2d_lowering(node.nodedef)) {
-        const bool usd_transform = node.nodedef == usd_transform2d_id;
-        const auto vector = [&](const char *suffix, const float2 *value) -> CombineXYZNode * {
-          if (!value)
-            return nullptr;
-          CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-          combine->name = node.name + suffix;
-          combine->set_x(value->x);
-          combine->set_y(value->y);
-          combine->set_z(0.0f);
-          lowered_nodes.emplace(combine->name, combine);
-          return combine;
-        };
-        const auto literal_vector = [&](const char *name) -> const float2 * {
-          const auto value = node.vector2_inputs.find(name);
-          return value == node.vector2_inputs.end() ? nullptr : &value->second;
-        };
-        const float2 default_pivot = zero_float2();
-        CombineXYZNode *pivot = vector(".pivot",
-                                       usd_transform ? &default_pivot : literal_vector("pivot"));
-        CombineXYZNode *scale = vector(".scale", literal_vector("scale"));
-        CombineXYZNode *offset = vector(".offset",
-                                        literal_vector(usd_transform ? "translation" : "offset"));
-        VectorMathNode *subpivot = graph->create_node<VectorMathNode>();
-        subpivot->name = node.name + ".subpivot";
-        subpivot->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-        if (const auto texcoord = node.vector2_inputs.find(usd_transform ? "in" : "texcoord");
-            texcoord != node.vector2_inputs.end())
-        {
-          subpivot->set_vector1(make_float3(texcoord->second.x, texcoord->second.y, 0.0f));
-        }
-        VectorMathNode *applyscale = graph->create_node<VectorMathNode>();
-        applyscale->name = node.name + ".applyscale";
-        applyscale->set_math_type(NODE_VECTOR_MATH_DIVIDE);
-        VectorMathNode *applyoffset = graph->create_node<VectorMathNode>();
-        applyoffset->name = node.name + ".applyoffset";
-        applyoffset->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-        VectorMathNode *applyoffset2 = graph->create_node<VectorMathNode>();
-        applyoffset2->name = node.name + ".applyoffset2";
-        applyoffset2->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-        VectorMathNode *applyscale2 = graph->create_node<VectorMathNode>();
-        applyscale2->name = node.name + ".applyscale2";
-        applyscale2->set_math_type(NODE_VECTOR_MATH_DIVIDE);
-        VectorMathNode *addpivot = graph->create_node<VectorMathNode>();
-        addpivot->name = node.name + ".addpivot";
-        addpivot->set_math_type(NODE_VECTOR_MATH_ADD);
-        VectorMathNode *addpivot2 = graph->create_node<VectorMathNode>();
-        addpivot2->name = node.name + ".addpivot2";
-        addpivot2->set_math_type(NODE_VECTOR_MATH_ADD);
-        MathNode *radians = graph->create_node<MathNode>();
-        radians->name = node.name + ".radians";
-        radians->set_math_type(NODE_MATH_RADIANS);
-        if (const auto value = node.inputs.find(usd_transform ? "rotation" : "rotate");
-            value != node.inputs.end())
-        {
-          radians->set_value1(value->second);
-        }
-        MaterialXVectorRotateNode *rotate = graph->create_node<MaterialXVectorRotateNode>();
-        rotate->name = node.name + ".rotate";
-        rotate->set_rotate_type(NODE_VECTOR_ROTATE_TYPE_AXIS_Z);
-        rotate->set_invert(true);
-        MaterialXVectorRotateNode *rotate2 = graph->create_node<MaterialXVectorRotateNode>();
-        rotate2->name = node.name + ".rotate2";
-        rotate2->set_rotate_type(NODE_VECTOR_ROTATE_TYPE_AXIS_Z);
-        rotate2->set_invert(true);
-        const bool linked_order = !usd_transform && node.links.contains("operationorder");
-        MixVectorNode *operation = graph->create_node<MixVectorNode>();
-        operation->set_fac(usd_transform || linked_order ? 0.0f :
-                                                           node.inputs.at("operationorder"));
-        if (linked_order) {
-          /* SDK switch integer thresholds: q <= 0 selects SRT, q == 1 selects TRS,
-           * and q >= 2 selects an unauthored arm's zero vector. Only binary masks
-           * reach MixVector factors. The Integer numeric lane may round large
-           * int32 values, but cannot cross either of these branch boundaries. */
-          MathNode *is_srt = graph->create_node<MathNode>();
-          is_srt->name = node.name + ".order.is_srt";
-          is_srt->set_math_type(NODE_MATH_LESS_THAN);
-          is_srt->set_value2(1.0f);
-          MathNode *is_trs = graph->create_node<MathNode>();
-          is_trs->name = node.name + ".order.is_trs";
-          is_trs->set_math_type(NODE_MATH_COMPARE);
-          is_trs->set_value2(1.0f);
-          is_trs->set_value3(0.0f);
-          MixVectorNode *srt_or_zero = graph->create_node<MixVectorNode>();
-          srt_or_zero->name = node.name + ".order.srt_or_zero";
-          srt_or_zero->set_a(zero_float3());
-          lowered_nodes.emplace(is_srt->name, is_srt);
-          lowered_nodes.emplace(is_trs->name, is_trs);
-          lowered_nodes.emplace(srt_or_zero->name, srt_or_zero);
-        }
-        for (ShaderNode *aux : {static_cast<ShaderNode *>(pivot),
-                                static_cast<ShaderNode *>(scale),
-                                static_cast<ShaderNode *>(offset),
-                                static_cast<ShaderNode *>(subpivot),
-                                static_cast<ShaderNode *>(applyscale),
-                                static_cast<ShaderNode *>(applyoffset),
-                                static_cast<ShaderNode *>(applyoffset2),
-                                static_cast<ShaderNode *>(applyscale2),
-                                static_cast<ShaderNode *>(addpivot),
-                                static_cast<ShaderNode *>(addpivot2),
-                                static_cast<ShaderNode *>(radians),
-                                static_cast<ShaderNode *>(rotate),
-                                static_cast<ShaderNode *>(rotate2)})
-          if (aux)
-            lowered_nodes.emplace(aux->name, aux);
-        lowered = operation;
-      }
       else if (is_safepower_vector2(node.nodedef)) {
         const bool scalar_second = safepower_vector2_uses_scalar_second(node.nodedef);
         SeparateXYZNode *first = graph->create_node<SeparateXYZNode>();
@@ -17062,42 +16139,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           }
         }
         lowered = combine;
-      }
-      else if (node.nodedef == rotate2d_vector2_id || node.nodedef == rotate3d_vector3_id) {
-        MathNode *radians = graph->create_node<MathNode>();
-        radians->name = node.name + ".radians";
-        radians->set_math_type(NODE_MATH_RADIANS);
-        if (const auto amount = node.inputs.find("amount"); amount != node.inputs.end()) {
-          radians->set_value1(amount->second);
-        }
-        else {
-          radians->set_value1(0.0f);
-        }
-
-        MaterialXVectorRotateNode *rotate = graph->create_node<MaterialXVectorRotateNode>();
-        rotate->set_rotate_type(node.nodedef == rotate2d_vector2_id ?
-                                    NODE_VECTOR_ROTATE_TYPE_AXIS_Z :
-                                    NODE_VECTOR_ROTATE_TYPE_AXIS);
-        rotate->set_invert(true);
-        if (node.nodedef == rotate2d_vector2_id) {
-          if (const auto input = node.vector2_inputs.find("in");
-              input != node.vector2_inputs.end())
-          {
-            rotate->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
-          }
-        }
-        else {
-          if (const auto input = node.vector3_inputs.find("in");
-              input != node.vector3_inputs.end())
-          {
-            rotate->set_vector(input->second);
-          }
-          const auto axis = node.vector3_inputs.find("axis");
-          rotate->set_axis(axis == node.vector3_inputs.end() ? make_float3(0.0f, 1.0f, 0.0f) :
-                                                               axis->second);
-        }
-        lowered_nodes.emplace(radians->name, radians);
-        lowered = rotate;
       }
       else if (NodeMathType math_type;
                vector2_binary_component_math_type(node.nodedef, &math_type))
@@ -20407,16 +19448,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_space_transform(node.nodedef)) {
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        ShaderNode *transform = lowered_nodes.at(node.name);
-        /* VectorTransform takes "Vector"; the identity-normal VectorMath "Vector1". */
-        ShaderInput *socket = transform->input("Vector") ? transform->input("Vector") :
-                                                           transform->input("Vector1");
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes), socket);
-      }
-      continue;
-    }
 
     NodeMix unused_mix_type;
     if (color_scalar_mix_type(node.nodedef, &unused_mix_type)) {
@@ -20720,192 +19751,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       graph->connect(separate->output("X"), combine->input("X"));
       graph->connect(separate->output("Y"), combine->input("Y"));
-      continue;
-    }
-    if (node.nodedef == combine2_vector4vf_id) {
-      ShaderNode *first = lowered_nodes.at(node.name + ".first");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in1"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       first->input("Vector"));
-      }
-      graph->connect(first->output("X"), combine->input("X"));
-      graph->connect(first->output("Y"), combine->input("Y"));
-      graph->connect(first->output("Z"), combine->input("Z"));
-      if (const auto input = node.links.find("in2"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".W")->input("Value1"));
-      }
-      continue;
-    }
-    if (node.nodedef == combine2_vector4vv_id) {
-      ShaderNode *first = lowered_nodes.at(node.name + ".first");
-      ShaderNode *second = lowered_nodes.at(node.name + ".second");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in1"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       first->input("Vector"));
-      }
-      graph->connect(first->output("X"), combine->input("X"));
-      graph->connect(first->output("Y"), combine->input("Y"));
-      if (const auto input = node.links.find("in2"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       second->input("Vector"));
-      }
-      graph->connect(second->output("X"), combine->input("Z"));
-      graph->connect(second->output("Y"), lowered_nodes.at(node.name + ".W")->input("Value1"));
-      continue;
-    }
-    if (node.nodedef == combine4_vector4_id) {
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      for (const auto &[input_name, socket_name] :
-           {std::pair{"in1", "X"}, std::pair{"in2", "Y"}, std::pair{"in3", "Z"}})
-      {
-        if (const auto input = node.links.find(input_name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         combine->input(socket_name));
-        }
-      }
-      if (const auto input = node.links.find("in4"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".W")->input("Value1"));
-      }
-      continue;
-    }
-    if (is_vector4_norm_or_metric_math(node.nodedef)) {
-      const bool unary = vector4_math_is_unary(node.nodedef);
-      ShaderNode *first = lowered_nodes.at(node.name + (unary ? ".input" : ".first"));
-      ShaderOutput *first_w = nullptr;
-      const char *first_name = unary ? "in" : "in1";
-      if (const auto input = node.links.find(first_name); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       first->input("Vector"));
-        first_w = lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      if (node.nodedef == normalize_vector4_id) {
-        ShaderNode *xyz_length = lowered_nodes.at(node.name + ".xyz_length");
-        ShaderNode *xyz_square = lowered_nodes.at(node.name + ".xyz_square");
-        ShaderNode *w_square = lowered_nodes.at(node.name + ".W.square");
-        ShaderNode *sum = lowered_nodes.at(node.name + ".length_squared");
-        ShaderNode *length = lowered_nodes.at(node.name + ".length");
-        ShaderNode *inverse = lowered_nodes.at(node.name + ".inverse_length");
-        ShaderNode *w = lowered_nodes.at(node.name + ".W");
-        ShaderNode *scaled = lowered_nodes.at(node.name);
-        if (const auto input = node.links.find("in"); input != node.links.end()) {
-          ShaderOutput *vector = lowered_output(input->second, nodes_by_name, lowered_nodes);
-          graph->connect(vector, xyz_length->input("Vector1"));
-          graph->connect(vector, scaled->input("Vector1"));
-        }
-        if (first_w) {
-          graph->connect(first_w, w_square->input("Value1"));
-          graph->connect(first_w, w_square->input("Value2"));
-          graph->connect(first_w, w->input("Value1"));
-        }
-        graph->connect(xyz_length->output("Value"), xyz_square->input("Value1"));
-        graph->connect(xyz_length->output("Value"), xyz_square->input("Value2"));
-        graph->connect(xyz_square->output("Value"), sum->input("Value1"));
-        graph->connect(w_square->output("Value"), sum->input("Value2"));
-        graph->connect(sum->output("Value"), length->input("Value1"));
-        graph->connect(length->output("Value"), inverse->input("Value2"));
-        graph->connect(length->output("Value"), w->input("Value2"));
-        graph->connect(inverse->output("Value"), scaled->input("Scale"));
-      }
-      else if (node.nodedef == magnitude_vector4_id) {
-        const auto math = [&](const string &suffix) {
-          return lowered_nodes.at(node.name + suffix);
-        };
-        const char *components[] = {"X", "Y", "Z", "W"};
-        const char *outputs[] = {"X", "Y", "Z"};
-        for (int i = 0; i < 4; i++) {
-          const string prefix = string(".") + components[i];
-          ShaderOutput *value = i < 3 ? first->output(outputs[i]) : first_w;
-          if (value) {
-            graph->connect(value, math(prefix + ".absolute")->input("Value1"));
-            graph->connect(value, math(prefix + ".scaled")->input("Value1"));
-          }
-          graph->connect(math(".scale")->output("Value"),
-                         math(prefix + ".scaled")->input("Value2"));
-          graph->connect(math(prefix + ".scaled")->output("Value"),
-                         math(prefix + ".square")->input("Value1"));
-          graph->connect(math(prefix + ".scaled")->output("Value"),
-                         math(prefix + ".square")->input("Value2"));
-        }
-        const auto connect_value = [&](const string &from, const string &to, const char *socket) {
-          graph->connect(math(from)->output("Value"), math(to)->input(socket));
-        };
-        connect_value(".X.absolute", ".max_xy", "Value1");
-        connect_value(".Y.absolute", ".max_xy", "Value2");
-        connect_value(".max_xy", ".max_xyz", "Value1");
-        connect_value(".Z.absolute", ".max_xyz", "Value2");
-        connect_value(".max_xyz", ".max_xyzw", "Value1");
-        connect_value(".W.absolute", ".max_xyzw", "Value2");
-        connect_value(".max_xyzw", ".scale", "Value1");
-        connect_value(".X.square", ".sum_xy", "Value1");
-        connect_value(".Y.square", ".sum_xy", "Value2");
-        connect_value(".sum_xy", ".sum_xyz", "Value1");
-        connect_value(".Z.square", ".sum_xyz", "Value2");
-        connect_value(".sum_xyz", ".sum_xyzw", "Value1");
-        connect_value(".W.square", ".sum_xyzw", "Value2");
-        connect_value(".sum_xyzw", ".unit_length", "Value1");
-        graph->connect(math(".scale")->output("Value"), math("")->input("Value1"));
-        graph->connect(math(".unit_length")->output("Value"), math("")->input("Value2"));
-      }
-      else if (node.nodedef == distance_vector4_id) {
-        ShaderNode *xyz = lowered_nodes.at(node.name + ".xyz");
-        ShaderNode *xyz_square = lowered_nodes.at(node.name + ".xyz_square");
-        ShaderNode *w_square = lowered_nodes.at(node.name + ".W.square");
-        ShaderNode *sum = lowered_nodes.at(node.name + ".length_squared");
-        ShaderNode *length = lowered_nodes.at(node.name);
-        if (const auto input = node.links.find(first_name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         xyz->input("Vector1"));
-        }
-        if (node.nodedef == distance_vector4_id) {
-          ShaderNode *second = lowered_nodes.at(node.name + ".second");
-          ShaderNode *w_delta = lowered_nodes.at(node.name + ".W.delta");
-          if (const auto input = node.links.find("in2"); input != node.links.end()) {
-            ShaderOutput *vector = lowered_output(input->second, nodes_by_name, lowered_nodes);
-            graph->connect(vector, second->input("Vector"));
-            graph->connect(vector, xyz->input("Vector2"));
-            graph->connect(lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes),
-                           w_delta->input("Value2"));
-          }
-          if (first_w) {
-            graph->connect(first_w, w_delta->input("Value1"));
-          }
-          graph->connect(w_delta->output("Value"), w_square->input("Value1"));
-          graph->connect(w_delta->output("Value"), w_square->input("Value2"));
-        }
-        else if (first_w) {
-          graph->connect(first_w, w_square->input("Value1"));
-          graph->connect(first_w, w_square->input("Value2"));
-        }
-        graph->connect(xyz->output("Value"), xyz_square->input("Value1"));
-        graph->connect(xyz->output("Value"), xyz_square->input("Value2"));
-        graph->connect(xyz_square->output("Value"), sum->input("Value1"));
-        graph->connect(w_square->output("Value"), sum->input("Value2"));
-        graph->connect(sum->output("Value"), length->input("Value1"));
-      }
-      else {
-        ShaderNode *second = lowered_nodes.at(node.name + ".second");
-        ShaderNode *xyz = lowered_nodes.at(node.name + ".xyz");
-        ShaderNode *w_product = lowered_nodes.at(node.name + ".W.product");
-        ShaderNode *sum = lowered_nodes.at(node.name);
-        if (const auto input = node.links.find("in1"); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         xyz->input("Vector1"));
-          graph->connect(first_w, w_product->input("Value1"));
-        }
-        if (const auto input = node.links.find("in2"); input != node.links.end()) {
-          ShaderOutput *vector = lowered_output(input->second, nodes_by_name, lowered_nodes);
-          graph->connect(vector, second->input("Vector"));
-          graph->connect(vector, xyz->input("Vector2"));
-          graph->connect(lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes),
-                         w_product->input("Value2"));
-        }
-        graph->connect(xyz->output("Value"), sum->input("Value1"));
-        graph->connect(w_product->output("Value"), sum->input("Value2"));
-      }
       continue;
     }
     if (is_vector4_math_or_clamp(node.nodedef)) {
@@ -21215,16 +20060,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == separate4_vector4_id) {
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name)->input("Vector"));
-      }
-      continue;
-    }
     if (node.nodedef == convert_color3_vector4_id || node.nodedef == convert_vector2_vector4_id) {
       ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
       ShaderNode *combine = lowered_nodes.at(node.name);
@@ -21269,17 +20104,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (node.nodedef == combine3_color3_id) {
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      for (const auto &[input, channel] :
-           {std::pair{"in1", "Red"}, std::pair{"in2", "Green"}, std::pair{"in3", "Blue"}})
-      {
-        if (const auto link = node.links.find(input); link != node.links.end())
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         combine->input(channel));
-      }
-      continue;
-    }
     if (node.nodedef == convert_boolean_integer_id) {
       if (const auto link = node.links.find("in"); link != node.links.end()) {
         graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
@@ -21326,16 +20150,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (node.nodedef == separate3_color3_id) {
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name)->input("Color"));
-      }
-      continue;
-    }
 
     if (node.nodedef == extract_vector3_id || node.nodedef == extract_vector2_id ||
         (node.nodedef == extract_vector4_id && node.int_inputs.at("index") < 3))
@@ -21351,51 +20165,9 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == separate3_vector3_id) {
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name)->input("Vector"));
-      }
-      continue;
-    }
 
-    if (node.nodedef == combine3_vector3_id) {
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      for (const auto &[component, socket] :
-           {std::pair{"in1", "X"}, std::pair{"in2", "Y"}, std::pair{"in3", "Z"}})
-      {
-        if (const auto input = node.links.find(component); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         combine->input(socket));
-        }
-      }
-      continue;
-    }
 
-    if (node.nodedef == combine2_vector2_id) {
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      for (const auto &[component, socket] : {std::pair{"in1", "X"}, std::pair{"in2", "Y"}}) {
-        if (const auto input = node.links.find(component); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         combine->input(socket));
-        }
-      }
-      continue;
-    }
 
-    if (node.nodedef == separate2_vector2_id) {
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name)->input("Vector"));
-      }
-      continue;
-    }
 
     if (node.nodedef == roughness_anisotropy_id || node.nodedef == glossiness_anisotropy_id) {
       /* Wires the chain built above -- see roughness_anisotropy_id's
@@ -21540,98 +20312,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_place2d_lowering(node.nodedef)) {
-      const bool usd_transform = node.nodedef == usd_transform2d_id;
-      const auto vector_output = [&](const char *name, const char *suffix) -> ShaderOutput * {
-        const auto input = node.links.find(name);
-        if (!usd_transform && input != node.links.end()) {
-          return lowered_output(input->second, nodes_by_name, lowered_nodes);
-        }
-        return lowered_nodes.at(node.name + suffix)->output("Vector");
-      };
-      ShaderOutput *pivot = vector_output("pivot", ".pivot");
-      ShaderOutput *scale = vector_output("scale", ".scale");
-      ShaderOutput *offset = vector_output(usd_transform ? "translation" : "offset", ".offset");
-      ShaderNode *subpivot = lowered_nodes.at(node.name + ".subpivot");
-      ShaderNode *applyscale = lowered_nodes.at(node.name + ".applyscale");
-      ShaderNode *applyoffset = lowered_nodes.at(node.name + ".applyoffset");
-      ShaderNode *applyoffset2 = lowered_nodes.at(node.name + ".applyoffset2");
-      ShaderNode *applyscale2 = lowered_nodes.at(node.name + ".applyscale2");
-      ShaderNode *addpivot = lowered_nodes.at(node.name + ".addpivot");
-      ShaderNode *addpivot2 = lowered_nodes.at(node.name + ".addpivot2");
-      ShaderNode *radians = lowered_nodes.at(node.name + ".radians");
-      ShaderNode *rotate = lowered_nodes.at(node.name + ".rotate");
-      ShaderNode *rotate2 = lowered_nodes.at(node.name + ".rotate2");
-      ShaderNode *operation = lowered_nodes.at(node.name);
-      if (const auto texcoord_link = node.links.find(
-              node.nodedef == usd_transform2d_id ? "in" : "texcoord");
-          texcoord_link != node.links.end())
-      {
-        ShaderOutput *texcoord = lowered_output(
-            texcoord_link->second, nodes_by_name, lowered_nodes);
-        graph->connect(texcoord, subpivot->input("Vector1"));
-      }
-      if (!usd_transform) {
-        if (const auto input = node.links.find("rotate"); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         radians->input("Value1"));
-        }
-      }
-      graph->connect(pivot, subpivot->input("Vector2"));
-      graph->connect(subpivot->output("Vector"), applyscale->input("Vector1"));
-      graph->connect(scale, applyscale->input("Vector2"));
-      graph->connect(applyscale->output("Vector"), rotate->input("Vector"));
-      graph->connect(radians->output("Value"), rotate->input("Angle"));
-      graph->connect(rotate->output("Vector"), applyoffset->input("Vector1"));
-      graph->connect(offset, applyoffset->input("Vector2"));
-      graph->connect(applyoffset->output("Vector"), addpivot->input("Vector1"));
-      graph->connect(pivot, addpivot->input("Vector2"));
-      graph->connect(subpivot->output("Vector"), applyoffset2->input("Vector1"));
-      graph->connect(offset, applyoffset2->input("Vector2"));
-      graph->connect(applyoffset2->output("Vector"), rotate2->input("Vector"));
-      graph->connect(radians->output("Value"), rotate2->input("Angle"));
-      graph->connect(rotate2->output("Vector"), applyscale2->input("Vector1"));
-      graph->connect(scale, applyscale2->input("Vector2"));
-      graph->connect(applyscale2->output("Vector"), addpivot2->input("Vector1"));
-      graph->connect(pivot, addpivot2->input("Vector2"));
-      if (!usd_transform && node.links.contains("operationorder")) {
-        ShaderOutput *order = lowered_output(
-            node.links.at("operationorder"), nodes_by_name, lowered_nodes);
-        ShaderNode *is_srt = lowered_nodes.at(node.name + ".order.is_srt");
-        ShaderNode *is_trs = lowered_nodes.at(node.name + ".order.is_trs");
-        ShaderNode *srt_or_zero = lowered_nodes.at(node.name + ".order.srt_or_zero");
-        graph->connect(order, is_srt->input("Value1"));
-        graph->connect(order, is_trs->input("Value1"));
-        graph->connect(is_srt->output("Value"), srt_or_zero->input("Factor"));
-        graph->connect(addpivot->output("Vector"), srt_or_zero->input("B"));
-        graph->connect(srt_or_zero->output("Result"), operation->input("A"));
-        graph->connect(is_trs->output("Value"), operation->input("Factor"));
-      }
-      else {
-        graph->connect(addpivot->output("Vector"), operation->input("A"));
-      }
-      graph->connect(addpivot2->output("Vector"), operation->input("B"));
-      continue;
-    }
 
-    if (node.nodedef == rotate2d_vector2_id || node.nodedef == rotate3d_vector3_id) {
-      ShaderNode *rotate = lowered_nodes.at(node.name);
-      ShaderNode *radians = lowered_nodes.at(node.name + ".radians");
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       rotate->input("Vector"));
-      }
-      if (const auto amount = node.links.find("amount"); amount != node.links.end()) {
-        graph->connect(lowered_output(amount->second, nodes_by_name, lowered_nodes),
-                       radians->input("Value1"));
-      }
-      if (const auto axis = node.links.find("axis"); axis != node.links.end()) {
-        graph->connect(lowered_output(axis->second, nodes_by_name, lowered_nodes),
-                       rotate->input("Axis"));
-      }
-      graph->connect(radians->output("Value"), rotate->input("Angle"));
-      continue;
-    }
 
     if (node.nodedef == extract_color4_id) {
       if (node.int_inputs.at("index") != 3) {

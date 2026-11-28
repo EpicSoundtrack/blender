@@ -1489,8 +1489,24 @@ bool read_conditionals(const pxr::UsdShadeShader &source,
                      string("MaterialX vector input requires a supported vector3 node, got ") +
                          nodedef);
       return false;
+    case Type::Matrix33:
+      core_set_error(ctx.error_message,
+                     "MaterialX Matrix33 node '" + nodedef +
+                         "' is not a supported native Matrix33 lowerer (only "
+                         "ND_constant_matrix33, literal "
+                         "matrix conditionals, and literal matrix arithmetic are "
+                         "implemented)");
+      return false;
+    case Type::Matrix44:
+      core_set_error(ctx.error_message,
+                     "MaterialX Matrix44 node '" + nodedef +
+                         "' is not a supported native Matrix44 lowerer (only "
+                         "ND_constant_matrix44, literal "
+                         "matrix conditionals, and literal matrix arithmetic are "
+                         "implemented)");
+      return false;
     default:
-      /* Only the eight typed chains dispatch through the reader registry;
+      /* Only the ten typed chains dispatch through the reader registry;
        * any other output type is unreachable. */
       return false;
   }
