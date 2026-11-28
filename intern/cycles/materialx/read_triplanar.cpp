@@ -424,20 +424,42 @@ bool read_triplanarprojection_shader(const pxr::UsdShadeShader &source,
   return true;
 }
 
-/* The registry entry: replaces the six typed read_*_output() chain branches
- * that matched triplanarprojection_id_type(). The chains matched on the
- * NodeDef id alone (read_triplanarprojection_shader derives the output type
- * from the NodeDef), so the calling chain's output_type is ignored exactly
- * as before; the color4 and vector4 chains recorded the produced node in
- * their emitted map, which ctx.emitted_shaders carries (nullptr for the
- * other chains). */
+/* The registry entry: replaces the typed read_*_output() chain branches that
+ * matched triplanarprojection_id_type(). Within the six value-typed chains
+ * (float/color3/color4/vector2/vector3/vector4) those branches matched on
+ * the NodeDef id alone (read_triplanarprojection_shader derives the output
+ * type from the NodeDef), so for them output_type stays ignored exactly as
+ * before, and a cross-typed link is still caught downstream by lower()'s
+ * validate_link type agreement. The Boolean and Integer chains had no
+ * triplanarprojection branch and failed closed at their trailing
+ * unsupported-node tails; the explicit type gate below reproduces those
+ * tails so a Boolean/Integer request still fails at reader level. The
+ * color4 and vector4 chains recorded the produced node in their emitted
+ * map, which ctx.emitted_shaders carries (nullptr for the other chains). */
 bool read_triplanarprojection(const pxr::UsdShadeShader &source,
                               const string &nodedef,
                               const string &shader_path,
-                              const Type /*output_type*/,
+                              const Type output_type,
                               const ReadContext &ctx,
                               Link *result)
 {
+  if (output_type == Type::Boolean) {
+    core_set_error(ctx.error_message,
+                   "MaterialX Boolean node '" + nodedef +
+                       "' is not a supported native Boolean lowerer (ND_constant_boolean and "
+                       "integer-to-boolean convert are "
+                       "implemented)");
+    return false;
+  }
+  if (output_type == Type::Integer) {
+    core_set_error(ctx.error_message,
+                   "MaterialX Integer node '" + nodedef +
+                       "' is not a supported native Integer lowerer (ND_constant_integer, "
+                       "literal "
+                       "integer math, and bool/int converts are "
+                       "implemented)");
+    return false;
+  }
   if (!read_triplanarprojection_shader(
           source, nodedef, shader_path, ctx.graph, ctx.depth, result, ctx.error_message))
   {

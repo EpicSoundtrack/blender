@@ -8,6 +8,7 @@
 #include <fstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <pxr/base/gf/vec3f.h>
@@ -20,6 +21,7 @@
 #include <pxr/usd/usdShade/shader.h>
 
 #include "materialx/graph.h"
+#include "materialx/read_registry.h"
 #include "materialx/usdshade_reader.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
@@ -520,6 +522,86 @@ TEST(materialx_usdshade_reader, float_tiled_and_triplanar_images_unauthored_colo
     string error;
     EXPECT_FALSE(read(triplanar, {"acescg", "", ""}, &graph, &error));
     EXPECT_NE(error.find("unsupported authored colorspace 'acescg'"), string::npos) << error;
+  }
+}
+
+/* The Boolean and Integer reader chains dispatch every registered NodeDef,
+ * but they never carried a triplanarprojection branch: before registration
+ * they failed closed at their trailing unsupported-node tails. The handler's
+ * type gate must reproduce exactly that -- a reader-level refusal with the
+ * chain's tail text, before the handler reads the prim at all. The chains
+ * are reachable for these producers only through type-inconsistent USD (an
+ * authored Bool/Int output on a triplanarprojection prim). */
+TEST(materialx_usdshade_reader, triplanar_boolean_and_integer_chain_requests_fail_closed)
+{
+  const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
+  ASSERT_TRUE(stage);
+  const auto triplanar = [&](const char *name, const pxr::SdfValueTypeName &out_type) {
+    pxr::UsdShadeShader node = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/TriGate").AppendChild(pxr::TfToken(name)));
+    node.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_triplanarprojection_float")));
+    node.CreateOutput(pxr::TfToken("out"), out_type);
+    return node;
+  };
+  const pxr::UsdShadeShader tri_float = triplanar("TriFloat", pxr::SdfValueTypeNames->Float);
+  const pxr::UsdShadeShader tri_bool = triplanar("TriBool", pxr::SdfValueTypeNames->Bool);
+  const pxr::UsdShadeShader tri_int = triplanar("TriInt", pxr::SdfValueTypeNames->Int);
+  pxr::UsdShadeShader consumer = pxr::UsdShadeShader::Define(
+      stage, pxr::SdfPath("/Looks/TriGate/Consumer"));
+  pxr::UsdShadeInput weight = consumer.CreateInput(pxr::TfToken("weight"),
+                                                   pxr::SdfValueTypeNames->Float);
+  ASSERT_TRUE(weight.ConnectToSource(tri_float.ConnectableAPI(), pxr::TfToken("out")));
+  pxr::UsdShadeInput flag = consumer.CreateInput(pxr::TfToken("flag"),
+                                                 pxr::SdfValueTypeNames->Bool);
+  ASSERT_TRUE(flag.ConnectToSource(tri_bool.ConnectableAPI(), pxr::TfToken("out")));
+  pxr::UsdShadeInput count = consumer.CreateInput(pxr::TfToken("count"),
+                                                  pxr::SdfValueTypeNames->Int);
+  ASSERT_TRUE(count.ConnectToSource(tri_int.ConnectableAPI(), pxr::TfToken("out")));
+
+  /* The same authoring is well formed at its own type: the float chain
+   * reads the Float-output prim. */
+  {
+    materialx::Graph graph;
+    materialx::Link link;
+    std::unordered_set<string> active;
+    std::unordered_map<string, string> emitted;
+    std::unordered_map<string, string> emitted_color4;
+    string error;
+    ASSERT_TRUE(materialx::core_read_float_output(
+        weight, &graph, &link, &active, &emitted, &emitted_color4, 0, &error))
+        << error;
+    EXPECT_EQ(link.type, materialx::Type::Float);
+  }
+  /* The same prim consumed through the Boolean chain fails at reader level
+   * with the chain's old trailing-else text, without touching the graph. */
+  {
+    materialx::Graph graph;
+    materialx::Link link;
+    std::unordered_set<string> active;
+    std::unordered_map<string, string> emitted;
+    string error;
+    EXPECT_FALSE(
+        materialx::core_read_boolean_output(flag, &graph, &link, &active, &emitted, 0, &error));
+    EXPECT_EQ(error,
+              "MaterialX Boolean node 'ND_triplanarprojection_float' is not a supported native "
+              "Boolean lowerer (ND_constant_boolean and integer-to-boolean convert are "
+              "implemented)");
+    EXPECT_TRUE(graph.nodes.empty());
+  }
+  /* And through the Integer chain. */
+  {
+    materialx::Graph graph;
+    materialx::Link link;
+    std::unordered_set<string> active;
+    std::unordered_map<string, string> emitted;
+    string error;
+    EXPECT_FALSE(
+        materialx::core_read_integer_output(count, &graph, &link, &active, &emitted, 0, &error));
+    EXPECT_EQ(error,
+              "MaterialX Integer node 'ND_triplanarprojection_float' is not a supported native "
+              "Integer lowerer (ND_constant_integer, literal integer math, and bool/int converts "
+              "are implemented)");
+    EXPECT_TRUE(graph.nodes.empty());
   }
 }
 

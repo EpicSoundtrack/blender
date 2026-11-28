@@ -25,6 +25,7 @@
 #include <pxr/usd/usdShade/shader.h>
 
 #include "materialx/graph.h"
+#include "materialx/read_registry.h"
 #include "materialx/usdshade_reader.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
@@ -2734,5 +2735,55 @@ TEST(materialx_usdshade_reader, unifiednoise_accepts_default_and_constant_contro
           << selector.error;
     }
   }
+}
+
+/* The Boolean and Integer reader chains dispatch every registered NodeDef;
+ * they never carried a procedural-noise branch and failed closed at their
+ * trailing unsupported-node tails before registration. The family
+ * dispatcher's Boolean/Integer mismatch arms must reproduce exactly those
+ * tails. The chains are reachable for these producers only through
+ * type-inconsistent USD (an authored Bool/Int output on a noise prim). */
+TEST(materialx_usdshade_reader, noise_boolean_and_integer_chain_requests_fail_closed)
+{
+  const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
+  ASSERT_TRUE(stage);
+  const auto noise = [&](const char *name, const pxr::SdfValueTypeName &out_type) {
+    pxr::UsdShadeShader node = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/NoiseGate").AppendChild(pxr::TfToken(name)));
+    node.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_noise2d_float")));
+    node.CreateOutput(pxr::TfToken("out"), out_type);
+    return node;
+  };
+  const pxr::UsdShadeShader noise_bool = noise("NoiseBool", pxr::SdfValueTypeNames->Bool);
+  const pxr::UsdShadeShader noise_int = noise("NoiseInt", pxr::SdfValueTypeNames->Int);
+  pxr::UsdShadeShader consumer = pxr::UsdShadeShader::Define(
+      stage, pxr::SdfPath("/Looks/NoiseGate/Consumer"));
+  pxr::UsdShadeInput flag = consumer.CreateInput(pxr::TfToken("flag"),
+                                                 pxr::SdfValueTypeNames->Bool);
+  ASSERT_TRUE(flag.ConnectToSource(noise_bool.ConnectableAPI(), pxr::TfToken("out")));
+  pxr::UsdShadeInput count = consumer.CreateInput(pxr::TfToken("count"),
+                                                  pxr::SdfValueTypeNames->Int);
+  ASSERT_TRUE(count.ConnectToSource(noise_int.ConnectableAPI(), pxr::TfToken("out")));
+
+  materialx::Graph graph;
+  materialx::Link link;
+  std::unordered_set<string> active;
+  std::unordered_map<string, string> emitted;
+  string error;
+  EXPECT_FALSE(
+      materialx::core_read_boolean_output(flag, &graph, &link, &active, &emitted, 0, &error));
+  EXPECT_EQ(error,
+            "MaterialX Boolean node 'ND_noise2d_float' is not a supported native Boolean lowerer "
+            "(ND_constant_boolean and integer-to-boolean convert are implemented)");
+  EXPECT_TRUE(graph.nodes.empty());
+  error.clear();
+  active.clear();
+  emitted.clear();
+  EXPECT_FALSE(
+      materialx::core_read_integer_output(count, &graph, &link, &active, &emitted, 0, &error));
+  EXPECT_EQ(error,
+            "MaterialX Integer node 'ND_noise2d_float' is not a supported native Integer lowerer "
+            "(ND_constant_integer, literal integer math, and bool/int converts are implemented)");
+  EXPECT_TRUE(graph.nodes.empty());
 }
 CCL_NAMESPACE_END

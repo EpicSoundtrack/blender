@@ -1496,8 +1496,23 @@ bool read_shapes2d(const pxr::UsdShadeShader &source,
                      string("MaterialX vector input requires a supported vector3 node, got ") +
                          nodedef);
       return false;
+    case Type::Boolean:
+      core_set_error(ctx.error_message,
+                     "MaterialX Boolean node '" + nodedef +
+                         "' is not a supported native Boolean lowerer (ND_constant_boolean and "
+                         "integer-to-boolean convert are "
+                         "implemented)");
+      return false;
+    case Type::Integer:
+      core_set_error(ctx.error_message,
+                     "MaterialX Integer node '" + nodedef +
+                         "' is not a supported native Integer lowerer (ND_constant_integer, "
+                         "literal "
+                         "integer math, and bool/int converts are "
+                         "implemented)");
+      return false;
     default:
-      /* Only the six typed chains dispatch through the reader registry;
+      /* Only the eight typed chains dispatch through the reader registry;
        * any other output type is unreachable. */
       return false;
   }

@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <pxr/base/gf/vec2f.h>
@@ -21,6 +22,7 @@
 #include <pxr/usd/usdShade/shader.h>
 
 #include "materialx/graph.h"
+#include "materialx/read_registry.h"
 #include "materialx/usdshade_reader.h"
 #include "scene/constant_fold.h"
 #include "scene/shader_graph.h"
@@ -2441,6 +2443,57 @@ TEST(materialx_usdshade_reader, grid_crosshatch_ramp_default_texcoord_is_uv0)
     ShaderGraph lowered;
     ASSERT_TRUE(materialx::lower(graph, &lowered, &error)) << error;
   }
+}
+
+/* The Boolean and Integer reader chains dispatch every registered NodeDef;
+ * they never carried a 2D-shape branch and failed closed at their trailing
+ * unsupported-node tails before registration. The family dispatcher's
+ * Boolean/Integer mismatch arms must reproduce exactly those tails. The
+ * chains are reachable for these producers only through type-inconsistent
+ * USD (an authored Bool/Int output on a 2D-shape prim). */
+TEST(materialx_usdshade_reader, shape2d_boolean_and_integer_chain_requests_fail_closed)
+{
+  const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
+  ASSERT_TRUE(stage);
+  const auto shape = [&](const char *name, const pxr::SdfValueTypeName &out_type) {
+    pxr::UsdShadeShader node = pxr::UsdShadeShader::Define(
+        stage, pxr::SdfPath("/Looks/ShapeGate").AppendChild(pxr::TfToken(name)));
+    node.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_checkerboard_color3")));
+    node.CreateOutput(pxr::TfToken("out"), out_type);
+    return node;
+  };
+  const pxr::UsdShadeShader shape_bool = shape("CheckerBool", pxr::SdfValueTypeNames->Bool);
+  const pxr::UsdShadeShader shape_int = shape("CheckerInt", pxr::SdfValueTypeNames->Int);
+  pxr::UsdShadeShader consumer = pxr::UsdShadeShader::Define(
+      stage, pxr::SdfPath("/Looks/ShapeGate/Consumer"));
+  pxr::UsdShadeInput flag = consumer.CreateInput(pxr::TfToken("flag"),
+                                                 pxr::SdfValueTypeNames->Bool);
+  ASSERT_TRUE(flag.ConnectToSource(shape_bool.ConnectableAPI(), pxr::TfToken("out")));
+  pxr::UsdShadeInput count = consumer.CreateInput(pxr::TfToken("count"),
+                                                  pxr::SdfValueTypeNames->Int);
+  ASSERT_TRUE(count.ConnectToSource(shape_int.ConnectableAPI(), pxr::TfToken("out")));
+
+  materialx::Graph graph;
+  materialx::Link link;
+  std::unordered_set<string> active;
+  std::unordered_map<string, string> emitted;
+  string error;
+  EXPECT_FALSE(
+      materialx::core_read_boolean_output(flag, &graph, &link, &active, &emitted, 0, &error));
+  EXPECT_EQ(error,
+            "MaterialX Boolean node 'ND_checkerboard_color3' is not a supported native Boolean "
+            "lowerer (ND_constant_boolean and integer-to-boolean convert are implemented)");
+  EXPECT_TRUE(graph.nodes.empty());
+  error.clear();
+  active.clear();
+  emitted.clear();
+  EXPECT_FALSE(
+      materialx::core_read_integer_output(count, &graph, &link, &active, &emitted, 0, &error));
+  EXPECT_EQ(error,
+            "MaterialX Integer node 'ND_checkerboard_color3' is not a supported native Integer "
+            "lowerer (ND_constant_integer, literal integer math, and bool/int converts are "
+            "implemented)");
+  EXPECT_TRUE(graph.nodes.empty());
 }
 
 CCL_NAMESPACE_END
