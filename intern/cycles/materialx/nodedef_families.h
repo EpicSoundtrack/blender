@@ -45,6 +45,7 @@ void register_math_smoothstep_nodedefs(NodeDefRegistry &registry);
 void register_noise_nodedefs(NodeDefRegistry &registry);
 void register_ramps_nodedefs(NodeDefRegistry &registry);
 void register_random_nodedefs(NodeDefRegistry &registry);
+void register_shading_util_nodedefs(NodeDefRegistry &registry);
 void register_shapes2d_nodedefs(NodeDefRegistry &registry);
 void register_shapes2d_tiled_nodedefs(NodeDefRegistry &registry);
 void register_surface_interop_nodedefs(NodeDefRegistry &registry);

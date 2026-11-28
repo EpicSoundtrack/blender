@@ -337,12 +337,6 @@ constexpr const char *tangent_vector3_id = "ND_tangent_vector3";
  *  "Incoming" to sd->wi, which points the other way, so graph.cpp lowers
  *  viewdirection as -Incoming (batch 12). */
 constexpr const char *viewdirection_vector3_id = "ND_viewdirection_vector3";
-/* nprlib_defs.mtlx ND_facingratio_float plus nprlib_ng.mtlx
- * NG_facingratio_float define the exact NPR facing-ratio graph: dot product
- * of viewdirection and normal, optional faceforward abs/-dot selection, and
- * optional invert as 1 - facing. */
-constexpr const char *facingratio_float_id = "ND_facingratio_float";
-constexpr const char *gooch_shade_id = "ND_gooch_shade";
 constexpr const char *bump_vector3_id = "ND_bump_vector3";
 /** Geometric-source observation (real gap closed): `ND_normal_vector3` and
  *  `ND_position_vector3` (stdlib_defs.mtlx, nodegroup="geometric"). Both
@@ -521,23 +515,10 @@ constexpr const char *multiply_vector3_fa_id = "ND_multiply_vector3FA";
 constexpr const char *subtract_vector3_fa_id = "ND_subtract_vector3FA";
 constexpr const char *crossproduct_vector3_id = "ND_crossproduct_vector3";
 constexpr const char *dotproduct_vector3_id = "ND_dotproduct_vector3";
-/* Real MaterialX 1.39 nodedefs (pbrlib/pbrlib_defs.mtlx, lines ~381-404) --
- * see graph.cpp's matching declaration comment for the full reference
- * implementation citation (pbrlib/genosl/mx_roughness_anisotropy.osl and
- * pbrlib/pbrlib_ng.mtlx's IMP_glossiness_anisotropy) and why the "if
- * (anisotropy > 0.0)" branch collapses into one unconditional expression.
- * ND_roughness_anisotropy(float roughness=0.0, float anisotropy=0.0) -> vector2
- * ND_glossiness_anisotropy(float glossiness=1.0, float anisotropy=0.0) -> vector2 */
-constexpr const char *roughness_anisotropy_id = "ND_roughness_anisotropy";
-constexpr const char *glossiness_anisotropy_id = "ND_glossiness_anisotropy";
-/* Real MaterialX 1.39 nodedef (pbrlib/pbrlib_defs.mtlx, ~line 391) -- see
- * graph.cpp's matching declaration comment for the full reference
- * implementation citation (pbrlib/genosl/mx_roughness_dual.osl) and why the
- * "if (roughness.y < 0.0)" branch is a genuine runtime sentinel select
- * (unlike roughness_anisotropy's collapsible branch above), requiring the
- * same real compare+select primitive as ifgreater_float_id.
- * ND_roughness_dual(vector2 roughness=0,0) -> vector2 out */
-constexpr const char *roughness_dual_id = "ND_roughness_dual";
+/* The four multi-output shading-utility ids below are reader-registered in
+ * read_shading_util.cpp (step 16); these constants STAY because the shared
+ * is_multi_output_source_nodedef() gate names them for prims of any
+ * nodedef. */
 /* pbrlib/pbrlib_defs.mtlx declares ND_chiang_hair_absorption_from_color with
  * color3 'color', float 'azimuthal_roughness', and vector3 output named
  * 'absorption'. graph.cpp lowers the real genglsl/MDL arithmetic exactly. */
@@ -562,10 +543,6 @@ constexpr const char *deon_hair_absorption_from_melanin_id =
  * direct nodegraph expansion over float roughness/anisotropy (see graph.cpp's
  * matching declaration comment for the exact arithmetic chain). */
 constexpr const char *open_pbr_anisotropy_id = "ND_open_pbr_anisotropy";
-/* MaterialX pbrlib/pbrlib_defs.mtlx declares ND_blackbody as
- * blackbody(float temperature=5000.0) -> color3. Cycles exposes a native
- * BlackbodyNode with the same temperature input; graph.cpp lowers it directly. */
-constexpr const char *blackbody_id = "ND_blackbody";
 /* Real MaterialX 1.39 nodedefs (pbrlib/pbrlib_defs.mtlx): both are
  * constructor nodes (node="displacement") for the displacementshader type,
  * distinguished by the type of their 'displacement' input -- float for
@@ -4611,92 +4588,7 @@ bool read_color_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (nodedef == artistic_ior_id) {
-    if (source_output != "ior" && source_output != "extinction") {
-      set_error(error_message, "ND_artistic_ior requires output 'ior' or 'extinction'");
-      return finish(false);
-    }
-    for (const char *output_name : {"ior", "extinction"}) {
-      const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken(output_name));
-      if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-        set_error(error_message, "ND_artistic_ior requires color3 outputs 'ior' and 'extinction'");
-        return finish(false);
-      }
-    }
-    Node artistic;
-    artistic.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    artistic.nodedef = artistic_ior_id;
-    for (const char *input_name : {"reflectivity", "edge_color"}) {
-      const pxr::UsdShadeInput color_input = source_shader.GetInput(pxr::TfToken(input_name));
-      if (!color_input || color_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-        set_error(error_message,
-                  "ND_artistic_ior requires color3 input '" + string(input_name) + "'");
-        return finish(false);
-      }
-      if (color_input.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_color_shaders;
-        if (!read_color_output(color_input,
-                               graph,
-                               &link,
-                               &active_color_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message,
-                               emitted_float_shaders))
-        {
-          return finish(false);
-        }
-        artistic.links[input_name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!color_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    "ND_artistic_ior requires literal finite color3 input '" + string(input_name) +
-                        "'");
-          return finish(false);
-        }
-        artistic.color3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    artistic.outputs["ior"] = Type::Color3;
-    artistic.outputs["extinction"] = Type::Color3;
-    *result = {artistic.name, source_output, Type::Color3};
-    graph->nodes.push_back(std::move(artistic));
-    return finish(true);
-  }
 
-  if (nodedef == blackbody_id) {
-    /* See blackbody_id's declaration comment above for the real nodedef and
-     * native Cycles node citation. */
-    Node blackbody;
-    blackbody.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    blackbody.nodedef = blackbody_id;
-    std::unordered_map<string, string> local_emitted_float_shaders;
-    if (!read_float_operand(source_shader,
-                            nodedef,
-                            "temperature",
-                            graph,
-                            &blackbody,
-                            active_shaders,
-                            emitted_float_shaders ? emitted_float_shaders :
-                                                    &local_emitted_float_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-    blackbody.outputs["out"] = Type::Color3;
-    *result = {blackbody.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(blackbody));
-    return finish(true);
-  }
 
 
 
@@ -4980,137 +4872,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     math.outputs["out"] = Type::Color3;
     *result = {math.name, "out", Type::Color3};
     graph->nodes.push_back(std::move(math));
-    return finish(true);
-  }
-
-
-  if (nodedef == gooch_shade_id) {
-    for (const pxr::UsdShadeInput &shader_input : source_shader.GetInputs()) {
-      const string name = shader_input.GetBaseName().GetString();
-      if (name != "warm_color" && name != "cool_color" && name != "specular_intensity" &&
-          name != "shininess" && name != "light_direction")
-      {
-        set_error(error_message, nodedef + " has no supported Cycles control: " + name);
-        return finish(false);
-      }
-    }
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-      set_error(error_message, nodedef + " requires Color3f output 'out'");
-      return finish(false);
-    }
-
-    Node gooch;
-    gooch.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    gooch.nodedef = gooch_shade_id;
-    gooch.color3_inputs["warm_color"] = make_float3(0.8f, 0.8f, 0.7f);
-    gooch.color3_inputs["cool_color"] = make_float3(0.3f, 0.3f, 0.8f);
-    gooch.inputs["specular_intensity"] = 1.0f;
-    gooch.inputs["shininess"] = 64.0f;
-    gooch.vector3_inputs["light_direction"] = make_float3(1.0f, -0.5f, -0.5f);
-
-    std::unordered_map<string, string> local_float_shaders;
-    auto *float_shaders = emitted_float_shaders ? emitted_float_shaders : &local_float_shaders;
-    for (const char *name :
-         {"warm_color", "cool_color", "specular_intensity", "shininess", "light_direction"})
-    {
-      const auto input = source_shader.GetInput(pxr::TfToken(name));
-      if (!input)
-        continue;  // Exact existing SDK defaults remain in the literal maps.
-      const string port(name);
-      const bool color = port == "warm_color" || port == "cool_color";
-      const bool vector = port == "light_direction";
-      const auto expected = color  ? pxr::SdfValueTypeNames->Color3f :
-                            vector ? pxr::SdfValueTypeNames->Float3 :
-                                     pxr::SdfValueTypeNames->Float;
-      const size_t count = composed_connection_count(input.GetAttr());
-      if ((vector ? !is_usd_vector3_type(input.GetTypeName()) : input.GetTypeName() != expected) ||
-          count > 1 ||
-          (count != 0 &&
-           (!input.HasConnectedSource() || input.GetAttr().GetNumTimeSamples() != 0)))
-      {
-        set_error(error_message,
-                  nodedef + " requires one resolved correctly typed input '" + name + "'");
-        return finish(false);
-      }
-      if (count != 0) {
-        // USD resolves container interfaces and genuine named shader outputs.
-        // Do not impose an invented output named "out" over the typed resolvers.
-        const auto values = input.GetValueProducingAttributes();
-        if (values.size() != 1 || values[0].GetNumTimeSamples() != 0) {
-          set_error(error_message, nodedef + " requires one static typed producer endpoint");
-          return finish(false);
-        }
-        const pxr::UsdShadeShader producer(values[0].GetPrim());
-        if (producer) {
-          if (producer.GetIdAttr().GetNumTimeSamples() != 0) {
-            set_error(error_message, nodedef + " requires a static producer ID");
-            return finish(false);
-          }
-          for (const auto &parameter : producer.GetInputs())
-            if (parameter.GetAttr().GetNumTimeSamples() != 0) {
-              set_error(error_message,
-                        nodedef + " producer parameters do not support time samples");
-              return finish(false);
-            }
-        }
-        Link link;
-        const bool ok = color ?
-                            read_color_output(input,
-                                              graph,
-                                              &link,
-                                              active_shaders,
-                                              emitted_color4_shaders,
-                                              depth + 1,
-                                              error_message,
-                                              float_shaders) :
-                        vector ?
-                            read_vector3_output(
-                                input, graph, &link, active_shaders, depth + 1, error_message) :
-                            read_float_output(input,
-                                              graph,
-                                              &link,
-                                              active_shaders,
-                                              float_shaders,
-                                              emitted_color4_shaders,
-                                              depth + 1,
-                                              error_message);
-        if (!ok)
-          return finish(false);
-        gooch.links[name] = link;
-        if (color)
-          gooch.color3_inputs.erase(name);
-        else if (vector)
-          gooch.vector3_inputs.erase(name);
-        else
-          gooch.inputs.erase(name);
-      }
-      else if (color || vector) {
-        pxr::GfVec3f value;
-        if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message, nodedef + " requires finite literal input '" + name + "'");
-          return finish(false);
-        }
-        if (color)
-          gooch.color3_inputs[name] = make_float3(value[0], value[1], value[2]);
-        else
-          gooch.vector3_inputs[name] = make_float3(value[0], value[1], value[2]);
-      }
-      else {
-        float value;
-        if (!input.Get(&value) || !std::isfinite(value)) {
-          set_error(error_message, nodedef + " requires finite literal input '" + name + "'");
-          return finish(false);
-        }
-        gooch.inputs[name] = value;
-      }
-    }
-    gooch.outputs["out"] = Type::Color3;
-    *result = {gooch.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(gooch));
     return finish(true);
   }
 
@@ -7751,7 +7512,13 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, nullptr, active_shaders, nullptr};
+    /* The selected-output name the chiang_hair_roughness arm used to compute
+     * in-arm is hoisted here onto the context (a behavior-neutral branch-head
+     * hoist; recorded wiring extension, step 16). */
+    const string source_output = selected ? selected->GetBaseName().GetString() :
+                                            connected_source_output_name(input);
+    ReadContext ctx{graph, depth, error_message, nullptr, active_shaders, nullptr};
+    ctx.source_output = &source_output;
     if (!handlers->read(source, nodedef, path, Type::Vector2, ctx, result)) {
       return finish(false);
     }
@@ -7830,126 +7597,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
       set_error(error_message,
                 nodedef + " requires literal finite or connected float input 'mix'");
       return finish(false);
-    }
-  }
-  else if (nodedef == chiang_hair_roughness_id) {
-    const string source_output = selected ? selected->GetBaseName().GetString() :
-                                            connected_source_output_name(input);
-    if (source_output != "roughness_R" && source_output != "roughness_TT" &&
-        source_output != "roughness_TRT")
-    {
-      set_error(error_message,
-                string(chiang_hair_roughness_id) +
-                    " requires roughness_R, roughness_TT, or roughness_TRT output");
-      return finish(false);
-    }
-    if (!shader_has_exact_signature(source,
-                                    {"longitudinal", "azimuthal", "scale_TT", "scale_TRT"},
-                                    {"roughness_R", "roughness_TT", "roughness_TRT"},
-                                    error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"longitudinal", "azimuthal", "scale_TT", "scale_TRT"}) {
-      const pxr::UsdShadeInput scalar = source.GetInput(pxr::TfToken(name));
-      if (!scalar || scalar.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message,
-                  string(chiang_hair_roughness_id) + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (scalar.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(scalar,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else if (!scalar.Get(&node.inputs[name]) || !std::isfinite(node.inputs[name])) {
-        set_error(error_message,
-                  string(chiang_hair_roughness_id) +
-                      " requires literal finite or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    node.outputs.clear();
-    node.outputs["roughness_R"] = Type::Vector2;
-    node.outputs["roughness_TT"] = Type::Vector2;
-    node.outputs["roughness_TRT"] = Type::Vector2;
-    *result = {node.name, source_output, Type::Vector2};
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
-  else if (nodedef == roughness_anisotropy_id || nodedef == glossiness_anisotropy_id) {
-    /* See roughness_anisotropy_id's declaration comment above for the real
-     * nodedef/reference-implementation citation. */
-    const char *first_name = nodedef == glossiness_anisotropy_id ? "glossiness" : "roughness";
-    for (const char *name : {first_name, "anisotropy"}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(name));
-      if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + string(name) + "'");
-        return finish(false);
-      }
-      if (value_input.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        if (!read_float_output(value_input,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else {
-        float value;
-        if (!value_input.Get(&value) || !std::isfinite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected float input '" +
-                        string(name) + "'");
-          return finish(false);
-        }
-        node.inputs[name] = value;
-      }
-    }
-  }
-  else if (nodedef == roughness_dual_id) {
-    /* See roughness_dual_id's declaration comment above for the real
-     * nodedef/reference-implementation citation. */
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("roughness"));
-    if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-      set_error(error_message, "ND_roughness_dual requires vector2 input 'roughness'");
-      return finish(false);
-    }
-    if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_vector2_output(input, graph, &link, active_shaders, depth + 1, error_message)) {
-        return finish(false);
-      }
-      node.links["roughness"] = link;
-    }
-    else {
-      pxr::GfVec2f value;
-      if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-        set_error(
-            error_message,
-            "ND_roughness_dual requires literal finite or connected vector2 input 'roughness'");
-        return finish(false);
-      }
-      node.vector2_inputs["roughness"] = make_float2(value[0], value[1]);
     }
   }
   else {
@@ -8111,109 +7758,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       {
         return finish(false);
       }
-    }
-  }
-  else if (nodedef == facingratio_float_id) {
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-        source.GetOutputs().size() != 1)
-    {
-      set_error(error_message, "ND_facingratio_float requires exactly one float output 'out'");
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &facing_input : source.GetInputs()) {
-      const string name = facing_input.GetBaseName().GetString();
-      if (name != "viewdirection" && name != "normal" && name != "faceforward" && name != "invert")
-      {
-        set_error(error_message, nodedef + " has unsupported input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *input_name : {"viewdirection", "normal"}) {
-      const pxr::UsdShadeInput vector_input = source.GetInput(pxr::TfToken(input_name));
-      if (vector_input && !is_usd_vector3_type(vector_input.GetTypeName())) {
-        set_error(error_message, nodedef + " requires vector3 input '" + input_name + "'");
-        return finish(false);
-      }
-      if (!vector_input || (!vector_input.HasConnectedSource() &&
-                            composed_connection_count(vector_input.GetAttr()) == 0 &&
-                            !vector_input.GetAttr().HasAuthoredValueOpinion()))
-      {
-        /* nprlib_defs.mtlx: defaultgeomprop Vworld / Nworld (batch 10). */
-        const bool view = string(input_name) == "viewdirection";
-        Node geometric;
-        geometric.name = unique_node_name(*graph,
-                                          node.name + (view ? "__Vworld" : "__Nworld"),
-                                          shader_path + (view ? "/Vworld" : "/Nworld"));
-        geometric.nodedef = view ? viewdirection_vector3_id : normal_vector3_id;
-        geometric.string_inputs["space"] = "world";
-        geometric.outputs["out"] = Type::Vector3;
-        node.links[input_name] = {geometric.name, "out", Type::Vector3};
-        graph->nodes.push_back(std::move(geometric));
-        continue;
-      }
-      if (vector_input.HasConnectedSource()) {
-        Link vector_link;
-        std::unordered_set<string> active_vector3_shaders;
-        if (!read_vector3_output(vector_input,
-                                 graph,
-                                 &vector_link,
-                                 &active_vector3_shaders,
-                                 depth + 1,
-                                 error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = vector_link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!vector_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector3 input '" + input_name + "'");
-          return finish(false);
-        }
-        node.vector3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    for (const char *input_name : {"faceforward", "invert"}) {
-      const pxr::UsdShadeInput bool_input = source.GetInput(pxr::TfToken(input_name));
-      bool value = string(input_name) == "faceforward";
-      if (bool_input && bool_input.GetTypeName() == pxr::SdfValueTypeNames->Bool &&
-          bool_input.HasConnectedSource())
-      {
-        /* Connected boolean (batch 10): exact 0/1 select in lower(). */
-        std::unordered_set<string> active_boolean_shaders;
-        std::unordered_map<string, string> emitted_boolean_shaders;
-        Link link;
-        if (!read_boolean_output(bool_input,
-                                 graph,
-                                 &link,
-                                 &active_boolean_shaders,
-                                 &emitted_boolean_shaders,
-                                 depth + 1,
-                                 error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = link;
-        continue;
-      }
-      if (bool_input && !(bool_input.GetTypeName() == pxr::SdfValueTypeNames->Bool &&
-                          !bool_input.GetAttr().HasAuthoredValueOpinion() &&
-                          composed_connection_count(bool_input.GetAttr()) == 0))
-      {
-        if (bool_input.GetTypeName() != pxr::SdfValueTypeNames->Bool ||
-            bool_input.HasConnectedSource() || !bool_input.Get(&value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal boolean input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.int_inputs[input_name] = value ? 1 : 0;
     }
   }
   else {
@@ -8654,151 +8198,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == chiang_hair_absorption_from_color_id) {
-    node.outputs.clear();
-    node.outputs["absorption"] = Type::Vector3;
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("absorption"));
-    /* Batch 15: float3 or vector3f, as for ND_deon_hair_absorption_from_melanin. */
-    if (!output || !is_usd_vector3_type(output.GetTypeName())) {
-      set_error(error_message,
-                "ND_chiang_hair_absorption_from_color requires vector3 output 'absorption'");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput color = source.GetInput(pxr::TfToken("color"));
-    if (!color || color.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-      set_error(error_message,
-                "ND_chiang_hair_absorption_from_color requires color3 input 'color'");
-      return finish(false);
-    }
-    if (color.HasConnectedSource()) {
-      Link link;
-      std::unordered_set<string> active_color_shaders;
-      if (!read_color_output(color, graph, &link, &active_color_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      node.links["color"] = link;
-    }
-    else {
-      pxr::GfVec3f value;
-      if (!color.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(
-            error_message,
-            "ND_chiang_hair_absorption_from_color requires literal finite color3 input 'color'");
-        return finish(false);
-      }
-      node.color3_inputs["color"] = make_float3(value[0], value[1], value[2]);
-    }
-    const pxr::UsdShadeInput roughness = source.GetInput(pxr::TfToken("azimuthal_roughness"));
-    if (!roughness || roughness.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-      set_error(error_message,
-                "ND_chiang_hair_absorption_from_color requires float input 'azimuthal_roughness'");
-      return finish(false);
-    }
-    if (roughness.HasConnectedSource()) {
-      Link link;
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      if (!read_float_output(roughness,
-                             graph,
-                             &link,
-                             &active_float_shaders,
-                             &emitted_float_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      node.links["azimuthal_roughness"] = link;
-    }
-    else if (!roughness.Get(&node.inputs["azimuthal_roughness"]) ||
-             !std::isfinite(node.inputs["azimuthal_roughness"]))
-    {
-      set_error(error_message,
-                "ND_chiang_hair_absorption_from_color requires literal finite float input "
-                "'azimuthal_roughness'");
-      return finish(false);
-    }
-  }
-  else if (nodedef == deon_hair_absorption_from_melanin_id) {
-    node.outputs.clear();
-    node.outputs["absorption"] = Type::Vector3;
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("absorption"));
-    if (!output || (output.GetTypeName() != pxr::SdfValueTypeNames->Float3 &&
-                    output.GetTypeName() != pxr::SdfValueTypeNames->Vector3f))
-    {
-      set_error(error_message,
-                "ND_deon_hair_absorption_from_melanin requires vector3 output 'absorption'");
-      return finish(false);
-    }
-    for (const char *input_name : {"melanin_concentration", "melanin_redness"}) {
-      const pxr::UsdShadeInput float_input = source.GetInput(pxr::TfToken(input_name));
-      if (!float_input || float_input.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message,
-                  "ND_deon_hair_absorption_from_melanin requires float input '" +
-                      string(input_name) + "'");
-        return finish(false);
-      }
-      if (float_input.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        if (!read_float_output(float_input,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = link;
-      }
-      else if (!float_input.Get(&node.inputs[input_name]) ||
-               !std::isfinite(node.inputs[input_name]))
-      {
-        set_error(error_message,
-                  "ND_deon_hair_absorption_from_melanin requires literal finite float input '" +
-                      string(input_name) + "'");
-        return finish(false);
-      }
-    }
-    for (const char *input_name : {"eumelanin_color", "pheomelanin_color"}) {
-      const pxr::UsdShadeInput color_input = source.GetInput(pxr::TfToken(input_name));
-      if (!color_input || color_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-        set_error(error_message,
-                  "ND_deon_hair_absorption_from_melanin requires color3 input '" +
-                      string(input_name) + "'");
-        return finish(false);
-      }
-      if (color_input.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_color_shaders;
-        if (!read_color_output(
-                color_input, graph, &link, &active_color_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!color_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    "ND_deon_hair_absorption_from_melanin requires literal finite color3 input '" +
-                        string(input_name) + "'");
-          return finish(false);
-        }
-        node.color3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-  }
-  else if (nodedef == mix_vector3_id || nodedef == mix_vector3_vector3_id) {
+  if (nodedef == mix_vector3_id || nodedef == mix_vector3_vector3_id) {
     const bool vector_factor = nodedef == mix_vector3_vector3_id;
     for (const char *input_name : {"bg", "fg"}) {
       if (!read_vector3_operand(
@@ -8923,12 +8323,11 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
               string("MaterialX vector input requires a supported vector3 node, got ") + nodedef);
     return finish(false);
   }
-  *result = {node.name,
-             (node.nodedef == chiang_hair_absorption_from_color_id ||
-              node.nodedef == deon_hair_absorption_from_melanin_id) ?
-                 "absorption" :
-                 "out",
-             Type::Vector3};
+  /* The hair-absorption arms that used to select "absorption" here are
+   * registered in read_shading_util.cpp and commit their own result; every
+   * surviving arm of this chain produces 'out' (step-16 reduction,
+   * ledgered). */
+  *result = {node.name, "out", Type::Vector3};
   graph->nodes.push_back(std::move(node));
   return finish(true);
 }

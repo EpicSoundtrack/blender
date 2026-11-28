@@ -55,6 +55,7 @@ const ReaderRegistry &reader_registry()
     register_noise_reader_nodedefs(built);
     register_ramps_reader_nodedefs(built);
     register_random_reader_nodedefs(built);
+    register_shading_util_reader_nodedefs(built);
     register_shapes2d_reader_nodedefs(built);
     register_surface_interop_reader_nodedefs(built);
     register_surface_models_reader_nodedefs(built);
