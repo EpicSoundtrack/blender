@@ -1201,7 +1201,6 @@ bool lower_create_logic(const Node &node, const LowerContext &ctx)
 bool lower_connect_logic(const Node &node, const LowerContext &ctx)
 {
   ShaderGraph *graph = ctx.graph;
-  auto &lowered_nodes = ctx.lowered_nodes;
   if (node.nodedef == convert_float_color3_id) {
     ShaderNode *combine = ctx.require_lowered(node.name, node);
     if (combine == nullptr) {

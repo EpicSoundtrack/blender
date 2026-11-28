@@ -600,7 +600,6 @@ bool lower_create_math_color(const Node &node, const LowerContext &ctx)
 bool lower_connect_math_color(const Node &node, const LowerContext &ctx)
 {
   ShaderGraph *graph = ctx.graph;
-  auto &lowered_nodes = ctx.lowered_nodes;
   NodeMix unused_mix_type;
   if (color_scalar_mix_type(node.nodedef, &unused_mix_type)) {
     ShaderNode *mix = ctx.require_lowered(node.name, node);

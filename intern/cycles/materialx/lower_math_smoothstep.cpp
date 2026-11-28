@@ -612,7 +612,6 @@ bool lower_create_math_smoothstep(const Node &node, const LowerContext &ctx)
 bool lower_connect_math_smoothstep(const Node &node, const LowerContext &ctx)
 {
   ShaderGraph *graph = ctx.graph;
-  auto &lowered_nodes = ctx.lowered_nodes;
   if (is_smoothstep_float(node.nodedef)) {
     ShaderNode *range = ctx.require_lowered(node.name, node);
     if (range == nullptr) {
