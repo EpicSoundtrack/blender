@@ -324,7 +324,7 @@ bool lower_create_color(const Node &node, const LowerContext &ctx)
         lowered_nodes.emplace(math->name, math);
       }
       /* Checked reads of the stage nodes just registered above (an unguarded
-       * `.at()` here would throw out of the lowering into the renderer). */
+       * map lookup here would throw out of the lowering into the renderer). */
       for (const auto &[suffix, stage_value] :
            {std::pair{"is_zero", 1.0f},
             std::pair{"safe_alpha", value.w},
@@ -479,7 +479,7 @@ bool lower_create_color(const Node &node, const LowerContext &ctx)
       /* validate() admits `in` as EITHER a float4 literal or a link (it is an
        * exclusive-or check), but only the link case was ever handled -- the
        * literal was accepted and then dropped, and the connect pass went on
-       * to do an unconditional node.links.at("in"), which threw
+       * to do an unconditional unguarded links lookup of "in", which threw
        * std::out_of_range and CRASHED Blender. Reproduced on
        * ND_hsvtorgb_color4. Same shape as the sibling color4 branch above. */
       if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
@@ -904,8 +904,8 @@ bool lower_connect_color(const Node &node, const LowerContext &ctx)
     }
     /* Guarded: color3 and color4 forms legitimately accept literals, which
      * lowering folds straight onto the separate node. An unconditional
-     * node.links.at("in") here throws std::out_of_range in that case and
-     * crashes Blender mid-render. */
+     * unguarded links lookup of "in" here throws std::out_of_range in that
+     * case and crashes Blender mid-render. */
     if (const auto link = node.links.find("in"); link != node.links.end()) {
       graph->connect(ctx.resolve_output(link->second), separate->input("Color"));
     }
@@ -1082,8 +1082,8 @@ bool lower_connect_color(const Node &node, const LowerContext &ctx)
     }
     /* `in` is legitimately a float4 LITERAL or a link -- lowering already
      * folds the literal onto the separate node and the alpha. Both lookups
-     * below were unconditional node.links.at("in"), which throws
-     * std::out_of_range on the literal case and crashes Blender mid-render
+     * below were unconditional unguarded links lookups of "in", which throw
+     * std::out_of_range on the literal case and crash Blender mid-render
      * (reproduced on ND_luminance_color4). */
     const auto in_link = node.links.find("in");
     if (in_link != node.links.end()) {
