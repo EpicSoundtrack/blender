@@ -75,6 +75,7 @@ if(WITH_USD)
     read_convert.cpp
     read_core.cpp
     read_geometric.cpp
+    read_gltf_textures.cpp
     read_math.cpp
     read_math_integer.cpp
     read_math_vector.cpp
