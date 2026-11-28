@@ -74,13 +74,33 @@ struct ReadContext {
 };
 
 /* The closure-graph walker's kind gate: the one category a surface-closure
- * operand may lower as (read_connected_surface_closure() refuses the other).
- * Moved here from usdshade_reader.cpp with the walker's per-NodeDef dispatch;
- * the walker spine, its membership gate surface_closure_kind() and the typed
- * closure-input readers stay there. */
+ * operand may lower as (the walker refuses the other). The walker spine, its
+ * membership gate surface_closure_kind() and the typed closure-input readers
+ * live in read_core.cpp (the SPLIT-PLAN step-15 carve-out). */
 enum class SurfaceClosureKind {
   BSDF,
   EDF,
+};
+
+/* A resolved VDF's coefficient bundle, in the absorption/scattering/
+ * anisotropy shape VolumeCoefficientsNode natively carries; `has_scattering`
+ * distinguishes "scattering is exactly zero" from "scattering may be
+ * non-zero" (read_core.cpp's read_vdf_coefficients needs it to decide
+ * whether two operands' anisotropy values can be honestly combined). */
+struct VdfCoefficients {
+  Color3Input absorption;
+  Color3Input scattering;
+  FloatInput anisotropy;
+  bool has_scattering = false;
+};
+
+/* A resolved volumeshader terminal: the VDF coefficient bundle plus the
+ * optional emission color ND_volume's 'edf' input contributes. Filled by
+ * core_resolve_volume_terminal_source() (read_core.cpp) for the volume
+ * terminal path in usdshade_reader.cpp. */
+struct VolumeTerminal {
+  VdfCoefficients coefficients;
+  Color3Input emission;
 };
 
 /* State the walker hands a per-NodeDef closure handler. The handler fills
@@ -524,10 +544,40 @@ bool core_read_constant_vector4_output(const pxr::UsdShadeShader &source,
 bool core_scalar_math_nodedef_default(const string &nodedef,
                                       const char *input_name,
                                       float *value);
-/* Closure-walker shared services (the definitions stay in
- * usdshade_reader.cpp with the walker spine: the generic-surface/terminal
- * readers still call them there). core_read_connected_surface_closure is the
- * walker itself, re-entered by the combinator handlers' recursion. */
+/* Endpoint/dot services for read_core.cpp's moved surfaces; the definitions
+ * stay in usdshade_reader.cpp with the identity-dot machinery and the
+ * composed-connection endpoint resolver they wrap. */
+bool core_resolve_connected_shader(const pxr::UsdShadeConnectableAPI &source,
+                                   const pxr::TfToken &source_name,
+                                   const pxr::UsdShadeAttributeType source_type,
+                                   const char *expected_id,
+                                   const pxr::SdfValueTypeName &expected_type,
+                                   pxr::UsdShadeShader *shader,
+                                   std::unordered_set<string> *active_endpoints,
+                                   int depth,
+                                   string *error_message,
+                                   const char *expected_output_name = "out",
+                                   pxr::UsdAttribute *literal_attribute = nullptr);
+bool core_dot_note_is_organizational(const pxr::UsdShadeInput &note);
+
+/* The volume terminal surface (read_core.cpp, step 15 — the phase3m P10.2
+ * deferral 2): resolves a volumeshader terminal source into the coefficient
+ * bundle plus emission; the only caller is usdshade_reader.cpp's volume
+ * terminal path. */
+bool core_resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
+                                         const pxr::TfToken &source_name,
+                                         const pxr::UsdShadeAttributeType source_type,
+                                         const pxr::SdfValueTypeName &expected_type,
+                                         Graph *graph,
+                                         int depth,
+                                         VolumeTerminal *result,
+                                         string *error_message);
+
+/* Closure-walker shared services (the definitions live in read_core.cpp with
+ * the walker spine since the step-15 carve-out; the generic-surface/terminal
+ * readers in usdshade_reader.cpp call them through these names).
+ * core_read_connected_surface_closure is the walker itself, re-entered by
+ * the combinator handlers' recursion. */
 bool core_read_connected_surface_closure(const pxr::UsdShadeInput &input,
                                          SurfaceClosureKind expected_kind,
                                          Graph *graph,

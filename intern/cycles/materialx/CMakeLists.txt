@@ -73,6 +73,7 @@ if(WITH_USD)
     read_color4.cpp
     read_conditionals.cpp
     read_convert.cpp
+    read_core.cpp
     read_geometric.cpp
     read_math.cpp
     read_math_integer.cpp
