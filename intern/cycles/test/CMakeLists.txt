@@ -36,6 +36,7 @@ set(SRC
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
+  lower_textures_test.cpp
   lower_triplanar_test.cpp
   materialx_graph_test.cpp
   materialx_principled_kernel_test.cpp
@@ -76,6 +77,7 @@ if(WITH_USD AND WITH_MATERIALX)
     read_ramps_test.cpp
     read_shapes2d_test.cpp
     read_registry_test.cpp
+    read_textures_test.cpp
     read_triplanar_test.cpp
   )
   list(APPEND LIB bf::dependencies::optional::usd bf::dependencies::optional::python)
