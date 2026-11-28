@@ -14,6 +14,7 @@
 CCL_NAMESPACE_BEGIN
 
 class ShaderGraph;
+class ShaderInput;
 class ShaderNode;
 class ShaderOutput;
 
@@ -203,6 +204,21 @@ class NodeDefRegistry {
  * functions declared in nodedef_families.h (deterministic order, no static
  * initializers). */
 const NodeDefRegistry &nodedef_registry();
+
+/* Shared lowering services for per-family files. Defined in graph.cpp,
+ * forwarding to its file-internal helpers (which stay there: the
+ * standard_surface and gltf surface-model lowerings consume them too); when a
+ * lower_core.cpp is carved out, the definitions move there and the `core_`
+ * forwarders dissolve into the real names. */
+
+/* Conty-Kulla sheen roughness -> Cycles microfiber roughness energy fit. */
+float core_sheen_conty_kulla_microfiber_roughness(float roughness);
+/* Graph form of the same fit for a linked sheen roughness:
+ * max(r, floor) -> ln -> multiply_add (clamped). */
+void core_connect_sheen_conty_kulla_roughness(ShaderGraph *graph,
+                                              const string &name,
+                                              ShaderOutput *roughness,
+                                              ShaderInput *target);
 
 }  // namespace materialx
 

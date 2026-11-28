@@ -12,6 +12,7 @@ set(INC_SYS
 set(SRC
   authority.cpp
   graph.cpp
+  lower_closures_leaf.cpp
   lower_color.cpp
   lower_color_transform.cpp
   lower_color4.cpp
