@@ -144,19 +144,24 @@ struct LowerContext {
 };
 
 struct NodeDefHandlers {
+  /* Every member defaults to nullptr so a default-initialized instance never
+   * carries an indeterminate pointer past the `handlers->X` dispatch guards. */
+
   /* Reject with `return false`, or accept. Replaces one validate() chain
    * branch (shared cross-node admission passes still run for every node). */
-  bool (*validate)(const Node &node, const ValidateContext &ctx);
+  bool (*validate)(const Node &node, const ValidateContext &ctx) = nullptr;
   /* Pass 1: create Cycles node(s), register them in ctx.lowered_nodes.
    * Replaces one lower_nodes() creation-pass branch. */
-  bool (*lower_create)(const Node &node, const LowerContext &ctx);
+  bool (*lower_create)(const Node &node, const LowerContext &ctx) = nullptr;
   /* Pass 2: wire node.links through ctx.resolve_output().
    * Replaces one lower_nodes() connection-pass branch. */
-  bool (*lower_connect)(const Node &node, const LowerContext &ctx);
+  bool (*lower_connect)(const Node &node, const LowerContext &ctx) = nullptr;
   /* Map a Link on this nodedef to the producing ShaderOutput. Replaces this
    * nodedef's lowered_output() branches; nullptr from the handler mirrors
    * the chains' trailing `return nullptr`. */
-  ShaderOutput *(*resolve_output)(const Link &link, const Node &source, const ResolveContext &ctx);
+  ShaderOutput *(*resolve_output)(const Link &link,
+                                  const Node &source,
+                                  const ResolveContext &ctx) = nullptr;
 };
 
 class NodeDefRegistry {

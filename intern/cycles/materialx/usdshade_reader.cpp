@@ -8437,7 +8437,7 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, emitted_shaders};
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
     if (!handlers->read(source_shader, nodedef, shader_path, Type::Vector4, ctx, result)) {
       return finish(false);
     }
@@ -13472,7 +13472,7 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, emitted_shaders};
+    const ReadContext ctx{graph, depth, error_message, emitted_shaders, active_shaders, nullptr};
     if (!handlers->read(source_shader, nodedef, shader_path, Type::Color4, ctx, result)) {
       return finish(false);
     }
@@ -16641,7 +16641,8 @@ bool read_color_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, nullptr};
+    const ReadContext ctx{
+        graph, depth, error_message, nullptr, active_shaders, emitted_color4_shaders};
     if (!handlers->read(source_shader, nodedef, shader_path, Type::Color3, ctx, result)) {
       return finish(false);
     }
@@ -21302,7 +21303,7 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, nullptr};
+    const ReadContext ctx{graph, depth, error_message, nullptr, active_shaders, nullptr};
     if (!handlers->read(source, nodedef, path, Type::Vector2, ctx, result)) {
       return finish(false);
     }
@@ -23160,7 +23161,11 @@ bool read_float_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, nullptr};
+    /* emitted_shaders stays nullptr here on purpose: the float chain carries
+     * the map but did not record at this dispatch position (phase3a handback
+     * delta 3), and the hook mirrors the chain it replaced. */
+    const ReadContext ctx{
+        graph, depth, error_message, nullptr, active_shaders, emitted_color4_shaders};
     if (!handlers->read(source, nodedef, shader_path, Type::Float, ctx, result)) {
       return finish(false);
     }
@@ -26137,7 +26142,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
-    const ReadContext ctx{graph, depth, error_message, nullptr};
+    const ReadContext ctx{graph, depth, error_message, nullptr, active_shaders, nullptr};
     if (!handlers->read(source, nodedef, path, Type::Vector3, ctx, result)) {
       return finish(false);
     }

@@ -34,9 +34,21 @@ struct ReadContext {
    * the chains that keep none at this dispatch position (today only the
    * color4 and vector4 chains record the produced node). */
   std::unordered_map<string, string> *emitted_shaders;
+  /* The calling typed chain's recursion/cycle guard. Every chain carries
+   * one; the dispatch hooks wire it through so a family handler that
+   * recurses into shared readers can honor it. */
+  std::unordered_set<string> *active_shaders;
+  /* The calling chain's color4 shader_path -> node-name memo, or nullptr
+   * for the chains that do not carry one at this dispatch position (today
+   * only the float and color3 chains do). */
+  std::unordered_map<string, string> *emitted_color4_shaders;
 };
 
 struct ReaderHandlers {
+  /* Every member defaults to nullptr so a default-initialized instance never
+   * carries an indeterminate pointer past the `handlers->read` dispatch
+   * guards. */
+
   /* Replaces one typed read_*_output() chain branch: admit and parse the
    * shader prim, append Node(s) to ctx.graph, set *result. `output_type` is
    * the calling chain's result type; a handler whose NodeDef fixes its own
@@ -47,7 +59,7 @@ struct ReaderHandlers {
                const string &shader_path,
                Type output_type,
                const ReadContext &ctx,
-               Link *result);
+               Link *result) = nullptr;
 };
 
 class ReaderRegistry {
