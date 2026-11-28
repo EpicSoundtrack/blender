@@ -76,6 +76,7 @@ if(WITH_USD)
     read_closures_leaf.cpp
     read_color.cpp
     read_color4.cpp
+    read_compositing.cpp
     read_conditionals.cpp
     read_convert.cpp
     read_convolution.cpp

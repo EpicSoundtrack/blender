@@ -19,6 +19,7 @@ void register_closures_lama_reader_nodedefs(ReaderRegistry &registry);
 void register_closures_leaf_reader_nodedefs(ReaderRegistry &registry);
 void register_color_reader_nodedefs(ReaderRegistry &registry);
 void register_color4_reader_nodedefs(ReaderRegistry &registry);
+void register_compositing_reader_nodedefs(ReaderRegistry &registry);
 void register_conditionals_reader_nodedefs(ReaderRegistry &registry);
 void register_convolution_reader_nodedefs(ReaderRegistry &registry);
 void register_convert_reader_nodedefs(ReaderRegistry &registry);

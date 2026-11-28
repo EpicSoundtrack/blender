@@ -168,41 +168,13 @@ constexpr const char *switch_vector3_i_id = "ND_switch_vector3I";
 constexpr const char *switch_vector4_i_id = "ND_switch_vector4I";
 constexpr const char *switch_matrix33_i_id = "ND_switch_matrix33I";
 constexpr const char *switch_matrix44_i_id = "ND_switch_matrix44I";
+/* The compositing family (mix, blends, burn/dodge, inside/outside) is
+ * reader-registered in read_compositing.cpp (step 16). These two ids STAY
+ * because the staying displacement-terminal mixer below synthesizes
+ * ND_mix_float / ND_mix_vector3 nodes into the IR for prims of another
+ * nodedef. */
 constexpr const char *mix_float_id = "ND_mix_float";
-constexpr const char *plus_float_id = "ND_plus_float";
-constexpr const char *minus_float_id = "ND_minus_float";
-constexpr const char *difference_float_id = "ND_difference_float";
-constexpr const char *burn_float_id = "ND_burn_float";
-constexpr const char *dodge_float_id = "ND_dodge_float";
-constexpr const char *screen_float_id = "ND_screen_float";
-constexpr const char *overlay_float_id = "ND_overlay_float";
-constexpr const char *mix_color3_id = "ND_mix_color3";
-constexpr const char *plus_color3_id = "ND_plus_color3";
-constexpr const char *minus_color3_id = "ND_minus_color3";
-constexpr const char *difference_color3_id = "ND_difference_color3";
-constexpr const char *burn_color3_id = "ND_burn_color3";
-constexpr const char *dodge_color3_id = "ND_dodge_color3";
-constexpr const char *screen_color3_id = "ND_screen_color3";
-constexpr const char *overlay_color3_id = "ND_overlay_color3";
-constexpr const char *mix_color3_color3_id = "ND_mix_color3_color3";
-/* MaterialX stdlib_defs.mtlx compositing mix siblings (ND_mix_color4*,
- * ND_mix_vector2*, ND_mix_vector3_vector3) use the same input contract as
- * the existing mix_color3 family; genosl/stdlib_genosl_impl.mtlx maps them
- * to sourcecode="mix({{bg}}, {{fg}}, {{mix}})". */
-constexpr const char *mix_vector2_id = "ND_mix_vector2";
-constexpr const char *mix_vector2_vector2_id = "ND_mix_vector2_vector2";
 constexpr const char *mix_vector3_id = "ND_mix_vector3";
-constexpr const char *mix_vector3_vector3_id = "ND_mix_vector3_vector3";
-/* MaterialX stdlib_defs.mtlx compositing vector4 mix siblings use Float4
- * operands/factor and genosl/stdlib_genosl_impl.mtlx implements mix(bg, fg, mix). */
-constexpr const char *mix_vector4_id = "ND_mix_vector4";
-constexpr const char *mix_vector4_vector4_id = "ND_mix_vector4_vector4";
-/* MaterialX stdlib_defs.mtlx compositing mask nodes: inside = in * mask,
- * outside = in * (1 - mask), for float/color3/color4. */
-constexpr const char *inside_float_id = "ND_inside_float";
-constexpr const char *outside_float_id = "ND_outside_float";
-constexpr const char *inside_color3_id = "ND_inside_color3";
-constexpr const char *outside_color3_id = "ND_outside_color3";
 constexpr const char *divide_float_id = "ND_divide_float";
 constexpr const char *atan2_float_id = "ND_atan2_float";
 /* MaterialX stdlib_defs.mtlx declares ND_safepower_float and stdlib_ng.mtlx
@@ -2420,22 +2392,8 @@ bool logical_boolean_is_unary(const string &nodedef)
   return nodedef == logical_not_id;
 }
 
-bool is_inside_outside_float(const string &nodedef)
-{
-  return nodedef == inside_float_id || nodedef == outside_float_id;
-}
 
-bool is_inside_outside_color3(const string &nodedef)
-{
-  return nodedef == inside_color3_id || nodedef == outside_color3_id;
-}
 
-bool is_color_blend(const string &nodedef)
-{
-  return nodedef == plus_color3_id || nodedef == minus_color3_id ||
-         nodedef == difference_color3_id || nodedef == burn_color3_id ||
-         nodedef == dodge_color3_id || nodedef == screen_color3_id || nodedef == overlay_color3_id;
-}
 
 bool is_color_unary_math(const string &nodedef)
 {
@@ -3417,104 +3375,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (nodedef == mix_vector4_id || nodedef == mix_vector4_vector4_id) {
-    const bool vector_factor = nodedef == mix_vector4_vector4_id;
-    Node mix;
-    mix.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    mix.nodedef = nodedef;
-    for (const char *input_name : {"bg", "fg"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(input_name));
-      if (!operand) {
-        mix.vector4_inputs[input_name] = zero_float4();
-        continue;
-      }
-      if (operand.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-        set_error(error_message, nodedef + " requires vector4 input '" + input_name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_vector4_output(
-                operand, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        mix.links[input_name] = link;
-      }
-      else {
-        pxr::GfVec4f value;
-        if (!operand.Get(&value) || !color4_is_finite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected vector4 input '" +
-                        input_name + "'");
-          return finish(false);
-        }
-        mix.vector4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
-      }
-    }
-    const pxr::UsdShadeInput factor = source_shader.GetInput(pxr::TfToken("mix"));
-    if (!factor) {
-      if (vector_factor) {
-        mix.vector4_inputs["mix"] = zero_float4();
-      }
-      else {
-        mix.inputs["mix"] = 0.0f;
-      }
-    }
-    else if (factor.GetTypeName() !=
-             (vector_factor ? pxr::SdfValueTypeNames->Float4 : pxr::SdfValueTypeNames->Float))
-    {
-      set_error(error_message,
-                nodedef + " requires " + string(vector_factor ? "vector4" : "float") +
-                    " input 'mix'");
-      return finish(false);
-    }
-    else if (factor.HasConnectedSource()) {
-      Link link;
-      if (vector_factor) {
-        if (!read_vector4_output(
-                factor, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-      }
-      else {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        if (!read_float_output(factor,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-      }
-      mix.links["mix"] = link;
-    }
-    else if (vector_factor) {
-      pxr::GfVec4f value;
-      if (!factor.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected vector4 input 'mix'");
-        return finish(false);
-      }
-      mix.vector4_inputs["mix"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    else if (!factor.Get(&mix.inputs["mix"]) || !std::isfinite(mix.inputs["mix"])) {
-      set_error(error_message,
-                nodedef + " requires literal finite or connected float input 'mix'");
-      return finish(false);
-    }
-    mix.outputs["out"] = Type::Vector4;
-    *result = {mix.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, mix.name);
-    graph->nodes.push_back(std::move(mix));
-    return finish(true);
-  }
 
 
 
@@ -4612,162 +4472,7 @@ bool read_color_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (is_color_blend(nodedef) || nodedef == mix_color3_id || nodedef == mix_color3_color3_id) {
-    const bool color_factor = nodedef == mix_color3_color3_id;
-    Node mix;
-    mix.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    mix.nodedef = nodedef;
-    for (const char *name : {"bg", "fg"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-        set_error(error_message, nodedef + " requires color3 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_color_output(operand,
-                               graph,
-                               &link,
-                               active_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message,
-                               emitted_float_shaders))
-          return finish(false);
-        mix.links[name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!operand.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal or connected color3 input '" + name + "'");
-          return finish(false);
-        }
-        mix.color3_inputs[name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    const pxr::UsdShadeInput factor = source_shader.GetInput(pxr::TfToken("mix"));
-    if (!factor || factor.GetTypeName() != (color_factor ? pxr::SdfValueTypeNames->Color3f :
-                                                           pxr::SdfValueTypeNames->Float))
-    {
-      set_error(error_message,
-                nodedef + " requires " + string(color_factor ? "color3" : "float") +
-                    " input 'mix'");
-      return finish(false);
-    }
-    if (factor.HasConnectedSource()) {
-      Link link;
-      if (color_factor) {
-        if (!read_color_output(factor,
-                               graph,
-                               &link,
-                               active_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message,
-                               emitted_float_shaders))
-        {
-          return finish(false);
-        }
-      }
-      else {
-        std::unordered_map<string, string> local_emitted_float_shaders;
-        if (!read_float_output(factor,
-                               graph,
-                               &link,
-                               active_shaders,
-                               emitted_float_shaders ? emitted_float_shaders :
-                                                       &local_emitted_float_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-      }
-      mix.links["mix"] = link;
-    }
-    else if (color_factor) {
-      pxr::GfVec3f value;
-      if (!factor.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message, nodedef + " requires literal or connected color3 input 'mix'");
-        return finish(false);
-      }
-      mix.color3_inputs["mix"] = make_float3(value[0], value[1], value[2]);
-    }
-    else {
-      float value;
-      if (!factor.Get(&value) || !std::isfinite(value)) {
-        set_error(error_message, nodedef + " requires literal or connected float input 'mix'");
-        return finish(false);
-      }
-      mix.inputs["mix"] = value;
-    }
-    mix.outputs["out"] = Type::Color3;
-    *result = {mix.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(mix));
-    return finish(true);
-  }
 
-  if (is_inside_outside_color3(nodedef)) {
-    Node mask_node;
-    mask_node.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    mask_node.nodedef = nodedef;
-    const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-      set_error(error_message, nodedef + " requires color3 input 'in'");
-      return finish(false);
-    }
-    if (value_input.HasConnectedSource()) {
-      if (!read_color_output(value_input,
-                             graph,
-                             &mask_node.links["in"],
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message,
-                             emitted_float_shaders))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      pxr::GfVec3f value;
-      if (!value_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color3 input 'in'");
-        return finish(false);
-      }
-      mask_node.color3_inputs["in"] = make_float3(value[0], value[1], value[2]);
-    }
-    std::unordered_map<string, string> local_emitted_float_shaders;
-    if (!read_float_operand(source_shader,
-                            nodedef,
-                            "mask",
-                            graph,
-                            &mask_node,
-                            active_shaders,
-                            emitted_float_shaders ? emitted_float_shaders :
-                                                    &local_emitted_float_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-    mask_node.outputs["out"] = Type::Color3;
-    *result = {mask_node.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(mask_node));
-    return finish(true);
-  }
 
 
 
@@ -7525,81 +7230,10 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == mix_vector2_id || nodedef == mix_vector2_vector2_id) {
-    const bool vector_factor = nodedef == mix_vector2_vector2_id;
-    for (const char *name : {"bg", "fg"}) {
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-        set_error(error_message, nodedef + " requires vector2 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_vector2_output(operand, graph, &link, active_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else {
-        pxr::GfVec2f value;
-        if (!operand.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected vector2 input '" + name +
-                        "'");
-          return finish(false);
-        }
-        node.vector2_inputs[name] = make_float2(value[0], value[1]);
-      }
-    }
-    const pxr::UsdShadeInput factor = source.GetInput(pxr::TfToken("mix"));
-    if (!factor || factor.GetTypeName() != (vector_factor ? pxr::SdfValueTypeNames->Float2 :
-                                                            pxr::SdfValueTypeNames->Float))
-    {
-      set_error(error_message,
-                nodedef + " requires " + string(vector_factor ? "vector2" : "float") +
-                    " input 'mix'");
-      return finish(false);
-    }
-    if (factor.HasConnectedSource()) {
-      Link link;
-      if (vector_factor) {
-        if (!read_vector2_output(factor, graph, &link, active_shaders, depth + 1, error_message)) {
-          return finish(false);
-        }
-      }
-      else {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        if (!read_float_output(factor,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-      }
-      node.links["mix"] = link;
-    }
-    else if (vector_factor) {
-      pxr::GfVec2f value;
-      if (!factor.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected vector2 input 'mix'");
-        return finish(false);
-      }
-      node.vector2_inputs["mix"] = make_float2(value[0], value[1]);
-    }
-    else if (!factor.Get(&node.inputs["mix"]) || !std::isfinite(node.inputs["mix"])) {
-      set_error(error_message,
-                nodedef + " requires literal finite or connected float input 'mix'");
-      return finish(false);
-    }
-  }
-  else {
+  /* Every arm of this chain is registered now (step 16); an unregistered
+   * vector2 id fails closed here exactly as the chain's trailing rejection
+   * always did. */
+  {
     set_error(error_message,
               string("MaterialX texcoord requires a supported vector2 node, got ") + nodedef);
     return finish(false);
@@ -7705,62 +7339,10 @@ bool read_float_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (nodedef == mix_float_id || nodedef == plus_float_id || nodedef == minus_float_id ||
-           nodedef == difference_float_id || nodedef == burn_float_id ||
-           nodedef == dodge_float_id || nodedef == screen_float_id || nodedef == overlay_float_id)
+  /* Every arm of the chain's recorded else-if section is registered now
+   * (step 16); an unregistered float id fails closed here exactly as the
+   * section's trailing rejection always did. */
   {
-    if (!read_float_operand(source,
-                            nodedef,
-                            "bg",
-                            graph,
-                            &node,
-                            active_shaders,
-                            emitted_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message) ||
-        !read_float_operand(source,
-                            nodedef,
-                            "fg",
-                            graph,
-                            &node,
-                            active_shaders,
-                            emitted_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message) ||
-        !read_float_operand(source,
-                            nodedef,
-                            "mix",
-                            graph,
-                            &node,
-                            active_shaders,
-                            emitted_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_inside_outside_float(nodedef)) {
-    for (const char *input_name : {"in", "mask"}) {
-      if (!read_float_operand(source,
-                              nodedef,
-                              input_name,
-                              graph,
-                              &node,
-                              active_shaders,
-                              emitted_shaders,
-                              emitted_color4_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-  else {
     set_error(error_message,
               string("MaterialX float input requires a supported float node, got ") + nodedef);
     return finish(false);
@@ -8198,57 +7780,12 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == mix_vector3_id || nodedef == mix_vector3_vector3_id) {
-    const bool vector_factor = nodedef == mix_vector3_vector3_id;
-    for (const char *input_name : {"bg", "fg"}) {
-      if (!read_vector3_operand(
-              source, nodedef, input_name, graph, &node, active_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (vector_factor) {
-      if (!read_vector3_operand(
-              source, nodedef, "mix", graph, &node, active_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      const pxr::UsdShadeInput factor = source.GetInput(pxr::TfToken("mix"));
-      if (!factor || factor.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input 'mix'");
-        return finish(false);
-      }
-      if (composed_connection_count(factor.GetAttr()) != 0) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link source_link;
-        if (!read_float_output(factor,
-                               graph,
-                               &source_link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links["mix"] = source_link;
-      }
-      else if (!factor.Get(&node.inputs["mix"]) || !std::isfinite(node.inputs["mix"])) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected float input 'mix'");
-        return finish(false);
-      }
-    }
-  }
   /* ND_bump_vector3 is a geometric-nodegroup id, but its reader is
    * read_default_basis_bump_output(), a shared service of the
    * surface-terminal readers that needs this chain's input/manifest
    * selection locals, which the registry hook cannot pass. The id stays
    * unregistered and this branch keeps dispatching it unchanged. */
-  else if (nodedef == bump_vector3_id) {
+  if (nodedef == bump_vector3_id) {
     /* stdlib_ng.mtlx NG_bump_vector3 is normalmap(heighttonormal(height),
      * scale) with the default Nworld/Tworld/Bworld basis -- not Cycles'
      * BumpNode. read_default_basis_bump_output() lowers exactly that graph

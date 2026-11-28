@@ -43,6 +43,7 @@ const ReaderRegistry &reader_registry()
     register_closures_leaf_reader_nodedefs(built);
     register_color_reader_nodedefs(built);
     register_color4_reader_nodedefs(built);
+    register_compositing_reader_nodedefs(built);
     register_conditionals_reader_nodedefs(built);
     register_convolution_reader_nodedefs(built);
     register_convert_reader_nodedefs(built);
