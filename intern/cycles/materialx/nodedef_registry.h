@@ -13,6 +13,7 @@
 
 CCL_NAMESPACE_BEGIN
 
+class PrincipledBsdfNode;
 class ShaderGraph;
 class ShaderInput;
 class ShaderNode;
@@ -58,6 +59,12 @@ struct ResolveContext {
  * exactly as for a chain-branch rejection. */
 struct ValidateContext {
   const unordered_map<string, const Node *> &nodes_by_name;
+  /* The MaterialX source graph under validation (deliberate context
+   * extension, phase3n: standard_surface's admission consults the graph's
+   * SurfaceShader consumer set and terminal state, which no pre-existing
+   * member could express — the validate-side mirror of
+   * LowerContext::source_graph). */
+  const Graph *source_graph = nullptr;
 
   template<class Map>
   static const typename Map::mapped_type *find(const Map &map, const string &key)
@@ -81,6 +88,10 @@ struct ValidateContext {
    * the non-color-colorspace probe and lower_nodes' rejected-image
    * diagnostic read it for nodes of any nodedef). */
   string image_controls_error(const Node &node) const;
+  /* Forward to graph.cpp's surface_shader_node_has_surface_shader_consumer()
+   * over source_graph (the validate-side twin of
+   * LowerContext::surface_shader_consumer). */
+  bool surface_shader_consumer(const string &node_name) const;
 };
 
 /* State available to family lower_create / lower_connect handlers. A handler
@@ -97,6 +108,13 @@ struct LowerContext {
    * the source graph's consumer set through surface_shader_consumer() below,
    * which no pre-existing member could express). */
   const Graph *source_graph = nullptr;
+  /* lower_nodes()'s cross-pass standard_surface base map (deliberate context
+   * extension, phase3n): the standard_surface create hook records the
+   * Principled base here and the connect hook reads it back. lowered_nodes
+   * cannot express the link — the base is registered there under a
+   * collision-suffixed ".standard_surface_base" name, while this map is
+   * keyed by the source node's own name. */
+  unordered_map<string, PrincipledBsdfNode *> *standard_surface_bases = nullptr;
 
   bool fail(const string &reason) const
   {
@@ -215,10 +233,10 @@ class NodeDefRegistry {
 const NodeDefRegistry &nodedef_registry();
 
 /* Shared lowering services for per-family files. Defined in graph.cpp,
- * forwarding to its file-internal helpers (which stay there: the
- * standard_surface and gltf surface-model lowerings consume them too); when a
- * lower_core.cpp is carved out, the definitions move there and the `core_`
- * forwarders dissolve into the real names. */
+ * forwarding to its file-internal helpers (which stay there: lowered_output's
+ * generic SurfaceShader section and the per-channel multiply_bsdfC post-pass
+ * still read them); when a lower_core.cpp is carved out, the definitions move
+ * there and the `core_` forwarders dissolve into the real names. */
 
 /* Conty-Kulla sheen roughness -> Cycles microfiber roughness energy fit. */
 float core_sheen_conty_kulla_microfiber_roughness(float roughness);
