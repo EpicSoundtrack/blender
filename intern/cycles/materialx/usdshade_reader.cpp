@@ -709,25 +709,23 @@ constexpr const char *uniform_edf_id = "ND_uniform_edf";
  * layering and generalized/iridescent Fresnel variants remain rejected below.
  *
  * The LAMA closure arms moved with the closure family as one unit:
- * read_connected_surface_closure() now dispatches per NodeDef through
- * ReaderHandlers::read_surface_closure (the LAMA leaf arm lives in
- * read_closures_lama.cpp; the edf/mix/add arms, fused with their non-LAMA
- * closure twins, in read_closures_combine.cpp). These id constants stay for
- * the walker spine's six-id is_lama_leaf_bsdf / surface_closure_kind gates
- * and for read_usdshade_graph()'s terminal enumerator, whose
- * ND_lama_surface locals and atomic commit path remain function-local state
- * no context can express (P10.2; owner: the read_core carve-out, step 15). */
+ * read_connected_surface_closure() (read_core.cpp since the step-15 carve)
+ * dispatches per NodeDef through ReaderHandlers::read_surface_closure (the
+ * LAMA leaf arm lives in read_closures_lama.cpp; the edf/mix/add arms, fused
+ * with their non-LAMA closure twins, in read_closures_combine.cpp). These id
+ * constants stay for this file's thin_walled_invariant_bsdf membership and
+ * for read_usdshade_graph()'s terminal enumerator, whose ND_lama_surface
+ * locals and atomic commit path remain function-local state no context can
+ * express (P10.2; re-measured by step 15: the per-id portions do not
+ * separate while the atomic-commit discipline holds, see the terminal-reader
+ * annotation below). read_core.cpp carries its own copies for the walker
+ * gates. */
 constexpr const char *lama_diffuse_id = "ND_lama_diffuse";
 constexpr const char *lama_translucent_id = "ND_lama_translucent";
-constexpr const char *lama_emission_id = "ND_lama_emission";
-constexpr const char *lama_sss_id = "ND_lama_sss";
 constexpr const char *lama_sheen_id = "ND_lama_sheen";
 constexpr const char *lama_conductor_id = "ND_lama_conductor";
-constexpr const char *lama_iridescence_id = "ND_lama_iridescence";
 constexpr const char *lama_add_bsdf_id = "ND_lama_add_bsdf";
-constexpr const char *lama_add_edf_id = "ND_lama_add_edf";
 constexpr const char *lama_mix_bsdf_id = "ND_lama_mix_bsdf";
-constexpr const char *lama_mix_edf_id = "ND_lama_mix_edf";
 /* Closure combinator lowering: VDF-typed combinators over the
  * absorption_vdf/anisotropic_vdf leaves above. See read_vdf_coefficients()
  * for the real native mapping and its honest limits. */
@@ -10045,11 +10043,15 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     *result = bump_result;
     return finish(true);
   }
-  /* The normalmap reader branch STAYS with the bump branch above: it calls
-   * read_normalmap_output with the vector3 chain's `input`/`selected`
-   * prologue locals, which the registry hook cannot pass. Its lowering also
-   * stays (create/connect share lower_nodes()-local NormalMapScaleNodes
-   * state); both are deferred to the lower_core carve-out (step 15). */
+  /* The normalmap reader branch STAYS with the bump branch above
+   * (re-measured by step 15): it calls read_normalmap_output with the
+   * vector3 chain's raw `input`/`selected` caller arguments - the
+   * pre-resolution consumer attribute surface, which ReadContext
+   * deliberately does not expose (handing it to handlers would open a
+   * parallel source-resolution channel). The pair's LOWERING registered from
+   * lower_core.cpp (step 15, LowerContext::normalmap_scale_nodes); this
+   * reader branch's carve needs a raw-input context design beyond
+   * Phase 3.1. */
   else if (nodedef == normalmap_float_id || nodedef == normalmap_vector2_id) {
     /* ND_normalmap_float was previously only reachable as the direct source of
      * an OpenPBR normal/coat_normal terminal input (read_normal_terminal_input);
@@ -11294,7 +11296,13 @@ bool read_light_terminal(const pxr::UsdShadeMaterial &material,
   return true;
 }
 
-/* STAYS (phase3n, P10.2 deferral; owner: the read_core carve-out, step 15):
+/* STAYS (phase3n P10.2 deferral; re-measured by step 15, which ruled it a
+ * standing deferral: carving the per-model portions would either break the
+ * enumerator's atomic-commit discipline - one function must see every
+ * candidate terminal before committing - or invent a per-NodeDef terminal
+ * dispatch surface, a new god-to-family seam of the class P10.1 forbids, and
+ * relocating the readers without registration would only re-pot god mass.
+ * Owner: the post-3.1 terminal-dispatch design.):
  * the surface-model TERMINAL readers below — the is_supported_*_input
  * admission sets, the standard_surface default/inspect helpers, the typed
  * connect/require input readers, open_pbr_nodedef_document and
