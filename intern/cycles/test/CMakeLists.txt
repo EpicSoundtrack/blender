@@ -45,6 +45,7 @@ set(SRC
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
+  lower_surface_test.cpp
   lower_switch_test.cpp
   lower_textures_test.cpp
   lower_triplanar_test.cpp
@@ -95,6 +96,7 @@ if(WITH_USD AND WITH_MATERIALX)
     read_ramps_test.cpp
     read_shapes2d_test.cpp
     read_registry_test.cpp
+    read_surface_test.cpp
     read_textures_test.cpp
     read_triplanar_test.cpp
     read_vector_test.cpp
