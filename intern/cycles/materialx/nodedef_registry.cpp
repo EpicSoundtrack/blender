@@ -39,11 +39,14 @@ const NodeDefRegistry &nodedef_registry()
     /* Explicit per-family registration, one call per family file. */
     register_color_nodedefs(built);
     register_color_transform_nodedefs(built);
+    register_conditionals_nodedefs(built);
+    register_conditionals_predicate_nodedefs(built);
     register_geometric_nodedefs(built);
     register_noise_nodedefs(built);
     register_ramps_nodedefs(built);
     register_shapes2d_nodedefs(built);
     register_shapes2d_tiled_nodedefs(built);
+    register_switch_nodedefs(built);
     register_textures_nodedefs(built);
     register_textures_hextiled_nodedefs(built);
     register_triplanar_nodedefs(built);

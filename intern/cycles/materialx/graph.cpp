@@ -3171,6 +3171,16 @@ Type exact_color_burn_dodge_type(const string &nodedef)
   return nodedef == burn_color4_id || nodedef == dodge_color4_id ? Type::Color4 : Type::Color3;
 }
 
+/* The conditionals/switch family lowers in lower_conditionals.cpp,
+ * lower_conditionals_predicate.cpp and lower_switch.cpp (which carry their
+ * own copies of these predicates, the output-type maps, the condition-value
+ * folds, the switch selector helpers and the matrix encoders). The originals
+ * below STAY because shared code inspects nodes of any nodedef through them:
+ * matrix44_node_value() folds family producers while evaluating matrix
+ * consumers, the float4/vector4 literal-payload admission allow-lists run
+ * before the validate hook for every node, and the extract/convert_color4
+ * and normalmap neighbor allow-lists check producers. The family id
+ * constants stay with them. */
 bool is_float_conditional(const string &nodedef)
 {
   return nodedef == ifgreater_float_id || nodedef == ifgreatereq_float_id ||
@@ -3802,103 +3812,6 @@ bool is_conditional_with_integer_predicate_eq(const string &nodedef)
          nodedef == ifgreatereq_matrix44_i_id || nodedef == ifgreatereq_boolean_i_id;
 }
 
-/* Integer-predicate conditionals whose result mixes its arms by the condition
- * scalar, so the condition may be a runtime comparison of connected operands. */
-bool integer_predicate_accepts_runtime_condition(const Type output_type)
-{
-  return output_type == Type::Float || output_type == Type::Color3 ||
-         output_type == Type::Color4 || output_type == Type::Vector2 ||
-         output_type == Type::Vector3 || output_type == Type::Vector4;
-}
-
-/* Batch 30: an Integer-output integer predicate (ND_if*_integerI etc.) with a
- * connected or private-word predicate operand. Its literal Integer arms are
- * selected at shader evaluation on the ".float" route (in2 + condition *
- * (in1 - in2), exact for |arm| < 2^24 since condition is exactly 0 or 1). */
-bool integer_predicate_accepts_runtime_integer_result(const Type output_type)
-{
-  return output_type == Type::Integer;
-}
-
-/* Batch 37: a Boolean-output integer predicate (ND_if*_booleanI) with a connected
- * or private-word predicate operand. Its result is the runtime condition itself
- * (exactly 0 or 1) on the ".float" route consumed by Boolean links. */
-bool integer_predicate_accepts_runtime_boolean_result(const Type output_type)
-{
-  return output_type == Type::Boolean;
-}
-
-/* Batch 13: number of integer predicate operands carried as the add-on's
- * private exact Int32 word attribute ("mx_private_words_value1/2"). */
-size_t integer_predicate_private_words(const Node &node)
-{
-  return size_t(node.string_inputs.contains("mx_private_words_value1")) +
-         size_t(node.string_inputs.contains("mx_private_words_value2"));
-}
-
-/* Exact decimal Int32 ("-2147483648" .. "2147483647", no padding or sign on 0). */
-bool integer_private_fallback_value(const string &text, int *value)
-{
-  if (text.empty() || text.size() > 11) {
-    return false;
-  }
-  size_t index = text[0] == '-' ? 1 : 0;
-  if (index == text.size() || (text[index] == '0' && text.size() != 1)) {
-    return false;
-  }
-  int64_t result = 0;
-  for (; index < text.size(); index++) {
-    if (text[index] < '0' || text[index] > '9') {
-      return false;
-    }
-    result = result * 10 + (text[index] - '0');
-  }
-  result = text[0] == '-' ? -result : result;
-  if (result < INT32_MIN || result > INT32_MAX) {
-    return false;
-  }
-  *value = int(result);
-  return true;
-}
-
-bool integer_predicate_private_words_descriptor_valid(const Node &node)
-{
-  const size_t words = integer_predicate_private_words(node);
-  const auto exact_sha = [&](const char *key) {
-    const auto value = node.string_inputs.find(key);
-    return value != node.string_inputs.end() && value->second.size() == 64 &&
-           std::all_of(value->second.begin(), value->second.end(), [](const char c) {
-             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-           });
-  };
-  /* Batch 31: at most one absent-attribute fallback per word operand, an
-   * exact Int32 decimal or a nested reader's private word alias. */
-  size_t fallbacks = 0;
-  for (const char *operand : {"value1", "value2"}) {
-    const auto value = node.string_inputs.find(string("mx_private_fallback_value_") + operand);
-    const auto alias = node.string_inputs.find(string("mx_private_fallback_words_") + operand);
-    if (value == node.string_inputs.end() && alias == node.string_inputs.end()) {
-      continue;
-    }
-    if ((value != node.string_inputs.end() && alias != node.string_inputs.end()) ||
-        !node.string_inputs.contains(string("mx_private_words_") + operand))
-    {
-      return false;
-    }
-    if (value != node.string_inputs.end()) {
-      int parsed = 0;
-      if (!integer_private_fallback_value(value->second, &parsed)) {
-        return false;
-      }
-    }
-    else if (alias->second.rfind("__mx_private_i32_words_", 0) != 0) {
-      return false;
-    }
-    fallbacks++;
-  }
-  return words >= 1 && words <= 2 && node.string_inputs.size() == 2 + 2 * words + fallbacks &&
-         exact_sha("mx_public_graph_sha256") && exact_sha("mx_projection_descriptor_sha256");
-}
 
 /* Exact Int32 -> (high, low) 16-bit words; high = floor(v / 65536), low in
  * [0, 65535]; both are exact in Float32. */
@@ -6157,150 +6070,6 @@ bool is_randomfloat(const string &nodedef)
   return nodedef == randomfloat_float_id || nodedef == randomfloat_integer_id;
 }
 
-void lower_literal_switch(const Node &node,
-                          ShaderGraph *graph,
-                          unordered_map<string, ShaderNode *> *lowered_nodes)
-{
-  const Type output_type = switch_output_type(node.nodedef);
-  const bool integer_selector = switch_uses_integer_selector(node.nodedef);
-  const int selected = integer_selector ?
-                           selected_switch_input_index_from_integer(node.int_inputs.at("which")) :
-                           selected_switch_input_index_from_float(node.inputs.at("which"));
-  const bool zero_selected = selected == 0;
-  const string selected_name = zero_selected ? string() : switch_input_name(selected);
-
-  if (output_type == Type::Float) {
-    if (!zero_selected && node.links.contains(selected_name)) {
-      MathNode *value = graph->create_node<MathNode>();
-      value->set_math_type(NODE_MATH_ADD);
-      value->set_value2(0.0f);
-      value->name = node.name;
-      lowered_nodes->emplace(node.name, value);
-    }
-    else {
-      ValueNode *value = graph->create_node<ValueNode>();
-      value->set_value(zero_selected ? 0.0f : node.inputs.at(selected_name));
-      value->name = node.name;
-      lowered_nodes->emplace(node.name, value);
-    }
-    return;
-  }
-  if (output_type == Type::Color3) {
-    if (!zero_selected && node.links.contains(selected_name)) {
-      MixNode *color = graph->create_node<MixNode>();
-      color->set_mix_type(NODE_MIX_BLEND);
-      color->set_fac(1.0f);
-      color->name = node.name;
-      lowered_nodes->emplace(node.name, color);
-    }
-    else {
-      ColorNode *color = graph->create_node<ColorNode>();
-      color->set_value(zero_selected ? zero_float3() : node.color3_inputs.at(selected_name));
-      color->name = node.name;
-      lowered_nodes->emplace(node.name, color);
-    }
-    return;
-  }
-  if (output_type == Type::Color4) {
-    if (!zero_selected && node.links.contains(selected_name)) {
-      MixNode *color = graph->create_node<MixNode>();
-      color->set_mix_type(NODE_MIX_BLEND);
-      color->set_fac(1.0f);
-      MathNode *alpha = graph->create_node<MathNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_math_type(NODE_MATH_ADD);
-      alpha->set_value2(0.0f);
-      lowered_nodes->emplace(alpha->name, alpha);
-      color->name = node.name;
-      lowered_nodes->emplace(node.name, color);
-      return;
-    }
-    const float4 value = zero_selected ? zero_float4() : node.float4_inputs.at(selected_name);
-    CombineColorNode *color = graph->create_node<CombineColorNode>();
-    color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-    color->set_r(value.x);
-    color->set_g(value.y);
-    color->set_b(value.z);
-    MathNode *alpha = graph->create_node<MathNode>();
-    alpha->name = node.name + ".Alpha";
-    alpha->set_math_type(NODE_MATH_ADD);
-    alpha->set_value1(value.w);
-    alpha->set_value2(0.0f);
-    lowered_nodes->emplace(alpha->name, alpha);
-    color->name = node.name;
-    lowered_nodes->emplace(node.name, color);
-    return;
-  }
-  if (output_type == Type::Vector2 || output_type == Type::Vector3 || output_type == Type::Vector4)
-  {
-    if (!zero_selected && node.links.contains(selected_name)) {
-      VectorMathNode *vector = graph->create_node<VectorMathNode>();
-      vector->name = node.name;
-      vector->set_math_type(NODE_VECTOR_MATH_ADD);
-      vector->set_vector2(zero_float3());
-      if (output_type == Type::Vector4) {
-        MathNode *w = graph->create_node<MathNode>();
-        w->name = node.name + ".W";
-        w->set_math_type(NODE_MATH_ADD);
-        w->set_value2(0.0f);
-        lowered_nodes->emplace(w->name, w);
-      }
-      lowered_nodes->emplace(node.name, vector);
-      return;
-    }
-    const float3 vector =
-        output_type == Type::Vector2 ?
-            (zero_selected ? zero_float3() :
-                             make_float3(node.vector2_inputs.at(selected_name), 0.0f)) :
-        output_type == Type::Vector3 ?
-            (zero_selected ? zero_float3() : node.vector3_inputs.at(selected_name)) :
-            (zero_selected ? zero_float3() : make_float3(node.vector4_inputs.at(selected_name)));
-    CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-    combine->set_x(vector.x);
-    combine->set_y(vector.y);
-    combine->set_z(vector.z);
-    if (output_type == Type::Vector4) {
-      const float4 value = zero_selected ? zero_float4() : node.vector4_inputs.at(selected_name);
-      ValueNode *w = graph->create_node<ValueNode>();
-      w->name = node.name + ".W";
-      w->set_value(value.w);
-      lowered_nodes->emplace(w->name, w);
-    }
-    combine->name = node.name;
-    lowered_nodes->emplace(node.name, combine);
-    return;
-  }
-  TextureCoordinateNode *matrix = graph->create_node<TextureCoordinateNode>();
-  if (output_type == Type::Matrix33) {
-    const auto selected_value = node.matrix33_inputs.find(selected_name);
-    matrix->set_ob_tfm(transform_from_matrix33(
-        (zero_selected || selected_value == node.matrix33_inputs.end()) ?
-            std::array<float, 9>{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f} :
-            selected_value->second));
-  }
-  else {
-    matrix->set_ob_tfm(transform_from_matrix44(zero_selected ?
-                                                   std::array<float, 16>{0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         0.0f,
-                                                                         1.0f} :
-                                                   node.matrix44_inputs.at(selected_name)));
-  }
-  matrix->name = node.name;
-  lowered_nodes->emplace(node.name, matrix);
-}
 
 bool validate(const Graph &source,
               unordered_map<string, const Node *> *nodes_by_name,
@@ -6588,177 +6357,6 @@ bool validate(const Graph &source,
           !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
           !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
           !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-    if (is_switch(node.nodedef)) {
-      const Type output_type = switch_output_type(node.nodedef);
-      if (output_type == Type::Vector4) {
-        const bool integer_selector = switch_uses_integer_selector(node.nodedef);
-        const bool has_float_selector = node.inputs.contains("which");
-        const bool has_integer_selector = node.int_inputs.contains("which");
-        const int selected = integer_selector ?
-                                 (has_integer_selector ? selected_switch_input_index_from_integer(
-                                                             node.int_inputs.at("which")) :
-                                                         0) :
-                                 (has_float_selector ? selected_switch_input_index_from_float(
-                                                           node.inputs.at("which")) :
-                                                       0);
-        const bool zero_selected = selected == 0;
-        const string selected_name = zero_selected ? string() : switch_input_name(selected);
-        const auto selected_literal = zero_selected ? node.vector4_inputs.end() :
-                                                      node.vector4_inputs.find(selected_name);
-        const auto selected_link = zero_selected ? node.links.end() :
-                                                   node.links.find(selected_name);
-        if (has_float_selector == integer_selector || has_integer_selector != integer_selector ||
-            (has_float_selector && !std::isfinite(node.inputs.at("which"))) ||
-            (!zero_selected && (selected_literal == node.vector4_inputs.end()) ==
-                                   (selected_link == node.links.end())) ||
-            (selected_literal != node.vector4_inputs.end() &&
-             !finite_value(selected_literal->second)) ||
-            (selected_link != node.links.end() &&
-             !validate_link(selected_link->second, Type::Vector4, *nodes_by_name)) ||
-            node.outputs.size() != 1 || node.outputs.find("out") == node.outputs.end() ||
-            node.outputs.at("out") != Type::Vector4 ||
-            node.inputs.size() != size_t(has_float_selector) ||
-            node.int_inputs.size() != size_t(has_integer_selector) ||
-            !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-            !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-            node.vector4_inputs.size() != size_t(selected_literal != node.vector4_inputs.end()) ||
-            node.links.size() != size_t(selected_link != node.links.end()) ||
-            !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-            !node.string_inputs.empty() || !node.asset_inputs.empty())
-        {
-          return false;
-        }
-        continue;
-      }
-      const bool integer_selector = switch_uses_integer_selector(node.nodedef);
-      const bool has_float_selector = node.inputs.contains("which");
-      const bool has_integer_selector = node.int_inputs.contains("which");
-      if (has_float_selector == integer_selector || has_integer_selector != integer_selector ||
-          (has_float_selector && !std::isfinite(node.inputs.at("which"))) ||
-          node.outputs.size() != 1 || node.outputs.find("out") == node.outputs.end() ||
-          node.outputs.at("out") != output_type || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      const auto valid_float = [&](const char *name) {
-        return node.inputs.contains(name) && std::isfinite(node.inputs.at(name));
-      };
-      const auto valid_color3 = [&](const char *name) {
-        return node.color3_inputs.contains(name) && finite_value(node.color3_inputs.at(name));
-      };
-      const auto valid_color4 = [&](const char *name) {
-        return node.float4_inputs.contains(name) && finite_value(node.float4_inputs.at(name));
-      };
-      const auto valid_vector2 = [&](const char *name) {
-        return node.vector2_inputs.contains(name) && finite_value(node.vector2_inputs.at(name));
-      };
-      const auto valid_vector3 = [&](const char *name) {
-        return node.vector3_inputs.contains(name) && finite_value(node.vector3_inputs.at(name));
-      };
-      const auto valid_vector4 = [&](const char *name) {
-        return node.vector4_inputs.contains(name) && finite_value(node.vector4_inputs.at(name));
-      };
-      const auto valid_matrix33 = [&](const char *name) {
-        const auto value = node.matrix33_inputs.find(name);
-        return value != node.matrix33_inputs.end() &&
-               std::all_of(value->second.begin(), value->second.end(), [](const float component) {
-                 return std::isfinite(component);
-               });
-      };
-      const auto valid_matrix44 = [&](const char *name) {
-        const auto value = node.matrix44_inputs.find(name);
-        return value != node.matrix44_inputs.end() && finite_matrix44_value(value->second);
-      };
-      const int selected = integer_selector ?
-                               selected_switch_input_index_from_integer(
-                                   node.int_inputs.at("which")) :
-                               selected_switch_input_index_from_float(node.inputs.at("which"));
-      const bool zero_selected = selected == 0;
-      const string selected_name = zero_selected ? string() : switch_input_name(selected);
-      const auto selected_link = zero_selected ? node.links.end() : node.links.find(selected_name);
-      const bool selected_float_literal = !zero_selected && output_type == Type::Float &&
-                                          valid_float(selected_name.c_str());
-      const bool selected_color3_literal = !zero_selected && output_type == Type::Color3 &&
-                                           valid_color3(selected_name.c_str());
-      const bool selected_color4_literal = !zero_selected && output_type == Type::Color4 &&
-                                           valid_color4(selected_name.c_str());
-      const bool selected_vector2_literal = !zero_selected && output_type == Type::Vector2 &&
-                                            valid_vector2(selected_name.c_str());
-      const bool selected_vector3_literal = !zero_selected && output_type == Type::Vector3 &&
-                                            valid_vector3(selected_name.c_str());
-      const bool selected_vector4_literal = !zero_selected && output_type == Type::Vector4 &&
-                                            valid_vector4(selected_name.c_str());
-      const bool valid_selected_name = zero_selected ||
-                                       (selected_name == "in1" || selected_name == "in2" ||
-                                        selected_name == "in3" || selected_name == "in4" ||
-                                        selected_name == "in5" || selected_name == "in6" ||
-                                        selected_name == "in7" || selected_name == "in8" ||
-                                        selected_name == "in9" || selected_name == "in10");
-      const bool default_matrix33_arm = output_type == Type::Matrix33 && !zero_selected &&
-                                        !node.matrix33_inputs.contains(selected_name);
-      bool ok = valid_selected_name;
-      if (output_type == Type::Float) {
-        ok = ok && (zero_selected ||
-                    (selected_float_literal != (selected_link != node.links.end()) &&
-                     (selected_float_literal ||
-                      validate_link(selected_link->second, Type::Float, *nodes_by_name))));
-      }
-      else if (output_type == Type::Color3) {
-        ok = ok && (zero_selected ||
-                    (selected_color3_literal != (selected_link != node.links.end()) &&
-                     (selected_color3_literal ||
-                      validate_link(selected_link->second, Type::Color3, *nodes_by_name))));
-      }
-      else if (output_type == Type::Color4) {
-        ok = ok && (zero_selected ||
-                    (selected_color4_literal != (selected_link != node.links.end()) &&
-                     (selected_color4_literal ||
-                      validate_link(selected_link->second, Type::Color4, *nodes_by_name))));
-      }
-      else if (output_type == Type::Vector2) {
-        ok = ok && (zero_selected ||
-                    (selected_vector2_literal != (selected_link != node.links.end()) &&
-                     (selected_vector2_literal ||
-                      validate_link(selected_link->second, Type::Vector2, *nodes_by_name))));
-      }
-      else if (output_type == Type::Vector3) {
-        ok = ok && (zero_selected ||
-                    (selected_vector3_literal != (selected_link != node.links.end()) &&
-                     (selected_vector3_literal ||
-                      validate_link(selected_link->second, Type::Vector3, *nodes_by_name))));
-      }
-      else if (output_type == Type::Vector4) {
-        ok = ok && (zero_selected ||
-                    (selected_vector4_literal != (selected_link != node.links.end()) &&
-                     (selected_vector4_literal ||
-                      validate_link(selected_link->second, Type::Vector4, *nodes_by_name))));
-      }
-      else if (output_type == Type::Matrix33) {
-        ok = ok && selected_link == node.links.end() &&
-             (zero_selected || default_matrix33_arm || valid_matrix33(selected_name.c_str()));
-      }
-      else {
-        ok = ok && selected_link == node.links.end() &&
-             (zero_selected || valid_matrix44(selected_name.c_str()));
-      }
-      if (!ok ||
-          node.inputs.size() != size_t(has_float_selector) + size_t(selected_float_literal) ||
-          node.int_inputs.size() != size_t(has_integer_selector) ||
-          node.color3_inputs.size() != size_t(selected_color3_literal) ||
-          node.float4_inputs.size() != size_t(selected_color4_literal) ||
-          node.vector2_inputs.size() != size_t(selected_vector2_literal) ||
-          node.vector3_inputs.size() != size_t(selected_vector3_literal) ||
-          node.vector4_inputs.size() != size_t(selected_vector4_literal) ||
-          node.matrix33_inputs.size() !=
-              size_t(output_type == Type::Matrix33 && !zero_selected && !default_matrix33_arm) ||
-          node.matrix44_inputs.size() != size_t(output_type == Type::Matrix44 && !zero_selected) ||
-          node.links.size() != size_t(selected_link != node.links.end()))
       {
         return false;
       }
@@ -7095,216 +6693,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_float_predicate_conditional(node.nodedef) ||
-        is_integer_predicate_conditional(node.nodedef) ||
-        is_boolean_predicate_conditional(node.nodedef))
-    {
-      const bool integer_predicate = is_integer_predicate_conditional(node.nodedef);
-      const bool boolean_predicate = is_boolean_predicate_conditional(node.nodedef);
-      const Type output_type = integer_predicate ?
-                                   integer_predicate_conditional_output_type(node.nodedef) :
-                               boolean_predicate ?
-                                   boolean_predicate_conditional_output_type(node.nodedef) :
-                                   float_predicate_conditional_output_type(node.nodedef);
-      const auto output = node.outputs.find("out");
-      const auto valid_predicate_operand = [&](const char *name) {
-        if (integer_predicate) {
-          const auto literal = node.int_inputs.find(name);
-          const auto link = node.links.find(name);
-          if (const auto words = node.string_inputs.find(string("mx_private_words_") + name);
-              words != node.string_inputs.end())
-          {
-            /* Batch 13: exact private Int32 word attribute (see the reader). */
-            const auto original = node.string_inputs.find(string("mx_public_geomprop_") + name);
-            return literal == node.int_inputs.end() && link == node.links.end() &&
-                   (integer_predicate_accepts_runtime_condition(output_type) ||
-                    integer_predicate_accepts_runtime_integer_result(output_type) ||
-                    integer_predicate_accepts_runtime_boolean_result(output_type)) &&
-                   words->second.rfind("__mx_private_i32_words_", 0) == 0 &&
-                   original != node.string_inputs.end() && !original->second.empty();
-          }
-          if (link != node.links.end() && integer_predicate_private_words(node) != 0) {
-            /* Beside a word operand any Integer producer is admitted: a literal
-             * ND_constant_integer / ND_dot_integer folds to exact words, other
-             * producers are split from their Float route in the shader. */
-            return literal == node.int_inputs.end() &&
-                   validate_link(link->second, Type::Integer, *nodes_by_name);
-          }
-          if (link != node.links.end()) {
-            /* A connected integer predicate operand (e.g. a geompropvalue_integer
-             * bound against ND_constant_integer, t2v2-20261114) compares at shader
-             * evaluation; only value-arm outputs mixed by the condition accept it. */
-            return literal == node.int_inputs.end() &&
-                   (integer_predicate_accepts_runtime_condition(output_type) ||
-                    integer_predicate_accepts_runtime_integer_result(output_type) ||
-                    integer_predicate_accepts_runtime_boolean_result(output_type)) &&
-                   validate_link(link->second, Type::Integer, *nodes_by_name);
-          }
-          return literal != node.int_inputs.end();
-        }
-        if (output_type == Type::Matrix33 || output_type == Type::Matrix44) {
-          if (boolean_predicate) {
-            const auto literal = node.int_inputs.find(name);
-            return literal != node.int_inputs.end() && !node.links.contains(name) &&
-                   (literal->second == 0 || literal->second == 1);
-          }
-          const auto literal = node.inputs.find(name);
-          return literal != node.inputs.end() && !node.links.contains(name) &&
-                 std::isfinite(literal->second);
-        }
-        if (output_type == Type::Boolean && !boolean_predicate) {
-          const auto literal = node.inputs.find(name);
-          const auto link = node.links.find(name);
-          return (literal != node.inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.inputs.end() ?
-                      validate_link(link->second, Type::Float, *nodes_by_name) :
-                      std::isfinite(literal->second));
-        }
-        if (boolean_predicate) {
-          const auto literal = node.int_inputs.find(name);
-          const auto link = node.links.find(name);
-          return (literal != node.int_inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.int_inputs.end() ?
-                      validate_link(link->second, Type::Boolean, *nodes_by_name) :
-                      (literal->second == 0 || literal->second == 1));
-        }
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal == node.inputs.end() ?
-                    validate_link(link->second, Type::Float, *nodes_by_name) :
-                    std::isfinite(literal->second));
-      };
-      const auto valid_value_operand = [&](const char *name) {
-        const auto link = node.links.find(name);
-        if (output_type == Type::Boolean) {
-          return !node.int_inputs.contains(name) && link == node.links.end();
-        }
-        if (output_type == Type::Integer) {
-          const auto literal = node.int_inputs.find(name);
-          return literal != node.int_inputs.end() && link == node.links.end();
-        }
-        if (output_type == Type::Float) {
-          const auto literal = node.inputs.find(name);
-          return (literal != node.inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.inputs.end() ?
-                      validate_link(link->second, output_type, *nodes_by_name) :
-                      std::isfinite(literal->second));
-        }
-        if (output_type == Type::Color3) {
-          const auto literal = node.color3_inputs.find(name);
-          return (literal != node.color3_inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.color3_inputs.end() ?
-                      validate_link(link->second, output_type, *nodes_by_name) :
-                      finite_value(literal->second));
-        }
-        if (output_type == Type::Vector2) {
-          const auto literal = node.vector2_inputs.find(name);
-          return (literal != node.vector2_inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.vector2_inputs.end() ?
-                      validate_link(link->second, output_type, *nodes_by_name) :
-                      finite_value(literal->second));
-        }
-        if (output_type == Type::Vector3) {
-          const auto literal = node.vector3_inputs.find(name);
-          return (literal != node.vector3_inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.vector3_inputs.end() ?
-                      validate_link(link->second, output_type, *nodes_by_name) :
-                      finite_value(literal->second));
-        }
-        if (output_type == Type::Vector4) {
-          const auto literal = node.vector4_inputs.find(name);
-          return (literal != node.vector4_inputs.end()) != (link != node.links.end()) &&
-                 (literal == node.vector4_inputs.end() ?
-                      validate_link(link->second, output_type, *nodes_by_name) :
-                      finite_value(literal->second));
-        }
-        if (output_type == Type::Matrix33) {
-          const auto literal = node.matrix33_inputs.find(name);
-          return literal != node.matrix33_inputs.end() && link == node.links.end() &&
-                 std::all_of(literal->second.begin(),
-                             literal->second.end(),
-                             [](const float component) { return std::isfinite(component); });
-        }
-        if (output_type == Type::Matrix44) {
-          const auto literal = node.matrix44_inputs.find(name);
-          return literal != node.matrix44_inputs.end() && link == node.links.end() &&
-                 finite_matrix44_value(literal->second);
-        }
-        const auto literal = node.float4_inputs.find(name);
-        return (literal != node.float4_inputs.end()) != (link != node.links.end()) &&
-               (literal == node.float4_inputs.end() ?
-                    validate_link(link->second, output_type, *nodes_by_name) :
-                    finite_value(literal->second));
-      };
-      const size_t expected_float_literals =
-          size_t(!integer_predicate && !boolean_predicate && node.inputs.contains("value1")) +
-          size_t(!integer_predicate && !boolean_predicate && node.inputs.contains("value2")) +
-          size_t(output_type == Type::Float && node.inputs.contains("in1")) +
-          size_t(output_type == Type::Float && node.inputs.contains("in2"));
-      const size_t expected_integer_literals =
-          size_t(integer_predicate && node.int_inputs.contains("value1")) +
-          size_t(integer_predicate && node.int_inputs.contains("value2")) +
-          size_t(boolean_predicate && node.int_inputs.contains("value1")) +
-          size_t(boolean_predicate && node.int_inputs.contains("value2")) +
-          size_t(output_type == Type::Integer && node.int_inputs.contains("in1")) +
-          size_t(output_type == Type::Integer && node.int_inputs.contains("in2"));
-      const size_t expected_color3_literals = size_t(output_type == Type::Color3 &&
-                                                     node.color3_inputs.contains("in1")) +
-                                              size_t(output_type == Type::Color3 &&
-                                                     node.color3_inputs.contains("in2"));
-      const size_t expected_vector2_literals = size_t(output_type == Type::Vector2 &&
-                                                      node.vector2_inputs.contains("in1")) +
-                                               size_t(output_type == Type::Vector2 &&
-                                                      node.vector2_inputs.contains("in2"));
-      const size_t expected_vector3_literals = size_t(output_type == Type::Vector3 &&
-                                                      node.vector3_inputs.contains("in1")) +
-                                               size_t(output_type == Type::Vector3 &&
-                                                      node.vector3_inputs.contains("in2"));
-      const size_t expected_color4_literals = size_t(output_type == Type::Color4 &&
-                                                     node.float4_inputs.contains("in1")) +
-                                              size_t(output_type == Type::Color4 &&
-                                                     node.float4_inputs.contains("in2"));
-      const size_t expected_vector4_literals = size_t(output_type == Type::Vector4 &&
-                                                      node.vector4_inputs.contains("in1")) +
-                                               size_t(output_type == Type::Vector4 &&
-                                                      node.vector4_inputs.contains("in2"));
-      const size_t expected_matrix33_literals = size_t(output_type == Type::Matrix33 &&
-                                                       node.matrix33_inputs.contains("in1")) +
-                                                size_t(output_type == Type::Matrix33 &&
-                                                       node.matrix33_inputs.contains("in2"));
-      const size_t expected_matrix44_literals = size_t(output_type == Type::Matrix44 &&
-                                                       node.matrix44_inputs.contains("in1")) +
-                                                size_t(output_type == Type::Matrix44 &&
-                                                       node.matrix44_inputs.contains("in2"));
-      const size_t expected_total_operands = output_type == Type::Boolean ? 2 : 4;
-      if (!valid_predicate_operand("value1") || !valid_predicate_operand("value2") ||
-          !valid_value_operand("in1") || !valid_value_operand("in2") ||
-          node.inputs.size() != expected_float_literals ||
-          node.color3_inputs.size() != expected_color3_literals ||
-          node.vector2_inputs.size() != expected_vector2_literals ||
-          node.vector3_inputs.size() != expected_vector3_literals ||
-          node.float4_inputs.size() != expected_color4_literals ||
-          node.vector4_inputs.size() != expected_vector4_literals ||
-          node.matrix33_inputs.size() != expected_matrix33_literals ||
-          node.matrix44_inputs.size() != expected_matrix44_literals ||
-          node.links.size() !=
-              expected_total_operands - expected_float_literals - expected_color3_literals -
-                  expected_vector2_literals - expected_vector3_literals -
-                  expected_color4_literals - expected_vector4_literals -
-                  expected_matrix33_literals - expected_matrix44_literals -
-                  expected_integer_literals -
-                  (integer_predicate ? integer_predicate_private_words(node) : 0) ||
-          node.int_inputs.size() != expected_integer_literals ||
-          !(node.string_inputs.empty() ||
-            (integer_predicate && integer_predicate_private_words_descriptor_valid(node))) ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != output_type || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == convert_float_color3_id || node.nodedef == convert_boolean_color3_id ||
         node.nodedef == convert_integer_color3_id)
@@ -8247,48 +7635,6 @@ bool validate(const Graph &source,
       {
         return false;
       }
-      continue;
-    }
-    if (is_color_conditional(node.nodedef)) {
-      const auto valid_float = [&](const char *name) {
-        return (node.inputs.contains(name) && std::isfinite(node.inputs.at(name))) ||
-               (node.links.contains(name) &&
-                validate_link(node.links.at(name), Type::Float, *nodes_by_name));
-      };
-      const auto valid_color = [&](const char *name) {
-        return node.color3_inputs.contains(name) ||
-               (node.links.contains(name) &&
-                validate_link(node.links.at(name), Type::Color3, *nodes_by_name));
-      };
-      if (!valid_float("value1") || !valid_float("value2") || !valid_color("in1") ||
-          !valid_color("in2") ||
-          node.inputs.size() + node.color3_inputs.size() + node.links.size() != 4 ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Color3 ||
-          !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (is_vector_conditional(node.nodedef)) {
-      const auto valid_float = [&](const char *name) {
-        return (node.inputs.contains(name) && std::isfinite(node.inputs.at(name))) ||
-               (node.links.contains(name) &&
-                validate_link(node.links.at(name), Type::Float, *nodes_by_name));
-      };
-      const auto valid_vector = [&](const char *name) {
-        return node.vector3_inputs.contains(name) ||
-               (node.links.contains(name) &&
-                validate_link(node.links.at(name), Type::Vector3, *nodes_by_name));
-      };
-      if (!valid_float("value1") || !valid_float("value2") || !valid_vector("in1") ||
-          !valid_vector("in2") ||
-          node.inputs.size() + node.vector3_inputs.size() + node.links.size() != 4 ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector3 ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
       continue;
     }
 
@@ -11617,29 +10963,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_boolean_result_conditional(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const auto valid_predicate = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal != node.inputs.end() ?
-                    std::isfinite(literal->second) :
-                    validate_link(link->second, Type::Float, *nodes_by_name));
-      };
-      if (output == node.outputs.end() || output->second != Type::Boolean ||
-          !valid_predicate("value1") || !valid_predicate("value2") ||
-          node.inputs.size() + node.links.size() != 2 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == constant_boolean_id) {
       const auto value = node.int_inputs.find("value");
@@ -11780,25 +11103,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_integer_result_conditional(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      if (output == node.outputs.end() || output->second != Type::Integer ||
-          node.inputs.find("value1") == node.inputs.end() ||
-          node.inputs.find("value2") == node.inputs.end() ||
-          !std::isfinite(node.inputs.at("value1")) || !std::isfinite(node.inputs.at("value2")) ||
-          node.int_inputs.find("in1") == node.int_inputs.end() ||
-          node.int_inputs.find("in2") == node.int_inputs.end() || node.inputs.size() != 2 ||
-          node.int_inputs.size() != 2 || node.outputs.size() != 1 || !node.links.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_matrix_literal_arithmetic(node.nodedef)) {
       const bool matrix44 = is_matrix44_literal_arithmetic(node.nodedef);
@@ -13076,9 +12380,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (is_determinant_matrix(source.nodedef)) {
       return lowered->output("Value");
     }
-    if (is_float_conditional(source.nodedef)) {
-      return lowered->output("Value");
-    }
     if (source.nodedef == clamp_float_id || is_smoothstep_float(source.nodedef) ||
         is_linear_range_float(source.nodedef) || is_randomfloat(source.nodedef))
     {
@@ -13104,14 +12405,6 @@ ShaderOutput *lowered_output(const Link &link,
         return nullptr;
       }
       return lowered_nodes.at(link.source_node + "." + link.source_output)->output("Vector");
-    }
-    if (is_vector2_conditional(source.nodedef) ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector2) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Vector2))
-    {
-      return lowered->output("Result");
     }
     if (source.nodedef == convert_color4_vector2_id) {
       return lowered->output("Vector");
@@ -13143,14 +12436,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == chiang_hair_absorption_from_color_id) {
       return lowered->output("Vector");
     }
-    if (is_vector_conditional(source.nodedef) ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector3) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Vector3))
-    {
-      return lowered->output("Result");
-    }
     if (source.nodedef == normalmap_float_id || source.nodedef == normalmap_vector2_id) {
       return lowered->output("Normal");
     }
@@ -13171,7 +12456,6 @@ ShaderOutput *lowered_output(const Link &link,
         is_safepower_vector3(source.nodedef) ||
         vector3_domain_math_type(source.nodedef, nullptr) ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()) ||
-        switch_output_type(source.nodedef) == Type::Vector3 ||
         vector3_atan2_type(source.nodedef, nullptr) ||
         vector3_invert_type(source.nodedef, nullptr) ||
         vector3_smoothstep_type(source.nodedef, nullptr) || is_smoothstep_color3(source.nodedef) ||
@@ -13211,12 +12495,6 @@ ShaderOutput *lowered_output(const Link &link,
         source.nodedef == convert_vector3_color4_id || source.nodedef == combine2_color4cf_id ||
         source.nodedef == combine4_color4_id || is_color4_operation(source.nodedef) ||
         is_smoothstep_color4(source.nodedef) || is_linear_range_color4(source.nodedef) ||
-        is_color4_conditional(source.nodedef) ||
-        switch_output_type(source.nodedef) == Type::Color4 ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
         is_contrast_color4(source.nodedef) ||
         source.nodedef == inside_color4_id ||
         source.nodedef == outside_color4_id || is_color4_alpha_composite(source.nodedef) ||
@@ -13227,14 +12505,6 @@ ShaderOutput *lowered_output(const Link &link,
     }
   }
   if (link.type == Type::Vector4) {
-    if (is_vector4_conditional(source.nodedef) ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Vector4))
-    {
-      return lowered->output("Result");
-    }
     /* NOT a procedural-noise family term (those resolve through the
      * registry hook above): native_noise_or_fractal_output_type() falls back
      * to a "vector4" substring test, so this branch is the section's generic
@@ -13257,7 +12527,6 @@ ShaderOutput *lowered_output(const Link &link,
         source.nodedef == normalize_vector4_id ||
         vector4_smoothstep_type(source.nodedef, nullptr) || is_mix(source.nodedef) ||
         is_linear_range_vector4(source.nodedef) || is_transformmatrix_vector4(source.nodedef) ||
-        switch_output_type(source.nodedef) == Type::Vector4 ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()))
     {
       return lowered->output("Vector");
@@ -13266,45 +12535,22 @@ ShaderOutput *lowered_output(const Link &link,
   if (link.type == Type::Boolean) {
     if (source.nodedef == constant_boolean_id || is_logical_boolean(source.nodedef) ||
         source.nodedef == convert_integer_boolean_id ||
-        is_boolean_result_conditional(source.nodedef) ||
-        (source.nodedef == dot_boolean_id && source.links.empty()) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Boolean) ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Boolean))
+        (source.nodedef == dot_boolean_id && source.links.empty()))
     {
-      /* ND_ifequal_booleanB has only Boolean predicate inputs. Its output is the
-       * live comparison, including connected constant and varying operands; the
-       * '.float' value node only carries the literal-literal result. */
-      if (source.nodedef == ifequal_boolean_b_id) {
-        return lowered_nodes.at(link.source_node + ".condition")->output("Value");
-      }
       return (source.nodedef == constant_boolean_id || is_logical_boolean(source.nodedef) ||
               source.nodedef == convert_integer_boolean_id ||
-              is_integer_predicate_conditional(source.nodedef) ||
-              is_boolean_predicate_conditional(source.nodedef) ||
               (source.nodedef == dot_boolean_id && source.links.empty())) ?
                  lowered_nodes.at(link.source_node + ".float")->output("Value") :
-             is_boolean_result_conditional(source.nodedef) ?
-                 lowered_nodes.at(link.source_node + ".condition")->output("Value") :
                  lowered->output("Fac");
     }
   }
   if (link.type == Type::Integer) {
     if (source.nodedef == constant_integer_id || is_integer_math(source.nodedef) ||
         source.nodedef == convert_boolean_integer_id ||
-        is_integer_result_conditional(source.nodedef) ||
-        (source.nodedef == dot_integer_id && source.links.empty()) ||
-        (is_integer_predicate_conditional(source.nodedef) &&
-         integer_predicate_conditional_output_type(source.nodedef) == Type::Integer) ||
-        (is_boolean_predicate_conditional(source.nodedef) &&
-         boolean_predicate_conditional_output_type(source.nodedef) == Type::Integer))
+        (source.nodedef == dot_integer_id && source.links.empty()))
     {
       return (source.nodedef == constant_integer_id || is_integer_math(source.nodedef) ||
               is_integer_word_leaf(source) || source.nodedef == convert_boolean_integer_id ||
-              is_integer_result_conditional(source.nodedef) ||
-              is_integer_predicate_conditional(source.nodedef) ||
-              is_boolean_predicate_conditional(source.nodedef) ||
               (source.nodedef == dot_integer_id && source.links.empty())) ?
                  lowered_nodes.at(link.source_node + ".float")->output("Value") :
                  lowered->output("Fac");
@@ -13340,8 +12586,9 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
    * the registry; every other id falls through to the chain below
    * unchanged. A registering family must verify that no branch above its
    * old position in this chain can match its ids (verified for triplanar,
-   * the geometric, textures and color families: every earlier branch gates
-   * on explicit ids or predicates outside the registering family). */
+   * the geometric, textures, color and conditionals/switch families: every
+   * earlier branch gates on explicit ids or predicates outside the
+   * registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_color4_alpha)
   {
@@ -13411,9 +12658,6 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   if (color4_blend_type(source.nodedef, nullptr)) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
-  if (switch_output_type(source.nodedef) == Type::Color4) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
   if (is_color4_operation(source.nodedef)) {
     return lowered_nodes
         .at(link.source_node +
@@ -13428,13 +12672,7 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   if (is_smoothstep_color4(source.nodedef) || is_linear_range_color4(source.nodedef)) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Result");
   }
-  if (is_color4_conditional(source.nodedef) ||
-      (is_boolean_predicate_conditional(source.nodedef) &&
-       boolean_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
-      (is_integer_predicate_conditional(source.nodedef) &&
-       integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
-      source.nodedef == inside_color4_id || source.nodedef == outside_color4_id)
-  {
+  if (source.nodedef == inside_color4_id || source.nodedef == outside_color4_id) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
   return nullptr;
@@ -13449,11 +12687,11 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
    * registry; every other id falls through to the chain below unchanged.
    * A registering family must verify that no branch above its old position
  * in this chain can match its ids (verified for triplanar, the geometric,
- * textures and color families: every earlier branch gates on explicit ids
- * or predicates outside the registering family; the trailing noise-named
- * "vector4" substring catch-all below can also name the REGISTERED
- * image/tiledimage vector4 ids, which resolve through the hook above and
- * never reach it). */
+ * textures, color and conditionals/switch families: every earlier branch
+ * gates on explicit ids or predicates outside the registering family; the
+ * trailing noise-named "vector4" substring catch-all below can also name the
+ * REGISTERED image/tiledimage vector4 ids and the vector4-named conditional
+ * and switch ids, which resolve through the hook above and never reach it). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_vector4_w)
   {
@@ -13482,12 +12720,6 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
       source.nodedef == convert_boolean_vector4_id ||
       source.nodedef == convert_integer_vector4_id || is_vector4_math_or_clamp(source.nodedef) ||
       source.nodedef == normalize_vector4_id || is_vector4_combine(source.nodedef) ||
-      is_vector4_conditional(source.nodedef) ||
-      switch_output_type(source.nodedef) == Type::Vector4 ||
-      (is_boolean_predicate_conditional(source.nodedef) &&
-       boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
-      (is_integer_predicate_conditional(source.nodedef) &&
-       integer_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
       /* NOT a procedural-noise family term (the family's W resolves through
        * the registry hook above): native_noise_or_fractal_output_type()
        * falls back to a "vector4" substring test, so this term is the
@@ -14020,73 +13252,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
   /* Color4 values are represented internally as RGB plus a parallel alpha scalar. */
 
   unordered_map<string, ShaderNode *> lowered_nodes;
-  /* MaterialX finite float predicates are exact for every result carrier.
-   * Reuse the scalar predicate chain: >= is 1-(a<b), == is
-   * 1-(a<b)-(a>b). Generic Cycles COMPARE keeps its epsilon policy. */
-  const auto create_exact_float_predicate = [&](const Node &node) {
-    const auto create = [&](const char *suffix, const NodeMathType type) {
-      MathNode *math = graph->create_node<MathNode>();
-      math->name = node.name + suffix;
-      math->set_math_type(type);
-      lowered_nodes.emplace(math->name, math);
-      return math;
-    };
-    const bool strict_greater = node.nodedef.find("ND_ifgreater_") == 0;
-    const bool equality = node.nodedef.find("ND_ifequal_") == 0;
-    MathNode *condition = create(".condition",
-                                 strict_greater ? NODE_MATH_GREATER_THAN : NODE_MATH_SUBTRACT);
-    MathNode *less = strict_greater ? nullptr : create(".less", NODE_MATH_LESS_THAN);
-    MathNode *greater = equality ? create(".greater", NODE_MATH_GREATER_THAN) : nullptr;
-    if (!strict_greater) {
-      condition->set_value1(1.0f);
-      if (equality) {
-        create(".not_less", NODE_MATH_SUBTRACT)->set_value1(1.0f);
-      }
-    }
-    for (const char *input : {"value1", "value2"}) {
-      if (const auto value = node.inputs.find(input); value != node.inputs.end()) {
-        for (MathNode *predicate : {less ? less : condition, greater}) {
-          if (predicate) {
-            if (string(input) == "value1")
-              predicate->set_value1(value->second);
-            else
-              predicate->set_value2(value->second);
-          }
-        }
-      }
-    }
-    return condition;
-  };
-  const auto connect_exact_float_predicate = [&](const Node &node) {
-    MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-    const bool strict_greater = node.nodedef.find("ND_ifgreater_") == 0;
-    const bool equality = node.nodedef.find("ND_ifequal_") == 0;
-    MathNode *less = strict_greater ?
-                         nullptr :
-                         static_cast<MathNode *>(lowered_nodes.at(node.name + ".less"));
-    MathNode *greater = equality ?
-                            static_cast<MathNode *>(lowered_nodes.at(node.name + ".greater")) :
-                            nullptr;
-    for (const char *input : {"value1", "value2"}) {
-      if (const auto link = node.links.find(input); link != node.links.end()) {
-        for (MathNode *predicate : {less ? less : condition, greater}) {
-          if (predicate) {
-            graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                           predicate->input(string(input) == "value1" ? "Value1" : "Value2"));
-          }
-        }
-      }
-    }
-    if (equality) {
-      MathNode *not_less = static_cast<MathNode *>(lowered_nodes.at(node.name + ".not_less"));
-      graph->connect(less->output("Value"), not_less->input("Value2"));
-      graph->connect(not_less->output("Value"), condition->input("Value1"));
-      graph->connect(greater->output("Value"), condition->input("Value2"));
-    }
-    else if (less) {
-      graph->connect(less->output("Value"), condition->input("Value2"));
-    }
-  };
 
   unordered_map<string, PrincipledBsdfNode *> standard_surface_bases;
   struct NormalMapScaleNodes {
@@ -14400,864 +13565,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       boolean->set_use_clamp(false);
       lowered_nodes.emplace(value->name, value);
       lowered_nodes.emplace(node.name, boolean);
-      continue;
-    }
-    if (is_float_predicate_conditional(node.nodedef) &&
-        (float_predicate_conditional_output_type(node.nodedef) == Type::Matrix33 ||
-         float_predicate_conditional_output_type(node.nodedef) == Type::Matrix44))
-    {
-      const Type output_type = float_predicate_conditional_output_type(node.nodedef);
-      const float condition = float_predicate_condition_value(
-          node.nodedef, node.inputs.at("value1"), node.inputs.at("value2"));
-      TextureCoordinateNode *matrix = graph->create_node<TextureCoordinateNode>();
-      if (output_type == Type::Matrix33) {
-        const std::array<float, 9> value = condition != 0.0f ? node.matrix33_inputs.at("in1") :
-                                                               node.matrix33_inputs.at("in2");
-        matrix->set_ob_tfm(transform_from_matrix33(value));
-      }
-      else {
-        const std::array<float, 16> value = condition != 0.0f ? node.matrix44_inputs.at("in1") :
-                                                                node.matrix44_inputs.at("in2");
-        matrix->set_ob_tfm(transform_from_matrix44(value));
-      }
-      matrix->name = node.name;
-      lowered_nodes.emplace(node.name, matrix);
-      continue;
-    }
-    if (is_integer_predicate_conditional(node.nodedef) &&
-        integer_predicate_private_words(node) != 0)
-    {
-      /* Batch 13: exact Int32 comparison on 16-bit words (the certified
-       * private-projection route). A word operand reads its private float3
-       * attribute (x = high, y = low); a literal or ND_constant_integer operand
-       * is split exactly. No Int32 is ever rounded to one Float32. */
-      const auto make_math = [&](const string &suffix, const NodeMathType type) {
-        MathNode *math = graph->create_node<MathNode>();
-        math->name = node.name + ".i32." + suffix;
-        math->set_math_type(type);
-        math->set_use_clamp(false);
-        lowered_nodes.emplace(math->name, math);
-        return math;
-      };
-      const auto words = [&](const char *operand) -> std::pair<ShaderOutput *, ShaderOutput *> {
-        if (const auto alias = node.string_inputs.find(string("mx_private_words_") + operand);
-            alias != node.string_inputs.end())
-        {
-          AttributeNode *attribute = graph->create_node<AttributeNode>();
-          attribute->set_use_materialx_exact(true);
-          attribute->name = node.name + ".i32." + operand + ".attribute";
-          attribute->set_attribute(ustring(alias->second));
-          lowered_nodes.emplace(attribute->name, attribute);
-          SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-          separate->name = node.name + ".i32." + operand + ".separate";
-          lowered_nodes.emplace(separate->name, separate);
-          graph->connect(attribute->output("Vector"), separate->input("Vector"));
-          const auto fallback_value = node.string_inputs.find(
-              string("mx_private_fallback_value_") + operand);
-          const auto fallback_alias = node.string_inputs.find(
-              string("mx_private_fallback_words_") + operand);
-          if (fallback_value == node.string_inputs.end() &&
-              fallback_alias == node.string_inputs.end())
-          {
-            return {separate->output("X"), separate->output("Y")};
-          }
-          /* Batch 31: the projection creates no word attribute where the
-           * reader's attribute is absent; select the reader's fallback words
-           * there, as the Batch 16/29 two-reader form: a second reader of the
-           * alias with fallback 1 agrees in Alpha wherever the words exist and
-           * exceeds the first (fallback 0, words (0, 0)) by exactly 1 where
-           * they do not, so word = W0 + absent * fallback_word (exact). */
-          attribute->set_use_fallback(true);
-          attribute->set_fallback_color(zero_float3());
-          attribute->set_fallback_alpha(0.0f);
-          AttributeNode *one = graph->create_node<AttributeNode>();
-          one->set_use_materialx_exact(true);
-          one->name = node.name + ".i32." + operand + ".attribute_one";
-          one->set_attribute(ustring(alias->second));
-          one->set_use_fallback(true);
-          one->set_fallback_color(one_float3());
-          one->set_fallback_alpha(1.0f);
-          lowered_nodes.emplace(one->name, one);
-          MathNode *absent = make_math(string(operand) + ".absent", NODE_MATH_SUBTRACT);
-          graph->connect(one->output("Alpha"), absent->input("Value1"));
-          graph->connect(attribute->output("Alpha"), absent->input("Value2"));
-          std::pair<ShaderOutput *, ShaderOutput *> fallback_words;
-          if (fallback_value != node.string_inputs.end()) {
-            int integer = 0;
-            integer_private_fallback_value(fallback_value->second, &integer);
-            const std::pair<float, float> split = integer_words(integer);
-            ValueNode *high = graph->create_node<ValueNode>();
-            high->name = node.name + ".i32." + operand + ".fallback_high";
-            high->set_value(split.first);
-            lowered_nodes.emplace(high->name, high);
-            ValueNode *low = graph->create_node<ValueNode>();
-            low->name = node.name + ".i32." + operand + ".fallback_low";
-            low->set_value(split.second);
-            lowered_nodes.emplace(low->name, low);
-            fallback_words = {high->output("Value"), low->output("Value")};
-          }
-          else {
-            /* Nested reader (literal default 0): its own absent words are (0, 0). */
-            AttributeNode *nested = graph->create_node<AttributeNode>();
-            nested->set_use_materialx_exact(true);
-            nested->name = node.name + ".i32." + operand + ".fallback_attribute";
-            nested->set_attribute(ustring(fallback_alias->second));
-            lowered_nodes.emplace(nested->name, nested);
-            SeparateXYZNode *nested_words = graph->create_node<SeparateXYZNode>();
-            nested_words->name = node.name + ".i32." + operand + ".fallback_separate";
-            lowered_nodes.emplace(nested_words->name, nested_words);
-            graph->connect(nested->output("Vector"), nested_words->input("Vector"));
-            fallback_words = {nested_words->output("X"), nested_words->output("Y")};
-          }
-          ShaderOutput *selected[2];
-          const char *parts[2] = {"high", "low"};
-          ShaderOutput *read[2] = {separate->output("X"), separate->output("Y")};
-          ShaderOutput *fallback[2] = {fallback_words.first, fallback_words.second};
-          for (int i = 0; i < 2; i++) {
-            MathNode *scaled = make_math(string(operand) + ".fallback_" + parts[i] + "_absent",
-                                         NODE_MATH_MULTIPLY);
-            graph->connect(absent->output("Value"), scaled->input("Value1"));
-            graph->connect(fallback[i], scaled->input("Value2"));
-            MathNode *word = make_math(string(operand) + ".selected_" + parts[i], NODE_MATH_ADD);
-            graph->connect(read[i], word->input("Value1"));
-            graph->connect(scaled->output("Value"), word->input("Value2"));
-            selected[i] = word->output("Value");
-          }
-          return {selected[0], selected[1]};
-        }
-        int integer = 0;
-        if (const auto link = node.links.find(operand); link != node.links.end()) {
-          const Node &source_node = *nodes_by_name.at(link->second.source_node);
-          /* Batch 39: a word leaf or varying ND_add_integer producer exposes its
-           * exact words; a literal ND_add_integer folds (wrapped) to words. */
-          const auto high = lowered_nodes.find(link->second.source_node + ".i32.high");
-          const auto low = lowered_nodes.find(link->second.source_node + ".i32.low");
-          if ((is_integer_word_leaf(source_node) || is_varying_add_integer(source_node)) &&
-              high != lowered_nodes.end() && low != lowered_nodes.end())
-          {
-            return {high->second->output("Value"), low->second->output("Value")};
-          }
-          if (source_node.nodedef == add_integer_id && source_node.links.empty() &&
-              integer_math_literal_result(source_node, &integer))
-          {
-            const std::pair<float, float> split = integer_words(integer);
-            ValueNode *high_value = graph->create_node<ValueNode>();
-            high_value->name = node.name + ".i32." + operand + ".high";
-            high_value->set_value(split.first);
-            lowered_nodes.emplace(high_value->name, high_value);
-            ValueNode *low_value = graph->create_node<ValueNode>();
-            low_value->name = node.name + ".i32." + operand + ".low";
-            low_value->set_value(split.second);
-            lowered_nodes.emplace(low_value->name, low_value);
-            return {high_value->output("Value"), low_value->output("Value")};
-          }
-          const char *literal_port = source_node.nodedef == constant_integer_id ? "value" :
-                                     source_node.nodedef == dot_integer_id      ? "in" :
-                                                                                  nullptr;
-          if (literal_port == nullptr || !source_node.links.empty() ||
-              !source_node.int_inputs.contains(literal_port))
-          {
-            /* Runtime producer: split its Float route (exact while |v| < 2^24,
-             * the same range the previous one-Float32 comparison had). The
-             * connect pass wires the producer into the pass-through. */
-            MathNode *pass = graph->create_node<MathNode>();
-            pass->name = node.name +
-                         (string(operand) == "value1" ? ".condition.a" : ".condition.b");
-            pass->set_math_type(NODE_MATH_ADD);
-            pass->set_value2(0.0f);
-            lowered_nodes.emplace(pass->name, pass);
-            MathNode *scaled = make_math(string(operand) + ".scaled", NODE_MATH_MULTIPLY);
-            graph->connect(pass->output("Value"), scaled->input("Value1"));
-            scaled->set_value2(1.0f / 65536.0f);
-            MathNode *high = make_math(string(operand) + ".high", NODE_MATH_FLOOR);
-            graph->connect(scaled->output("Value"), high->input("Value1"));
-            MathNode *high_part = make_math(string(operand) + ".high_part", NODE_MATH_MULTIPLY);
-            graph->connect(high->output("Value"), high_part->input("Value1"));
-            high_part->set_value2(65536.0f);
-            MathNode *low = make_math(string(operand) + ".low", NODE_MATH_SUBTRACT);
-            graph->connect(pass->output("Value"), low->input("Value1"));
-            graph->connect(high_part->output("Value"), low->input("Value2"));
-            return {high->output("Value"), low->output("Value")};
-          }
-          integer = source_node.int_inputs.at(literal_port);
-        }
-        else {
-          integer = node.int_inputs.at(operand);
-        }
-        const std::pair<float, float> split = integer_words(integer);
-        ValueNode *high = graph->create_node<ValueNode>();
-        high->name = node.name + ".i32." + operand + ".high";
-        high->set_value(split.first);
-        lowered_nodes.emplace(high->name, high);
-        ValueNode *low = graph->create_node<ValueNode>();
-        low->name = node.name + ".i32." + operand + ".low";
-        low->set_value(split.second);
-        lowered_nodes.emplace(low->name, low);
-        return {high->output("Value"), low->output("Value")};
-      };
-      const auto lhs = words("value1");
-      const auto rhs = words("value2");
-      const auto binary = [&](const string &suffix,
-                              const NodeMathType type,
-                              ShaderOutput *first,
-                              ShaderOutput *second) {
-        MathNode *math = make_math(suffix, type);
-        graph->connect(first, math->input("Value1"));
-        graph->connect(second, math->input("Value2"));
-        return math->output("Value");
-      };
-      const auto one_minus = [&](const string &suffix, ShaderOutput *value) {
-        MathNode *math = make_math(suffix, NODE_MATH_SUBTRACT);
-        math->set_value1(1.0f);
-        graph->connect(value, math->input("Value2"));
-        return math->output("Value");
-      };
-      ShaderOutput *hi_greater = binary("hi_gt", NODE_MATH_GREATER_THAN, lhs.first, rhs.first);
-      ShaderOutput *hi_less = binary("hi_lt", NODE_MATH_LESS_THAN, lhs.first, rhs.first);
-      ShaderOutput *hi_equal = one_minus(
-          "hi_eq", binary("hi_order", NODE_MATH_MAXIMUM, hi_greater, hi_less));
-      ShaderOutput *lo_greater = binary("lo_gt", NODE_MATH_GREATER_THAN, lhs.second, rhs.second);
-      ShaderOutput *lo_less = binary("lo_lt", NODE_MATH_LESS_THAN, lhs.second, rhs.second);
-      ShaderOutput *lo_equal = one_minus(
-          "lo_eq", binary("lo_order", NODE_MATH_MAXIMUM, lo_greater, lo_less));
-      ShaderOutput *equal = binary("equal", NODE_MATH_MULTIPLY, hi_equal, lo_equal);
-      ShaderOutput *greater = binary(
-          "greater",
-          NODE_MATH_MAXIMUM,
-          hi_greater,
-          binary("lo_gt_when_hi_eq", NODE_MATH_MULTIPLY, hi_equal, lo_greater));
-      ShaderOutput *selected = is_conditional_with_integer_predicate(node.nodedef) ?
-                                   greater :
-                               is_conditional_with_integer_predicate_eq(node.nodedef) ?
-                                   binary("greater_equal", NODE_MATH_MAXIMUM, greater, equal) :
-                                   equal;
-      MathNode *condition = graph->create_node<MathNode>();
-      condition->name = node.name + ".condition";
-      condition->set_math_type(NODE_MATH_MULTIPLY);
-      condition->set_use_clamp(false);
-      condition->set_value2(1.0f);
-      graph->connect(selected, condition->input("Value1"));
-      lowered_nodes.emplace(condition->name, condition);
-    }
-    else if (is_integer_predicate_conditional(node.nodedef) &&
-             (node.links.contains("value1") || node.links.contains("value2")))
-    {
-      /* Runtime comparison (validate() admits links only for arm-mixing
-       * outputs). Integers reach Cycles as floats through their ".float"
-       * route; the operands of one predicate share that encoding, so the
-       * float comparison has MaterialX's integer outcome for every value the
-       * route represents. The final node is "<name>.condition" (0 or 1); the
-       * connect pass wires the linked operands into "<name>.condition.a/.b". */
-      const auto operand = [&](const char *name, const char *suffix) {
-        MathNode *passthrough = graph->create_node<MathNode>();
-        passthrough->name = node.name + suffix;
-        passthrough->set_math_type(NODE_MATH_ADD);
-        passthrough->set_value2(0.0f);
-        if (const auto literal = node.int_inputs.find(name); literal != node.int_inputs.end()) {
-          passthrough->set_value1(float(literal->second));
-        }
-        lowered_nodes.emplace(passthrough->name, passthrough);
-        return passthrough;
-      };
-      MathNode *a = operand("value1", ".condition.a");
-      MathNode *b = operand("value2", ".condition.b");
-      MathNode *condition = graph->create_node<MathNode>();
-      condition->name = node.name + ".condition";
-      if (is_conditional_with_integer_predicate(node.nodedef)) {
-        /* ifgreater: value1 > value2 */
-        condition->set_math_type(NODE_MATH_GREATER_THAN);
-        graph->connect(a->output("Value"), condition->input("Value1"));
-        graph->connect(b->output("Value"), condition->input("Value2"));
-      }
-      else if (is_conditional_with_integer_predicate_eq(node.nodedef)) {
-        /* ifgreatereq: value1 >= value2 == !(value1 < value2) */
-        MathNode *less = graph->create_node<MathNode>();
-        less->name = node.name + ".condition.less";
-        less->set_math_type(NODE_MATH_LESS_THAN);
-        graph->connect(a->output("Value"), less->input("Value1"));
-        graph->connect(b->output("Value"), less->input("Value2"));
-        condition->set_math_type(NODE_MATH_SUBTRACT);
-        condition->set_value1(1.0f);
-        graph->connect(less->output("Value"), condition->input("Value2"));
-        lowered_nodes.emplace(less->name, less);
-      }
-      else {
-        /* ifequal: exact equality (COMPARE with zero epsilon). */
-        condition->set_math_type(NODE_MATH_COMPARE);
-        condition->set_value3(0.0f);
-        graph->connect(a->output("Value"), condition->input("Value1"));
-        graph->connect(b->output("Value"), condition->input("Value2"));
-      }
-      lowered_nodes.emplace(condition->name, condition);
-    }
-    else if (is_integer_predicate_conditional(node.nodedef)) {
-      ValueNode *condition = graph->create_node<ValueNode>();
-      condition->name = node.name + ".condition";
-      condition->set_value(integer_predicate_condition_value(
-          node.nodedef, node.int_inputs.at("value1"), node.int_inputs.at("value2")));
-      lowered_nodes.emplace(condition->name, condition);
-    }
-    if (is_integer_predicate_conditional(node.nodedef)) {
-      const Type output_type = integer_predicate_conditional_output_type(node.nodedef);
-      const bool runtime_integer_result = integer_predicate_accepts_runtime_integer_result(
-                                              output_type) &&
-                                          (node.links.contains("value1") ||
-                                           node.links.contains("value2") ||
-                                           integer_predicate_private_words(node) != 0);
-      if (integer_predicate_accepts_runtime_boolean_result(output_type) &&
-          (node.links.contains("value1") || node.links.contains("value2") ||
-           integer_predicate_private_words(node) != 0))
-      {
-        /* Batch 37: the Boolean result is the runtime condition; the connect pass
-         * wires "<name>.condition" into Value1 (+ 0). */
-        MathNode *as_float = graph->create_node<MathNode>();
-        as_float->name = node.name + ".float";
-        as_float->set_math_type(NODE_MATH_ADD);
-        as_float->set_use_clamp(false);
-        as_float->set_value2(0.0f);
-        lowered_nodes.emplace(as_float->name, as_float);
-        lowered_nodes.emplace(node.name, as_float);
-        continue;
-      }
-      if (runtime_integer_result) {
-        /* Batch 30: see integer_predicate_accepts_runtime_integer_result(). The
-         * connect pass wires "<name>.condition" into Value1. */
-        const float in1 = float(node.int_inputs.at("in1"));
-        const float in2 = float(node.int_inputs.at("in2"));
-        MathNode *select = graph->create_node<MathNode>();
-        select->name = node.name + ".float";
-        select->set_math_type(NODE_MATH_MULTIPLY_ADD);
-        select->set_use_clamp(false);
-        select->set_value2(in1 - in2);
-        select->set_value3(in2);
-        lowered_nodes.emplace(select->name, select);
-        lowered_nodes.emplace(node.name, select);
-        continue;
-      }
-      /* Boolean/Integer/Matrix outputs otherwise fold statically: validate()
-       * admits only literal predicate operands for them. */
-      const float static_condition = integer_predicate_accepts_runtime_condition(output_type) ?
-                                         0.0f :
-                                         integer_predicate_condition_value(
-                                             node.nodedef,
-                                             node.int_inputs.at("value1"),
-                                             node.int_inputs.at("value2"));
-      if (output_type == Type::Boolean || output_type == Type::Integer) {
-        if (output_type == Type::Boolean) {
-          MixNode *boolean = graph->create_node<MixNode>();
-          boolean->name = node.name;
-          boolean->set_use_clamp(static_condition != 0.0f);
-          ValueNode *as_float = graph->create_node<ValueNode>();
-          as_float->name = node.name + ".float";
-          as_float->set_value(static_condition != 0.0f ? 1.0f : 0.0f);
-          lowered_nodes.emplace(as_float->name, as_float);
-          lowered_nodes.emplace(node.name, boolean);
-        }
-        else {
-          const int value = static_condition != 0.0f ? node.int_inputs.at("in1") :
-                                                       node.int_inputs.at("in2");
-          MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-          integer->name = node.name;
-          integer->set_depth(value);
-          ValueNode *as_float = graph->create_node<ValueNode>();
-          as_float->name = node.name + ".float";
-          as_float->set_value(float(value));
-          lowered_nodes.emplace(as_float->name, as_float);
-          lowered_nodes.emplace(node.name, integer);
-        }
-        continue;
-      }
-      if (output_type == Type::Float) {
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = node.name + ".delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-          delta->set_value1(input->second);
-        }
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-          delta->set_value2(input->second);
-        }
-        MathNode *product = graph->create_node<MathNode>();
-        product->name = node.name + ".product";
-        product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->name = node.name;
-        sum->set_math_type(NODE_MATH_ADD);
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-          sum->set_value1(input->second);
-        }
-        lowered_nodes.emplace(delta->name, delta);
-        lowered_nodes.emplace(product->name, product);
-        lowered_nodes.emplace(node.name, sum);
-        continue;
-      }
-      if (output_type == Type::Color3) {
-        MixNode *mix = graph->create_node<MixNode>();
-        mix->name = node.name;
-        mix->set_mix_type(NODE_MIX_BLEND);
-        if (const auto value = node.color3_inputs.find("in2"); value != node.color3_inputs.end()) {
-          mix->set_color1(value->second);
-        }
-        if (const auto value = node.color3_inputs.find("in1"); value != node.color3_inputs.end()) {
-          mix->set_color2(value->second);
-        }
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      if (output_type == Type::Color4) {
-        MixNode *mix = graph->create_node<MixNode>();
-        mix->name = node.name;
-        mix->set_mix_type(NODE_MIX_BLEND);
-        const float4 bg = node.float4_inputs.contains("in2") ? node.float4_inputs.at("in2") :
-                                                               zero_float4();
-        const float4 fg = node.float4_inputs.contains("in1") ? node.float4_inputs.at("in1") :
-                                                               zero_float4();
-        mix->set_color1(make_float3(bg.x, bg.y, bg.z));
-        mix->set_color2(make_float3(fg.x, fg.y, fg.z));
-        MathNode *alpha_delta = graph->create_node<MathNode>();
-        alpha_delta->name = node.name + ".Alpha.delta";
-        alpha_delta->set_math_type(NODE_MATH_SUBTRACT);
-        alpha_delta->set_value1(fg.w);
-        alpha_delta->set_value2(bg.w);
-        MathNode *alpha_product = graph->create_node<MathNode>();
-        alpha_product->name = node.name + ".Alpha.product";
-        alpha_product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *alpha_sum = graph->create_node<MathNode>();
-        alpha_sum->name = node.name + ".Alpha";
-        alpha_sum->set_math_type(NODE_MATH_ADD);
-        alpha_sum->set_value1(bg.w);
-        lowered_nodes.emplace(alpha_delta->name, alpha_delta);
-        lowered_nodes.emplace(alpha_product->name, alpha_product);
-        lowered_nodes.emplace(alpha_sum->name, alpha_sum);
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      if (output_type == Type::Matrix33 || output_type == Type::Matrix44) {
-        TextureCoordinateNode *matrix = graph->create_node<TextureCoordinateNode>();
-        if (output_type == Type::Matrix33) {
-          const std::array<float, 9> value = static_condition != 0.0f ?
-                                                 node.matrix33_inputs.at("in1") :
-                                                 node.matrix33_inputs.at("in2");
-          matrix->set_ob_tfm(transform_from_matrix33(value));
-        }
-        else {
-          const std::array<float, 16> value = static_condition != 0.0f ?
-                                                  node.matrix44_inputs.at("in1") :
-                                                  node.matrix44_inputs.at("in2");
-          matrix->set_ob_tfm(transform_from_matrix44(value));
-        }
-        matrix->name = node.name;
-        lowered_nodes.emplace(node.name, matrix);
-        continue;
-      }
-      if (output_type == Type::Vector2 || output_type == Type::Vector3) {
-        const bool vector2 = output_type == Type::Vector2;
-        MixVectorNode *mix = graph->create_node<MixVectorNode>();
-        mix->name = node.name;
-        if (vector2) {
-          if (const auto value = node.vector2_inputs.find("in2");
-              value != node.vector2_inputs.end())
-          {
-            mix->set_a(make_float3(value->second.x, value->second.y, 0.0f));
-          }
-          if (const auto value = node.vector2_inputs.find("in1");
-              value != node.vector2_inputs.end())
-          {
-            mix->set_b(make_float3(value->second.x, value->second.y, 0.0f));
-          }
-        }
-        else {
-          if (const auto value = node.vector3_inputs.find("in2");
-              value != node.vector3_inputs.end())
-          {
-            mix->set_a(value->second);
-          }
-          if (const auto value = node.vector3_inputs.find("in1");
-              value != node.vector3_inputs.end())
-          {
-            mix->set_b(value->second);
-          }
-        }
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      mix->name = node.name;
-      if (const auto value = node.vector4_inputs.find("in2"); value != node.vector4_inputs.end()) {
-        mix->set_a(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      if (const auto value = node.vector4_inputs.find("in1"); value != node.vector4_inputs.end()) {
-        mix->set_b(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      const float4 bg = node.vector4_inputs.contains("in2") ? node.vector4_inputs.at("in2") :
-                                                              zero_float4();
-      const float4 fg = node.vector4_inputs.contains("in1") ? node.vector4_inputs.at("in1") :
-                                                              zero_float4();
-      MathNode *w_delta = graph->create_node<MathNode>();
-      w_delta->name = node.name + ".W.delta";
-      w_delta->set_math_type(NODE_MATH_SUBTRACT);
-      w_delta->set_value1(fg.w);
-      w_delta->set_value2(bg.w);
-      MathNode *w_product = graph->create_node<MathNode>();
-      w_product->name = node.name + ".W.product";
-      w_product->set_math_type(NODE_MATH_MULTIPLY);
-      MathNode *w_sum = graph->create_node<MathNode>();
-      w_sum->name = node.name + ".W";
-      w_sum->set_math_type(NODE_MATH_ADD);
-      w_sum->set_value1(bg.w);
-      lowered_nodes.emplace(w_delta->name, w_delta);
-      lowered_nodes.emplace(w_product->name, w_product);
-      lowered_nodes.emplace(w_sum->name, w_sum);
-      lowered_nodes.emplace(node.name, mix);
-      continue;
-    }
-    if (is_switch(node.nodedef)) {
-      lower_literal_switch(node, graph, &lowered_nodes);
-      const Type switch_type = switch_output_type(node.nodedef);
-      if (switch_type == Type::Float || switch_type == Type::Color3 ||
-          switch_type == Type::Color4 || switch_type == Type::Vector2 ||
-          switch_type == Type::Vector3 || switch_type == Type::Vector4)
-      {
-        const int selected = switch_uses_integer_selector(node.nodedef) ?
-                                 selected_switch_input_index_from_integer(
-                                     node.int_inputs.at("which")) :
-                                 selected_switch_input_index_from_float(node.inputs.at("which"));
-        if (selected != 0) {
-          const string selected_name = switch_input_name(selected);
-          if (const auto link = node.links.find(selected_name); link != node.links.end()) {
-            ShaderNode *switch_node = lowered_nodes.at(node.name);
-            if (switch_type == Type::Float) {
-              graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                             switch_node->input("Value1"));
-            }
-            else if (switch_type == Type::Color3 || switch_type == Type::Color4) {
-              graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                             switch_node->input("Color2"));
-              if (switch_type == Type::Color4) {
-                graph->connect(
-                    lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                    lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-              }
-            }
-            else {
-              graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                             switch_node->input("Vector1"));
-              if (switch_type == Type::Vector4) {
-                graph->connect(
-                    lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes),
-                    lowered_nodes.at(node.name + ".W")->input("Value1"));
-              }
-            }
-          }
-        }
-      }
-      continue;
-    }
-    if (is_boolean_predicate_conditional(node.nodedef)) {
-      MathNode *condition = graph->create_node<MathNode>();
-      condition->name = node.name + ".condition";
-      condition->set_math_type(NODE_MATH_COMPARE);
-      condition->set_value3(0.0f);
-      if (const auto value = node.int_inputs.find("value1"); value != node.int_inputs.end()) {
-        condition->set_value1(float(value->second));
-      }
-      if (const auto value = node.int_inputs.find("value2"); value != node.int_inputs.end()) {
-        condition->set_value2(float(value->second));
-      }
-      lowered_nodes.emplace(condition->name, condition);
-
-      const Type output_type = boolean_predicate_conditional_output_type(node.nodedef);
-      if (output_type == Type::Boolean || output_type == Type::Integer) {
-        const bool literal_condition = node.int_inputs.contains("value1") &&
-                                       node.int_inputs.contains("value2") &&
-                                       node.int_inputs.at("value1") ==
-                                           node.int_inputs.at("value2");
-        if (output_type == Type::Boolean) {
-          MixNode *boolean = graph->create_node<MixNode>();
-          boolean->name = node.name;
-          boolean->set_use_clamp(literal_condition);
-          ValueNode *as_float = graph->create_node<ValueNode>();
-          as_float->name = node.name + ".float";
-          as_float->set_value(literal_condition ? 1.0f : 0.0f);
-          lowered_nodes.emplace(as_float->name, as_float);
-          lowered_nodes.emplace(node.name, boolean);
-        }
-        else {
-          const int value = literal_condition ? node.int_inputs.at("in1") :
-                                                node.int_inputs.at("in2");
-          MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-          integer->name = node.name;
-          integer->set_depth(value);
-          if (node.links.contains("value1") || node.links.contains("value2")) {
-            /* Keep Integer consumers on their existing authenticated .float route.
-             * Linked Boolean selectors must select the arm at shader evaluation. */
-            MixFloatNode *selection = graph->create_node<MixFloatNode>();
-            selection->name = node.name + ".integer_selection";
-            /* The selector is a COMPARE result (exactly 0 or 1), so a clamped linear mix
-             * returns exactly in2 or in1 for integers representable in float. */
-            selection->set_use_clamp(true);
-            selection->set_a(float(node.int_inputs.at("in2")));
-            selection->set_b(float(node.int_inputs.at("in1")));
-            MathNode *as_float = graph->create_node<MathNode>();
-            as_float->name = node.name + ".float";
-            as_float->set_math_type(NODE_MATH_ADD);
-            as_float->set_value2(0.0f);
-            graph->connect(condition->output("Value"), selection->input("Factor"));
-            graph->connect(selection->output("Result"), as_float->input("Value1"));
-            lowered_nodes.emplace(selection->name, selection);
-            lowered_nodes.emplace(as_float->name, as_float);
-          }
-          else {
-            ValueNode *as_float = graph->create_node<ValueNode>();
-            as_float->name = node.name + ".float";
-            as_float->set_value(float(value));
-            lowered_nodes.emplace(as_float->name, as_float);
-          }
-          lowered_nodes.emplace(node.name, integer);
-        }
-        continue;
-      }
-      if (output_type == Type::Float) {
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = node.name + ".delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-          delta->set_value1(input->second);
-        }
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-          delta->set_value2(input->second);
-        }
-        MathNode *product = graph->create_node<MathNode>();
-        product->name = node.name + ".product";
-        product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->name = node.name;
-        sum->set_math_type(NODE_MATH_ADD);
-        if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-          sum->set_value1(input->second);
-        }
-        lowered_nodes.emplace(delta->name, delta);
-        lowered_nodes.emplace(product->name, product);
-        lowered_nodes.emplace(node.name, sum);
-        continue;
-      }
-      if (output_type == Type::Color3) {
-        MixNode *mix = graph->create_node<MixNode>();
-        mix->name = node.name;
-        mix->set_mix_type(NODE_MIX_BLEND);
-        if (const auto value = node.color3_inputs.find("in2"); value != node.color3_inputs.end()) {
-          mix->set_color1(value->second);
-        }
-        if (const auto value = node.color3_inputs.find("in1"); value != node.color3_inputs.end()) {
-          mix->set_color2(value->second);
-        }
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      if (output_type == Type::Color4) {
-        MixNode *mix = graph->create_node<MixNode>();
-        mix->name = node.name;
-        mix->set_mix_type(NODE_MIX_BLEND);
-        const float4 bg = node.float4_inputs.contains("in2") ? node.float4_inputs.at("in2") :
-                                                               zero_float4();
-        const float4 fg = node.float4_inputs.contains("in1") ? node.float4_inputs.at("in1") :
-                                                               zero_float4();
-        mix->set_color1(make_float3(bg.x, bg.y, bg.z));
-        mix->set_color2(make_float3(fg.x, fg.y, fg.z));
-        MathNode *alpha_delta = graph->create_node<MathNode>();
-        alpha_delta->name = node.name + ".Alpha.delta";
-        alpha_delta->set_math_type(NODE_MATH_SUBTRACT);
-        alpha_delta->set_value1(fg.w);
-        alpha_delta->set_value2(bg.w);
-        MathNode *alpha_product = graph->create_node<MathNode>();
-        alpha_product->name = node.name + ".Alpha.product";
-        alpha_product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *alpha_sum = graph->create_node<MathNode>();
-        alpha_sum->name = node.name + ".Alpha";
-        alpha_sum->set_math_type(NODE_MATH_ADD);
-        alpha_sum->set_value1(bg.w);
-        lowered_nodes.emplace(alpha_delta->name, alpha_delta);
-        lowered_nodes.emplace(alpha_product->name, alpha_product);
-        lowered_nodes.emplace(alpha_sum->name, alpha_sum);
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      if (output_type == Type::Matrix33 || output_type == Type::Matrix44) {
-        const float literal_condition = node.int_inputs.at("value1") ==
-                                                node.int_inputs.at("value2") ?
-                                            1.0f :
-                                            0.0f;
-        TextureCoordinateNode *matrix = graph->create_node<TextureCoordinateNode>();
-        if (output_type == Type::Matrix33) {
-          const std::array<float, 9> value = literal_condition != 0.0f ?
-                                                 node.matrix33_inputs.at("in1") :
-                                                 node.matrix33_inputs.at("in2");
-          matrix->set_ob_tfm(transform_from_matrix33(value));
-        }
-        else {
-          const std::array<float, 16> value = literal_condition != 0.0f ?
-                                                  node.matrix44_inputs.at("in1") :
-                                                  node.matrix44_inputs.at("in2");
-          matrix->set_ob_tfm(transform_from_matrix44(value));
-        }
-        matrix->name = node.name;
-        lowered_nodes.emplace(node.name, matrix);
-        continue;
-      }
-      if (output_type == Type::Vector2 || output_type == Type::Vector3) {
-        const bool vector2 = output_type == Type::Vector2;
-        MixVectorNode *mix = graph->create_node<MixVectorNode>();
-        mix->name = node.name;
-        if (vector2) {
-          if (const auto value = node.vector2_inputs.find("in2");
-              value != node.vector2_inputs.end())
-          {
-            mix->set_a(make_float3(value->second.x, value->second.y, 0.0f));
-          }
-          if (const auto value = node.vector2_inputs.find("in1");
-              value != node.vector2_inputs.end())
-          {
-            mix->set_b(make_float3(value->second.x, value->second.y, 0.0f));
-          }
-        }
-        else {
-          if (const auto value = node.vector3_inputs.find("in2");
-              value != node.vector3_inputs.end())
-          {
-            mix->set_a(value->second);
-          }
-          if (const auto value = node.vector3_inputs.find("in1");
-              value != node.vector3_inputs.end())
-          {
-            mix->set_b(value->second);
-          }
-        }
-        lowered_nodes.emplace(node.name, mix);
-        continue;
-      }
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      mix->name = node.name;
-      if (const auto value = node.vector4_inputs.find("in2"); value != node.vector4_inputs.end()) {
-        mix->set_a(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      if (const auto value = node.vector4_inputs.find("in1"); value != node.vector4_inputs.end()) {
-        mix->set_b(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      const float4 bg = node.vector4_inputs.contains("in2") ? node.vector4_inputs.at("in2") :
-                                                              zero_float4();
-      const float4 fg = node.vector4_inputs.contains("in1") ? node.vector4_inputs.at("in1") :
-                                                              zero_float4();
-      MathNode *w_delta = graph->create_node<MathNode>();
-      w_delta->name = node.name + ".W.delta";
-      w_delta->set_math_type(NODE_MATH_SUBTRACT);
-      w_delta->set_value1(fg.w);
-      w_delta->set_value2(bg.w);
-      MathNode *w_product = graph->create_node<MathNode>();
-      w_product->name = node.name + ".W.product";
-      w_product->set_math_type(NODE_MATH_MULTIPLY);
-      MathNode *w_sum = graph->create_node<MathNode>();
-      w_sum->name = node.name + ".W";
-      w_sum->set_math_type(NODE_MATH_ADD);
-      w_sum->set_value1(bg.w);
-      lowered_nodes.emplace(w_delta->name, w_delta);
-      lowered_nodes.emplace(w_product->name, w_product);
-      lowered_nodes.emplace(w_sum->name, w_sum);
-      lowered_nodes.emplace(node.name, mix);
-      continue;
-    }
-    if (is_boolean_result_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixNode *boolean = graph->create_node<MixNode>();
-      boolean->name = node.name;
-      boolean->set_use_clamp(false);
-      lowered_nodes.emplace(condition->name, condition);
-      lowered_nodes.emplace(node.name, boolean);
-      continue;
-    }
-    /* Hoisted out of the main else-if chain (like the branches above) purely
-     * to keep that chain's nesting depth under MSVC's internal block-nesting
-     * limit (C1061). */
-    if (is_integer_result_conditional(node.nodedef) && node.inputs.contains("value1") &&
-        node.inputs.contains("value2"))
-    {
-      /* Literal predicate: fold the selected arm (batch-branch behaviour, unchanged). */
-      const float value1 = node.inputs.at("value1");
-      const float value2 = node.inputs.at("value2");
-      const bool condition = node.nodedef == ifgreater_integer_id   ? value1 > value2 :
-                             node.nodedef == ifgreatereq_integer_id ? value1 >= value2 :
-                                                                      value1 == value2;
-      const int value = condition ? node.int_inputs.at("in1") : node.int_inputs.at("in2");
-      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      integer->set_depth(value);
-      ValueNode *as_float = graph->create_node<ValueNode>();
-      as_float->name = node.name + ".float";
-      as_float->set_value(float(value));
-      lowered_nodes.emplace(as_float->name, as_float);
-      lowered_nodes.emplace(node.name, integer);
-      continue;
-    }
-    if (is_integer_result_conditional(node.nodedef)) {
-      /* Varying predicate (lineage: native-windows private hosts, graph 4c932406): select the
-       * arms at shader evaluation through the exact float predicate. */
-      MathNode *condition = create_exact_float_predicate(node);
-      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      int literal_result = 0;
-      if (node.inputs.contains("value1") && node.inputs.contains("value2")) {
-        const float a = node.inputs.at("value1"), b = node.inputs.at("value2");
-        const bool truth = node.nodedef == ifgreater_integer_id   ? a > b :
-                           node.nodedef == ifgreatereq_integer_id ? a >= b :
-                                                                    a == b;
-        literal_result = node.int_inputs.at(truth ? "in1" : "in2");
-      }
-      integer->set_depth(literal_result);
-      lowered_nodes.emplace(node.name, integer);
-      /* Select exact signed-high/unsigned-low 16-bit words. Reconstruct only
-       * for an explicit Integer->Float consumer, after the selection. */
-      const auto words = [](const int value) {
-        const int64_t wide = value;
-        const int64_t high = wide >= 0 ? wide / 65536 : -((-wide + 65535) / 65536);
-        return std::pair<float, float>(float(high), float(wide - high * 65536));
-      };
-      const auto a = words(node.int_inputs.at("in1"));
-      const auto b = words(node.int_inputs.at("in2"));
-      for (const auto &[suffix, fg, bg] :
-           {std::tuple{"high", a.first, b.first}, std::tuple{"low", a.second, b.second}})
-      {
-        const string prefix = node.name + ".i32." + suffix;
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = prefix + ".delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        delta->set_value1(fg);
-        delta->set_value2(bg);
-        MathNode *product = graph->create_node<MathNode>();
-        product->name = prefix + ".product";
-        product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->name = prefix;
-        sum->set_math_type(NODE_MATH_ADD);
-        sum->set_value1(bg);
-        graph->connect(delta->output("Value"), product->input("Value1"));
-        graph->connect(condition->output("Value"), product->input("Value2"));
-        graph->connect(product->output("Value"), sum->input("Value2"));
-        for (MathNode *part : {delta, product, sum})
-          lowered_nodes.emplace(part->name, part);
-      }
-      MathNode *scale = graph->create_node<MathNode>();
-      scale->name = node.name + ".i32.float_high";
-      scale->set_math_type(NODE_MATH_MULTIPLY);
-      scale->set_value2(65536.0f);
-      MathNode *as_float = graph->create_node<MathNode>();
-      as_float->name = node.name + ".float";
-      as_float->set_math_type(NODE_MATH_ADD);
-      graph->connect(lowered_nodes.at(node.name + ".i32.high")->output("Value"),
-                     scale->input("Value1"));
-      graph->connect(scale->output("Value"), as_float->input("Value1"));
-      graph->connect(lowered_nodes.at(node.name + ".i32.low")->output("Value"),
-                     as_float->input("Value2"));
-      lowered_nodes.emplace(scale->name, scale);
-      lowered_nodes.emplace(as_float->name, as_float);
       continue;
     }
     /* Hoisted out of the main else-if chain (like the branches above) purely
@@ -16169,84 +14476,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered = lowered_nodes.at(node.name + ".roughness_R");
       preserve_lowered_name = true;
       lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    else if (is_vector2_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      mix->set_fac(0.0f);
-      if (const auto value = node.vector2_inputs.find("in2"); value != node.vector2_inputs.end()) {
-        mix->set_a(make_float3(value->second.x, value->second.y, 0.0f));
-      }
-      if (const auto value = node.vector2_inputs.find("in1"); value != node.vector2_inputs.end()) {
-        mix->set_b(make_float3(value->second.x, value->second.y, 0.0f));
-      }
-      mix->name = node.name;
-      lowered_nodes.emplace(condition->name, condition);
-      lowered_nodes.emplace(node.name, mix);
-      continue;
-    }
-    if (is_vector4_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      mix->set_fac(0.0f);
-      if (const auto value = node.vector4_inputs.find("in2"); value != node.vector4_inputs.end()) {
-        mix->set_a(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      if (const auto value = node.vector4_inputs.find("in1"); value != node.vector4_inputs.end()) {
-        mix->set_b(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      MathNode *w_delta = graph->create_node<MathNode>();
-      w_delta->name = node.name + ".W.delta";
-      w_delta->set_math_type(NODE_MATH_SUBTRACT);
-      w_delta->set_value1(node.vector4_inputs.contains("in1") ? node.vector4_inputs.at("in1").w :
-                                                                0.0f);
-      w_delta->set_value2(node.vector4_inputs.contains("in2") ? node.vector4_inputs.at("in2").w :
-                                                                0.0f);
-      MathNode *w_product = graph->create_node<MathNode>();
-      w_product->name = node.name + ".W.product";
-      w_product->set_math_type(NODE_MATH_MULTIPLY);
-      MathNode *w_sum = graph->create_node<MathNode>();
-      w_sum->name = node.name + ".W";
-      w_sum->set_math_type(NODE_MATH_ADD);
-      w_sum->set_value1(node.vector4_inputs.contains("in2") ? node.vector4_inputs.at("in2").w :
-                                                              0.0f);
-      mix->name = node.name;
-      lowered_nodes.emplace(condition->name, condition);
-      lowered_nodes.emplace(w_delta->name, w_delta);
-      lowered_nodes.emplace(w_product->name, w_product);
-      lowered_nodes.emplace(w_sum->name, w_sum);
-      lowered_nodes.emplace(node.name, mix);
-      continue;
-    }
-    if (is_color4_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixNode *mix = graph->create_node<MixNode>();
-      mix->set_mix_type(NODE_MIX_BLEND);
-      const float4 bg = node.float4_inputs.contains("in2") ? node.float4_inputs.at("in2") :
-                                                             zero_float4();
-      const float4 fg = node.float4_inputs.contains("in1") ? node.float4_inputs.at("in1") :
-                                                             zero_float4();
-      mix->set_color1(make_float3(bg.x, bg.y, bg.z));
-      mix->set_color2(make_float3(fg.x, fg.y, fg.z));
-      MathNode *alpha_delta = graph->create_node<MathNode>();
-      alpha_delta->name = node.name + ".Alpha.delta";
-      alpha_delta->set_math_type(NODE_MATH_SUBTRACT);
-      alpha_delta->set_value1(fg.w);
-      alpha_delta->set_value2(bg.w);
-      MathNode *alpha_product = graph->create_node<MathNode>();
-      alpha_product->name = node.name + ".Alpha.product";
-      alpha_product->set_math_type(NODE_MATH_MULTIPLY);
-      MathNode *alpha_sum = graph->create_node<MathNode>();
-      alpha_sum->name = node.name + ".Alpha";
-      alpha_sum->set_math_type(NODE_MATH_ADD);
-      alpha_sum->set_value1(bg.w);
-      mix->name = node.name;
-      lowered_nodes.emplace(condition->name, condition);
-      lowered_nodes.emplace(alpha_delta->name, alpha_delta);
-      lowered_nodes.emplace(alpha_product->name, alpha_product);
-      lowered_nodes.emplace(alpha_sum->name, alpha_sum);
-      lowered_nodes.emplace(node.name, mix);
       continue;
     }
     if (node.nodedef == convert_vector3_vector4_id) {
@@ -18010,22 +16239,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       lowered = math;
     }
-    else if (is_float_conditional(node.nodedef)) {
-      /* True select (Value1 != 0 ? in1 : in2), not a 0/1-factor Mix: a Mix
-       * still multiplies the unselected arm, so 0 * NaN (e.g. an unselected
-       * 0/0 divide) or 0 * Inf leaked NaN into the selected result. */
-      MathNode *condition = create_exact_float_predicate(node);
-      MathNode *select = graph->create_node<MathNode>();
-      select->set_math_type(NODE_MATH_MATERIALX_SELECT);
-      if (const auto value = node.inputs.find("in1"); value != node.inputs.end()) {
-        select->set_value2(value->second);
-      }
-      if (const auto value = node.inputs.find("in2"); value != node.inputs.end()) {
-        select->set_value3(value->second);
-      }
-      lowered_nodes.emplace(condition->name, condition);
-      lowered = select;
-    }
     else if (node.nodedef == convert_boolean_float_id || node.nodedef == convert_integer_float_id)
     {
       /* MaterialX stdlib's boolean/integer-to-float converts are exact
@@ -18293,27 +16506,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(math->name, math);
       }
       lowered = combine;
-    }
-    else if (is_color_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixNode *mix = graph->create_node<MixNode>();
-      mix->set_mix_type(NODE_MIX_BLEND);
-      if (const auto value = node.color3_inputs.find("in2"); value != node.color3_inputs.end())
-        mix->set_color1(value->second);
-      if (const auto value = node.color3_inputs.find("in1"); value != node.color3_inputs.end())
-        mix->set_color2(value->second);
-      lowered_nodes.emplace(condition->name, condition);
-      lowered = mix;
-    }
-    else if (is_vector_conditional(node.nodedef)) {
-      MathNode *condition = create_exact_float_predicate(node);
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      if (const auto v = node.vector3_inputs.find("in2"); v != node.vector3_inputs.end())
-        mix->set_a(v->second);
-      if (const auto v = node.vector3_inputs.find("in1"); v != node.vector3_inputs.end())
-        mix->set_b(v->second);
-      lowered_nodes.emplace(condition->name, condition);
-      lowered = mix;
     }
     else if (NodeMathType math_type; color_binary_component_math_type(node.nodedef, &math_type)) {
       const bool scalar_second = color_binary_component_math_uses_scalar_second(node.nodedef);
@@ -22925,160 +21117,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_integer_result_conditional(node.nodedef)) {
-      if (!node.inputs.contains("value1") || !node.inputs.contains("value2")) {
-        connect_exact_float_predicate(node);
-      }
-      continue;
-    }
 
-    if (is_vector2_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MixVectorNode *mix = static_cast<MixVectorNode *>(lowered_nodes.at(node.name));
-      connect_exact_float_predicate(node);
-      if (const auto link = node.links.find("in1"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("B"));
-      }
-      if (const auto link = node.links.find("in2"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("A"));
-      }
-      graph->connect(condition->output("Value"), mix->input("Factor"));
-      continue;
-    }
-
-    if (is_integer_predicate_conditional(node.nodedef) ||
-        is_boolean_predicate_conditional(node.nodedef))
-    {
-      ShaderNode *condition_node = lowered_nodes.at(node.name + ".condition");
-      ShaderOutput *condition = condition_node->output("Value");
-      if (is_integer_predicate_conditional(node.nodedef)) {
-        for (const char *input_name : {"value1", "value2"}) {
-          if (const auto link = node.links.find(input_name); link != node.links.end()) {
-            /* Word-compared predicates fold literal constant/dot operands in
-             * lower() and have no pass-through for them. */
-            const auto pass = lowered_nodes.find(
-                node.name + (string(input_name) == "value1" ? ".condition.a" : ".condition.b"));
-            if (pass == lowered_nodes.end()) {
-              if (integer_predicate_private_words(node) != 0) {
-                continue;
-              }
-            }
-            ShaderNode *operand = lowered_nodes.at(
-                node.name + (string(input_name) == "value1" ? ".condition.a" : ".condition.b"));
-            graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                           operand->input("Value1"));
-          }
-        }
-      }
-      if (is_boolean_predicate_conditional(node.nodedef)) {
-        for (const char *input_name : {"value1", "value2"}) {
-          if (const auto link = node.links.find(input_name); link != node.links.end()) {
-            graph->connect(
-                lowered_output(link->second, nodes_by_name, lowered_nodes),
-                condition_node->input(string(input_name) == "value1" ? "Value1" : "Value2"));
-          }
-        }
-      }
-      const Type output_type = is_integer_predicate_conditional(node.nodedef) ?
-                                   integer_predicate_conditional_output_type(node.nodedef) :
-                                   boolean_predicate_conditional_output_type(node.nodedef);
-      if ((output_type == Type::Integer || output_type == Type::Boolean) &&
-          is_integer_predicate_conditional(node.nodedef) &&
-          (node.links.contains("value1") || node.links.contains("value2") ||
-           integer_predicate_private_words(node) != 0))
-      {
-        graph->connect(condition, lowered_nodes.at(node.name + ".float")->input("Value1"));
-        continue;
-      }
-      if (output_type == Type::Boolean || output_type == Type::Integer) {
-        continue;
-      }
-      if (output_type == Type::Matrix33 || output_type == Type::Matrix44) {
-        continue;
-      }
-      if (output_type == Type::Float) {
-        MathNode *delta = static_cast<MathNode *>(lowered_nodes.at(node.name + ".delta"));
-        MathNode *product = static_cast<MathNode *>(lowered_nodes.at(node.name + ".product"));
-        MathNode *sum = static_cast<MathNode *>(lowered_nodes.at(node.name));
-        if (const auto link = node.links.find("in1"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         delta->input("Value1"));
-        }
-        if (const auto link = node.links.find("in2"); link != node.links.end()) {
-          ShaderOutput *source = lowered_output(link->second, nodes_by_name, lowered_nodes);
-          graph->connect(source, delta->input("Value2"));
-          graph->connect(source, sum->input("Value1"));
-        }
-        graph->connect(delta->output("Value"), product->input("Value1"));
-        graph->connect(condition, product->input("Value2"));
-        graph->connect(product->output("Value"), sum->input("Value2"));
-      }
-      else if (output_type == Type::Color3 || output_type == Type::Color4) {
-        MixNode *mix = static_cast<MixNode *>(lowered_nodes.at(node.name));
-        if (const auto link = node.links.find("in1"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         mix->input("Color2"));
-        }
-        if (const auto link = node.links.find("in2"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         mix->input("Color1"));
-        }
-        graph->connect(condition, mix->input("Fac"));
-        if (output_type == Type::Color4) {
-          MathNode *alpha_delta = static_cast<MathNode *>(
-              lowered_nodes.at(node.name + ".Alpha.delta"));
-          MathNode *alpha_product = static_cast<MathNode *>(
-              lowered_nodes.at(node.name + ".Alpha.product"));
-          MathNode *alpha_sum = static_cast<MathNode *>(lowered_nodes.at(node.name + ".Alpha"));
-          if (const auto link = node.links.find("in1"); link != node.links.end()) {
-            graph->connect(lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                           alpha_delta->input("Value1"));
-          }
-          if (const auto link = node.links.find("in2"); link != node.links.end()) {
-            ShaderOutput *alpha = lowered_color4_alpha_output(
-                link->second, nodes_by_name, lowered_nodes);
-            graph->connect(alpha, alpha_delta->input("Value2"));
-            graph->connect(alpha, alpha_sum->input("Value1"));
-          }
-          graph->connect(alpha_delta->output("Value"), alpha_product->input("Value1"));
-          graph->connect(condition, alpha_product->input("Value2"));
-          graph->connect(alpha_product->output("Value"), alpha_sum->input("Value2"));
-        }
-      }
-      else {
-        MixVectorNode *mix = static_cast<MixVectorNode *>(lowered_nodes.at(node.name));
-        if (const auto link = node.links.find("in1"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         mix->input("B"));
-        }
-        if (const auto link = node.links.find("in2"); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         mix->input("A"));
-        }
-        graph->connect(condition, mix->input("Factor"));
-        if (output_type == Type::Vector4) {
-          MathNode *w_delta = static_cast<MathNode *>(lowered_nodes.at(node.name + ".W.delta"));
-          MathNode *w_product = static_cast<MathNode *>(
-              lowered_nodes.at(node.name + ".W.product"));
-          MathNode *w_sum = static_cast<MathNode *>(lowered_nodes.at(node.name + ".W"));
-          if (const auto link = node.links.find("in1"); link != node.links.end()) {
-            graph->connect(lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes),
-                           w_delta->input("Value1"));
-          }
-          if (const auto link = node.links.find("in2"); link != node.links.end()) {
-            ShaderOutput *w = lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes);
-            graph->connect(w, w_delta->input("Value2"));
-            graph->connect(w, w_sum->input("Value1"));
-          }
-          graph->connect(w_delta->output("Value"), w_product->input("Value1"));
-          graph->connect(condition, w_product->input("Value2"));
-          graph->connect(w_product->output("Value"), w_sum->input("Value2"));
-        }
-      }
-      continue;
-    }
 
     if (node.nodedef == facingratio_float_id) {
       VectorMathNode *dot = static_cast<VectorMathNode *>(lowered_nodes.at(node.name + ".dot"));
@@ -23194,78 +21233,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_vector4_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MixVectorNode *mix = static_cast<MixVectorNode *>(lowered_nodes.at(node.name));
-      MathNode *w_delta = static_cast<MathNode *>(lowered_nodes.at(node.name + ".W.delta"));
-      MathNode *w_product = static_cast<MathNode *>(lowered_nodes.at(node.name + ".W.product"));
-      MathNode *w_sum = static_cast<MathNode *>(lowered_nodes.at(node.name + ".W"));
-      connect_exact_float_predicate(node);
-      if (const auto link = node.links.find("in1"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("B"));
-        graph->connect(lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes),
-                       w_delta->input("Value1"));
-      }
-      if (const auto link = node.links.find("in2"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("A"));
-        graph->connect(lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes),
-                       w_delta->input("Value2"));
-        graph->connect(lowered_vector4_w_output(link->second, nodes_by_name, lowered_nodes),
-                       w_sum->input("Value1"));
-      }
-      graph->connect(condition->output("Value"), mix->input("Factor"));
-      graph->connect(w_delta->output("Value"), w_product->input("Value1"));
-      graph->connect(condition->output("Value"), w_product->input("Value2"));
-      graph->connect(w_product->output("Value"), w_sum->input("Value2"));
-      continue;
-    }
-
-    if (is_color4_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MixNode *mix = static_cast<MixNode *>(lowered_nodes.at(node.name));
-      MathNode *alpha_delta = static_cast<MathNode *>(
-          lowered_nodes.at(node.name + ".Alpha.delta"));
-      MathNode *alpha_product = static_cast<MathNode *>(
-          lowered_nodes.at(node.name + ".Alpha.product"));
-      MathNode *alpha_sum = static_cast<MathNode *>(lowered_nodes.at(node.name + ".Alpha"));
-      connect_exact_float_predicate(node);
-      if (const auto link = node.links.find("in1"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("Color2"));
-        graph->connect(lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                       alpha_delta->input("Value1"));
-      }
-      if (const auto link = node.links.find("in2"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("Color1"));
-        graph->connect(lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                       alpha_delta->input("Value2"));
-        graph->connect(lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                       alpha_sum->input("Value1"));
-      }
-      graph->connect(condition->output("Value"), mix->input("Fac"));
-      graph->connect(alpha_delta->output("Value"), alpha_product->input("Value1"));
-      graph->connect(condition->output("Value"), alpha_product->input("Value2"));
-      graph->connect(alpha_product->output("Value"), alpha_sum->input("Value2"));
-      continue;
-    }
-
-    if (is_float_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MathNode *select = static_cast<MathNode *>(lowered_nodes.at(node.name));
-      const auto connect_operand = [&](const char *input_name, ShaderInput *socket) {
-        if (const auto input = node.links.find(input_name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes), socket);
-        }
-      };
-      connect_exact_float_predicate(node);
-      connect_operand("in1", select->input("Value2"));
-      connect_operand("in2", select->input("Value3"));
-      graph->connect(condition->output("Value"), select->input("Value1"));
-      continue;
-    }
 
     if (node.nodedef == convert_float_color3_id) {
       ShaderNode *combine = lowered_nodes.at(node.name);
@@ -23934,33 +21901,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_color_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MixNode *mix = static_cast<MixNode *>(lowered_nodes.at(node.name));
-      connect_exact_float_predicate(node);
-      if (const auto link = node.links.find("in1"); link != node.links.end())
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("Color2"));
-      if (const auto link = node.links.find("in2"); link != node.links.end())
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("Color1"));
-      graph->connect(condition->output("Value"), mix->input("Fac"));
-      continue;
-    }
-
-    if (is_vector_conditional(node.nodedef)) {
-      MathNode *condition = static_cast<MathNode *>(lowered_nodes.at(node.name + ".condition"));
-      MixVectorNode *mix = static_cast<MixVectorNode *>(lowered_nodes.at(node.name));
-      connect_exact_float_predicate(node);
-      if (const auto link = node.links.find("in1"); link != node.links.end())
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("B"));
-      if (const auto link = node.links.find("in2"); link != node.links.end())
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       mix->input("A"));
-      graph->connect(condition->output("Value"), mix->input("Factor"));
-      continue;
-    }
 
     if (color_binary_component_math_type(node.nodedef, nullptr)) {
       const bool scalar_second = color_binary_component_math_uses_scalar_second(node.nodedef);
@@ -25159,10 +23099,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         connect_boolean_input("in1", "Value1");
         connect_boolean_input("in2", "Value2");
       }
-      continue;
-    }
-    if (is_boolean_result_conditional(node.nodedef)) {
-      connect_exact_float_predicate(node);
       continue;
     }
     if (node.nodedef == separate3_color3_id) {

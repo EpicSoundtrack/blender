@@ -249,6 +249,57 @@ bool core_read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
                                       const char *name,
                                       int *value,
                                       string *error_message);
+/* Conditionals/switch shared services (the definitions stay in
+ * usdshade_reader.cpp: the hook-less matrix33/matrix44 typed chains, the
+ * matrix-family runtime-select consumer and the surface-interop rewrites
+ * still call them there). */
+bool core_read_literal_switch_output(const pxr::UsdShadeShader &shader,
+                                     const string &nodedef,
+                                     Type type,
+                                     Graph *graph,
+                                     Node *node,
+                                     string *error_message,
+                                     std::unordered_set<string> *active_vector4_shaders = nullptr,
+                                     std::unordered_map<string, string> *emitted_vector4_shaders =
+                                         nullptr,
+                                     int depth = 0);
+bool core_read_integer_predicate_operands(const pxr::UsdShadeShader &shader,
+                                          const string &nodedef,
+                                          Graph *graph,
+                                          Node *node,
+                                          int depth,
+                                          string *error_message);
+bool core_read_boolean_predicate_operands(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_boolean_shaders,
+    std::unordered_map<string, string> *emitted_boolean_shaders,
+    int depth,
+    string *error_message);
+bool core_read_float_predicate_operands(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_float_shaders,
+    std::unordered_map<string, string> *emitted_float_shaders,
+    std::unordered_map<string, string> *emitted_color4_shaders,
+    int depth,
+    string *error_message);
+bool core_read_conditional_value_operand(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    const char *input_name,
+    Type type,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_shaders,
+    std::unordered_map<string, string> *emitted_color4_shaders,
+    std::unordered_map<string, string> *emitted_vector4_shaders,
+    int depth,
+    string *error_message);
 bool core_read_projected_uniform_float_name(const pxr::UsdShadeShader &consumer,
                                             string *value,
                                             bool *handled,

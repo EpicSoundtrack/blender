@@ -15,6 +15,7 @@ class ReaderRegistry;
  * once, in declaration order. */
 
 void register_color_reader_nodedefs(ReaderRegistry &registry);
+void register_conditionals_reader_nodedefs(ReaderRegistry &registry);
 void register_geometric_reader_nodedefs(ReaderRegistry &registry);
 void register_noise_reader_nodedefs(ReaderRegistry &registry);
 void register_ramps_reader_nodedefs(ReaderRegistry &registry);

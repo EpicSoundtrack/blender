@@ -82,32 +82,15 @@ constexpr const char *multiply_float_id = "ND_multiply_float";
 constexpr const char *power_float_id = "ND_power_float";
 constexpr const char *modulo_float_id = "ND_modulo_float";
 constexpr const char *ifgreater_float_id = "ND_ifgreater_float";
-constexpr const char *ifgreatereq_float_id = "ND_ifgreatereq_float";
-constexpr const char *ifequal_float_id = "ND_ifequal_float";
-constexpr const char *ifgreater_integer_id = "ND_ifgreater_integer";
-constexpr const char *ifgreatereq_integer_id = "ND_ifgreatereq_integer";
-constexpr const char *ifequal_integer_id = "ND_ifequal_integer";
 constexpr const char *ifgreater_color3_id = "ND_ifgreater_color3";
-constexpr const char *ifgreatereq_color3_id = "ND_ifgreatereq_color3";
 constexpr const char *ifequal_color3_id = "ND_ifequal_color3";
-constexpr const char *ifgreater_boolean_id = "ND_ifgreater_boolean";
-constexpr const char *ifgreatereq_boolean_id = "ND_ifgreatereq_boolean";
-constexpr const char *ifequal_boolean_id = "ND_ifequal_boolean";
 constexpr const char *ifgreater_vector3_id = "ND_ifgreater_vector3";
-constexpr const char *ifgreatereq_vector3_id = "ND_ifgreatereq_vector3";
-constexpr const char *ifequal_vector3_id = "ND_ifequal_vector3";
 /* MaterialX stdlib_defs.mtlx declares float-predicate vector2/color4
  * conditional siblings; graph.cpp lowers them with the same real predicate
  * select pattern as the existing float/color3/vector3 family. */
 constexpr const char *ifgreater_vector2_id = "ND_ifgreater_vector2";
-constexpr const char *ifgreatereq_vector2_id = "ND_ifgreatereq_vector2";
-constexpr const char *ifequal_vector2_id = "ND_ifequal_vector2";
 constexpr const char *ifgreater_color4_id = "ND_ifgreater_color4";
-constexpr const char *ifgreatereq_color4_id = "ND_ifgreatereq_color4";
-constexpr const char *ifequal_color4_id = "ND_ifequal_color4";
 constexpr const char *ifgreater_vector4_id = "ND_ifgreater_vector4";
-constexpr const char *ifgreatereq_vector4_id = "ND_ifgreatereq_vector4";
-constexpr const char *ifequal_vector4_id = "ND_ifequal_vector4";
 /* MaterialX stdlib_defs.mtlx also declares integer-predicate conditional
  * siblings in nodegroup="conditional"; genosl/stdlib_genosl_impl.mtlx maps
  * them to mx_ternary(value1 OP value2, in1, in2).  Reader support is scoped
@@ -2750,59 +2733,18 @@ bool is_scalar_math(const string &nodedef)
          nodedef == atan2_float_id || nodedef == ln_float_id;
 }
 
-bool is_float_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_float_id || nodedef == ifgreatereq_float_id ||
-         nodedef == ifequal_float_id;
-}
-
-bool is_integer_result_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_integer_id || nodedef == ifgreatereq_integer_id ||
-         nodedef == ifequal_integer_id;
-}
-
-bool is_boolean_result_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_boolean_id || nodedef == ifgreatereq_boolean_id ||
-         nodedef == ifequal_boolean_id;
-}
-
 bool is_randomfloat(const string &nodedef)
 {
   return nodedef == randomfloat_float_id || nodedef == randomfloat_integer_id;
 }
 
-bool is_color_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_color3_id || nodedef == ifgreatereq_color3_id ||
-         nodedef == ifequal_color3_id;
-}
-
-bool is_vector2_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_vector2_id || nodedef == ifgreatereq_vector2_id ||
-         nodedef == ifequal_vector2_id;
-}
-
-bool is_vector_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_vector3_id || nodedef == ifgreatereq_vector3_id ||
-         nodedef == ifequal_vector3_id;
-}
-
-bool is_color4_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_color4_id || nodedef == ifgreatereq_color4_id ||
-         nodedef == ifequal_color4_id;
-}
-
-bool is_vector4_conditional(const string &nodedef)
-{
-  return nodedef == ifgreater_vector4_id || nodedef == ifgreatereq_vector4_id ||
-         nodedef == ifequal_vector4_id;
-}
-
+/* The conditionals/switch family reads in read_conditionals.cpp (which
+ * carries its own copies of the predicates below that it needs). These
+ * originals STAY: the matrix33/matrix44 typed chains have no registry hook,
+ * so their family branches remain in this file, and the staying shared
+ * services (read_*_predicate_operands, read_conditional_value_operand,
+ * read_linked/literal_switch_output, read_matrix33/44_conditional_operand)
+ * and the surface-interop rewrites still dispatch through them. */
 bool is_matrix33_conditional(const string &nodedef)
 {
   return nodedef == ifgreater_matrix33_id || nodedef == ifgreatereq_matrix33_id ||
@@ -5228,28 +5170,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Vector4) {
-    Node switch_node;
-    switch_node.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    switch_node.nodedef = nodedef;
-    if (!read_literal_switch_output(source_shader,
-                                    nodedef,
-                                    Type::Vector4,
-                                    graph,
-                                    &switch_node,
-                                    error_message,
-                                    active_shaders,
-                                    emitted_shaders,
-                                    depth))
-    {
-      return finish(false);
-    }
-    *result = {switch_node.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, switch_node.name);
-    graph->nodes.push_back(std::move(switch_node));
-    return finish(true);
-  }
 
   if (nodedef == mix_vector4_id || nodedef == mix_vector4_vector4_id) {
     const bool vector_factor = nodedef == mix_vector4_vector4_id;
@@ -5587,151 +5507,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_vector4_conditional(nodedef)) {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    for (const char *name : {"value1", "value2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               emitted_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        conditional.links[name] = link;
-      }
-      else if (!operand.Get(&conditional.inputs[name]) || !std::isfinite(conditional.inputs[name]))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-        set_error(error_message, nodedef + " requires vector4 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_vector4_output(
-                operand, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        conditional.links[name] = link;
-      }
-      else {
-        pxr::GfVec4f value;
-        if (!operand.Get(&value) || !color4_is_finite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected vector4 input '" + name +
-                        "'");
-          return finish(false);
-        }
-        conditional.vector4_inputs[name] = make_float4(value[0], value[1], value[2], value[3]);
-      }
-    }
-    conditional.outputs["out"] = Type::Vector4;
-    *result = {conditional.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_integer_predicate_conditional(nodedef) &&
-      integer_predicate_conditional_output_type(nodedef) == Type::Vector4)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    if (!read_integer_predicate_operands(
-            source_shader, nodedef, graph, &conditional, depth, error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Vector4,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          nullptr,
-                                          emitted_shaders,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Vector4;
-    *result = {conditional.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_boolean_predicate_conditional(nodedef) &&
-      boolean_predicate_conditional_output_type(nodedef) == Type::Vector4)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source_shader,
-                                         nodedef,
-                                         graph,
-                                         &conditional,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Vector4,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          nullptr,
-                                          emitted_shaders,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Vector4;
-    *result = {conditional.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
 
   if (is_vector4_math_or_clamp(nodedef) || is_vector4_norm_or_metric_math(nodedef)) {
     Node operation;
@@ -6715,70 +6490,6 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_boolean_result_conditional(nodedef) ||
-      (is_integer_predicate_conditional(nodedef) &&
-       integer_predicate_conditional_output_type(nodedef) == Type::Boolean) ||
-      (is_boolean_predicate_conditional(nodedef) &&
-       boolean_predicate_conditional_output_type(nodedef) == Type::Boolean))
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    if (is_boolean_result_conditional(nodedef)) {
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      std::unordered_map<string, string> emitted_color4_shaders;
-      if (!read_float_predicate_operands(source_shader,
-                                         nodedef,
-                                         graph,
-                                         &conditional,
-                                         &active_float_shaders,
-                                         &emitted_float_shaders,
-                                         &emitted_color4_shaders,
-                                         depth,
-                                         error_message))
-      {
-        return finish(false);
-      }
-    }
-    else if (is_integer_predicate_conditional(nodedef)) {
-      /* ND_if*_booleanI: literal, connected or private-word Int32 operands; a
-       * connected operand compares at shader evaluation (graph.cpp
-       * integer_predicate_accepts_runtime_boolean_result). */
-      if (!read_integer_predicate_operands(
-              source_shader, nodedef, graph, &conditional, depth, error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      std::unordered_set<string> active_boolean_shaders;
-      std::unordered_map<string, string> emitted_boolean_shaders;
-      if (!read_boolean_predicate_operands(source_shader,
-                                           nodedef,
-                                           graph,
-                                           &conditional,
-                                           &active_boolean_shaders,
-                                           &emitted_boolean_shaders,
-                                           depth,
-                                           error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Bool)
-    {
-      set_error(error_message, nodedef + " requires Bool 'out' output");
-      return finish(false);
-    }
-    conditional.outputs["out"] = Type::Boolean;
-    *result = {conditional.name, "out", Type::Boolean};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
 
   set_error(error_message,
             "MaterialX Boolean node '" + nodedef +
@@ -7239,99 +6950,6 @@ bool read_integer_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_integer_result_conditional(nodedef) ||
-      (is_integer_predicate_conditional(nodedef) &&
-       integer_predicate_conditional_output_type(nodedef) == Type::Integer) ||
-      (is_boolean_predicate_conditional(nodedef) &&
-       boolean_predicate_conditional_output_type(nodedef) == Type::Integer))
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    if (is_integer_result_conditional(nodedef)) {
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      std::unordered_map<string, string> emitted_color4_shaders;
-      if (!read_float_predicate_operands(source_shader,
-                                         nodedef,
-                                         graph,
-                                         &conditional,
-                                         &active_float_shaders,
-                                         &emitted_float_shaders,
-                                         &emitted_color4_shaders,
-                                         depth,
-                                         error_message))
-      {
-        return finish(false);
-      }
-    }
-    else if (is_integer_predicate_conditional(nodedef)) {
-      if (!read_integer_predicate_operands(
-              source_shader, nodedef, graph, &conditional, depth, error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      std::unordered_set<string> active_boolean_shaders;
-      std::unordered_map<string, string> emitted_boolean_shaders;
-      if (!read_boolean_predicate_operands(source_shader,
-                                           nodedef,
-                                           graph,
-                                           &conditional,
-                                           &active_boolean_shaders,
-                                           &emitted_boolean_shaders,
-                                           depth,
-                                           error_message))
-      {
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      /* Integer-result arms: literal or direct static ND_constant_integer, also for
-       * the Integer-output integer predicates (lineage: certified private host
-       * 7c59578c integerI3-word-observer-K-v1 reader). */
-      if (is_integer_result_conditional(nodedef) || is_integer_predicate_conditional(nodedef)) {
-        if (operand && operand.GetAttr().GetNumTimeSamples() != 0) {
-          set_error(error_message, nodedef + " requires unsampled integer arms");
-          return finish(false);
-        }
-        if (!read_integer_b_constant_arm(
-                operand, nodedef, name, &conditional.int_inputs[name], error_message))
-        {
-          return finish(false);
-        }
-      }
-      else if (nodedef == ifequal_integer_b_id) {
-        /* Literal or direct static ND_constant_integer arms (lineage: certified
-         * private host c49a83ee, ifequal-integerB-constant-arm-v1 reader). */
-        if (!read_integer_b_constant_arm(
-                operand, nodedef, name, &conditional.int_inputs[name], error_message))
-        {
-          return finish(false);
-        }
-      }
-      else if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Int ||
-               operand.HasConnectedSource() || !operand.Get(&conditional.int_inputs[name]))
-      {
-        set_error(error_message, nodedef + " requires literal integer input '" + name + "'");
-        return finish(false);
-      }
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Int)
-    {
-      set_error(error_message, nodedef + " requires Int 'out' output");
-      return finish(false);
-    }
-    conditional.outputs["out"] = Type::Integer;
-    *result = {conditional.name, "out", Type::Integer};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
 
   set_error(error_message,
             "MaterialX Integer node '" + nodedef +
@@ -7463,6 +7081,9 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
+  /* Conditionals/switch family branches that STAY: this matrix chain has
+   * no reader-registry hook, so the family cannot intercept it; the rest
+   * of the family reads in read_conditionals.cpp. */
   if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Matrix33) {
     Node switch_node;
     switch_node.name = unique_node_name(
@@ -7802,6 +7423,9 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
+  /* Conditionals/switch family branches that STAY: this matrix chain has
+   * no reader-registry hook, so the family cannot intercept it; the rest
+   * of the family reads in read_conditionals.cpp. */
   if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Matrix44) {
     Node switch_node;
     switch_node.name = unique_node_name(
@@ -8505,21 +8129,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Color4) {
-    Node switch_node;
-    switch_node.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    switch_node.nodedef = nodedef;
-    if (!read_literal_switch_output(
-            source_shader, nodedef, Type::Color4, graph, &switch_node, error_message))
-    {
-      return finish(false);
-    }
-    *result = {switch_node.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, switch_node.name);
-    graph->nodes.push_back(std::move(switch_node));
-    return finish(true);
-  }
 
   if (is_smoothstep_color4(nodedef)) {
     const bool scalar_edges = nodedef == smoothstep_color4fa_id;
@@ -8981,150 +8590,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_color4_conditional(nodedef)) {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    for (const char *name : {"value1", "value2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               emitted_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        conditional.links[name] = link;
-      }
-      else if (!operand.Get(&conditional.inputs[name]) || !std::isfinite(conditional.inputs[name]))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-        set_error(error_message, nodedef + " requires color4 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_color4_output(
-                operand, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        conditional.links[name] = link;
-      }
-      else {
-        pxr::GfVec4f value;
-        if (!operand.Get(&value) || !color4_is_finite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected color4 input '" + name + "'");
-          return finish(false);
-        }
-        conditional.float4_inputs[name] = make_float4(value[0], value[1], value[2], value[3]);
-      }
-    }
-    conditional.outputs["out"] = Type::Color4;
-    *result = {conditional.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_integer_predicate_conditional(nodedef) &&
-      integer_predicate_conditional_output_type(nodedef) == Type::Color4)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    if (!read_integer_predicate_operands(
-            source_shader, nodedef, graph, &conditional, depth, error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Color4,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          emitted_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Color4;
-    *result = {conditional.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_boolean_predicate_conditional(nodedef) &&
-      boolean_predicate_conditional_output_type(nodedef) == Type::Color4)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source_shader,
-                                         nodedef,
-                                         graph,
-                                         &conditional,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Color4,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          emitted_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Color4;
-    *result = {conditional.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, conditional.name);
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
 
   if (is_contrast_color4(nodedef)) {
     const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
@@ -11980,20 +11445,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Color3) {
-    Node switch_node;
-    switch_node.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    switch_node.nodedef = nodedef;
-    if (!read_literal_switch_output(
-            source_shader, nodedef, Type::Color3, graph, &switch_node, error_message))
-    {
-      return finish(false);
-    }
-    *result = {switch_node.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(switch_node));
-    return finish(true);
-  }
 
 
   if (nodedef == artistic_ior_id) {
@@ -12706,147 +12157,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_color_conditional(nodedef)) {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    for (const char *name : {"value1", "value2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-          return finish(false);
-        conditional.links[name] = link;
-      }
-      else if (!operand.Get(&conditional.inputs[name])) {
-        set_error(error_message,
-                  nodedef + " requires literal or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      const pxr::UsdShadeInput operand = source_shader.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-        set_error(error_message, nodedef + " requires color3 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_color_output(operand,
-                               graph,
-                               &link,
-                               active_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-          return finish(false);
-        conditional.links[name] = link;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!operand.Get(&value)) {
-          set_error(error_message,
-                    nodedef + " requires literal or connected color3 input '" + name + "'");
-          return finish(false);
-        }
-        conditional.color3_inputs[name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    conditional.outputs["out"] = Type::Color3;
-    *result = {conditional.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_integer_predicate_conditional(nodedef) &&
-      integer_predicate_conditional_output_type(nodedef) == Type::Color3)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    if (!read_integer_predicate_operands(
-            source_shader, nodedef, graph, &conditional, depth, error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Color3,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          emitted_color4_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Color3;
-    *result = {conditional.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_boolean_predicate_conditional(nodedef) &&
-      boolean_predicate_conditional_output_type(nodedef) == Type::Color3)
-  {
-    Node conditional;
-    conditional.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conditional.nodedef = nodedef;
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source_shader,
-                                         nodedef,
-                                         graph,
-                                         &conditional,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source_shader,
-                                          nodedef,
-                                          name,
-                                          Type::Color3,
-                                          graph,
-                                          &conditional,
-                                          active_shaders,
-                                          emitted_color4_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-    conditional.outputs["out"] = Type::Color3;
-    *result = {conditional.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
 
 
 
@@ -16307,14 +15617,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     graph->nodes.push_back(std::move(node));
     return finish(true);
   }
-  if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Vector2) {
-    if (!read_literal_switch_output(source, nodedef, Type::Vector2, graph, &node, error_message)) {
-      return finish(false);
-    }
-    *result = {node.name, "out", Type::Vector2};
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
   if (nodedef == blur_vector2_id) {
     pxr::SdfValueTypeName value_type;
     if (!blur_id_type(nodedef, &value_type) ||
@@ -16347,118 +15649,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     }
     node.inputs["size"] = 0.0f;
     node.string_inputs["filtertype"] = "box";
-  }
-  else if (is_vector2_conditional(nodedef)) {
-    for (const char *name : {"value1", "value2"}) {
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(operand,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else if (!operand.Get(&node.inputs[name]) || !std::isfinite(node.inputs[name])) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
-      if (!operand || operand.GetTypeName() != pxr::SdfValueTypeNames->Float2) {
-        set_error(error_message, nodedef + " requires vector2 input '" + name + "'");
-        return finish(false);
-      }
-      if (operand.HasConnectedSource()) {
-        Link link;
-        if (!read_vector2_output(operand, graph, &link, active_shaders, depth + 1, error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else {
-        pxr::GfVec2f value;
-        if (!operand.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-          set_error(error_message,
-                    nodedef + " requires literal finite or connected vector2 input '" + name +
-                        "'");
-          return finish(false);
-        }
-        node.vector2_inputs[name] = make_float2(value[0], value[1]);
-      }
-    }
-  }
-  else if (is_integer_predicate_conditional(nodedef) &&
-           integer_predicate_conditional_output_type(nodedef) == Type::Vector2)
-  {
-    if (!read_integer_predicate_operands(source, nodedef, graph, &node, depth, error_message)) {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          name,
-                                          Type::Vector2,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          nullptr,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-
-  else if (is_boolean_predicate_conditional(nodedef) &&
-           boolean_predicate_conditional_output_type(nodedef) == Type::Vector2)
-  {
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source,
-                                         nodedef,
-                                         graph,
-                                         &node,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          name,
-                                          Type::Vector2,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          nullptr,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
   }
   else if (nodedef == mix_vector2_id || nodedef == mix_vector2_vector2_id) {
     const bool vector_factor = nodedef == mix_vector2_vector2_id;
@@ -19117,84 +18307,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       }
     }
   }
-  else if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Float) {
-    if (!read_literal_switch_output(source, nodedef, Type::Float, graph, &node, error_message)) {
-      return finish(false);
-    }
-  }
-  else if (is_float_conditional(nodedef)) {
-    for (const char *input_name : {"value1", "value2", "in1", "in2"}) {
-      if (!read_float_operand(source,
-                              nodedef,
-                              input_name,
-                              graph,
-                              &node,
-                              active_shaders,
-                              emitted_shaders,
-                              emitted_color4_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-  else if (is_integer_predicate_conditional(nodedef) &&
-           integer_predicate_conditional_output_type(nodedef) == Type::Float)
-  {
-    if (!read_integer_predicate_operands(source, nodedef, graph, &node, depth, error_message)) {
-      return finish(false);
-    }
-    for (const char *input_name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          input_name,
-                                          Type::Float,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          emitted_color4_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-  else if (is_boolean_predicate_conditional(nodedef) &&
-           boolean_predicate_conditional_output_type(nodedef) == Type::Float)
-  {
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source,
-                                         nodedef,
-                                         graph,
-                                         &node,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *input_name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          input_name,
-                                          Type::Float,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          emitted_color4_shaders,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
   else if (is_vector4_norm_or_metric_math(nodedef) &&
            vector4_norm_or_metric_returns_float(nodedef))
   {
@@ -20053,14 +19165,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
                                                        depth,
                                                        error_message)))
     {
-      return finish(false);
-    }
-    *result = {node.name, "out", Type::Vector3};
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
-  if (is_switch(nodedef) && switch_output_type(nodedef) == Type::Vector3) {
-    if (!read_literal_switch_output(source, nodedef, Type::Vector3, graph, &node, error_message)) {
       return finish(false);
     }
     *result = {node.name, "out", Type::Vector3};
@@ -21067,100 +20171,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       else if (!factor.Get(&node.inputs["mix"]) || !std::isfinite(node.inputs["mix"])) {
         set_error(error_message,
                   nodedef + " requires literal finite or connected float input 'mix'");
-        return finish(false);
-      }
-    }
-  }
-  else if (is_vector_conditional(nodedef)) {
-    for (const char *name : {"value1", "value2"}) {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-      if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-        set_error(error_message, nodedef + " requires float input '" + name + "'");
-        return finish(false);
-      }
-      if (composed_connection_count(input.GetAttr()) != 0) {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        Link link;
-        if (!read_float_output(input,
-                               graph,
-                               &link,
-                               &active_float_shaders,
-                               &emitted_float_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-      }
-      else if (!input.Get(&node.inputs[name]) || !std::isfinite(node.inputs[name])) {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected float input '" + name + "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_vector3_operand(
-              source, nodedef, name, graph, &node, active_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-  else if (is_integer_predicate_conditional(nodedef) &&
-           integer_predicate_conditional_output_type(nodedef) == Type::Vector3)
-  {
-    if (!read_integer_predicate_operands(source, nodedef, graph, &node, depth, error_message)) {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          name,
-                                          Type::Vector3,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          nullptr,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
-        return finish(false);
-      }
-    }
-  }
-
-  else if (is_boolean_predicate_conditional(nodedef) &&
-           boolean_predicate_conditional_output_type(nodedef) == Type::Vector3)
-  {
-    std::unordered_set<string> active_boolean_shaders;
-    std::unordered_map<string, string> emitted_boolean_shaders;
-    if (!read_boolean_predicate_operands(source,
-                                         nodedef,
-                                         graph,
-                                         &node,
-                                         &active_boolean_shaders,
-                                         &emitted_boolean_shaders,
-                                         depth,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    for (const char *name : {"in1", "in2"}) {
-      if (!read_conditional_value_operand(source,
-                                          nodedef,
-                                          name,
-                                          Type::Vector3,
-                                          graph,
-                                          &node,
-                                          active_shaders,
-                                          nullptr,
-                                          nullptr,
-                                          depth,
-                                          error_message))
-      {
         return finish(false);
       }
     }
@@ -28169,6 +27179,105 @@ bool core_read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
                                       string *error_message)
 {
   return read_integer_b_constant_arm(input, nodedef, name, value, error_message);
+}
+
+bool core_read_literal_switch_output(const pxr::UsdShadeShader &shader,
+                                     const string &nodedef,
+                                     const Type type,
+                                     Graph *graph,
+                                     Node *node,
+                                     string *error_message,
+                                     std::unordered_set<string> *active_vector4_shaders,
+                                     std::unordered_map<string, string> *emitted_vector4_shaders,
+                                     const int depth)
+{
+  return read_literal_switch_output(shader,
+                                    nodedef,
+                                    type,
+                                    graph,
+                                    node,
+                                    error_message,
+                                    active_vector4_shaders,
+                                    emitted_vector4_shaders,
+                                    depth);
+}
+
+bool core_read_integer_predicate_operands(const pxr::UsdShadeShader &shader,
+                                          const string &nodedef,
+                                          Graph *graph,
+                                          Node *node,
+                                          const int depth,
+                                          string *error_message)
+{
+  return read_integer_predicate_operands(shader, nodedef, graph, node, depth, error_message);
+}
+
+bool core_read_boolean_predicate_operands(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_boolean_shaders,
+    std::unordered_map<string, string> *emitted_boolean_shaders,
+    const int depth,
+    string *error_message)
+{
+  return read_boolean_predicate_operands(shader,
+                                         nodedef,
+                                         graph,
+                                         node,
+                                         active_boolean_shaders,
+                                         emitted_boolean_shaders,
+                                         depth,
+                                         error_message);
+}
+
+bool core_read_float_predicate_operands(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_float_shaders,
+    std::unordered_map<string, string> *emitted_float_shaders,
+    std::unordered_map<string, string> *emitted_color4_shaders,
+    const int depth,
+    string *error_message)
+{
+  return read_float_predicate_operands(shader,
+                                       nodedef,
+                                       graph,
+                                       node,
+                                       active_float_shaders,
+                                       emitted_float_shaders,
+                                       emitted_color4_shaders,
+                                       depth,
+                                       error_message);
+}
+
+bool core_read_conditional_value_operand(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    const char *input_name,
+    const Type type,
+    Graph *graph,
+    Node *node,
+    std::unordered_set<string> *active_shaders,
+    std::unordered_map<string, string> *emitted_color4_shaders,
+    std::unordered_map<string, string> *emitted_vector4_shaders,
+    const int depth,
+    string *error_message)
+{
+  return read_conditional_value_operand(shader,
+                                        nodedef,
+                                        input_name,
+                                        type,
+                                        graph,
+                                        node,
+                                        active_shaders,
+                                        emitted_color4_shaders,
+                                        emitted_vector4_shaders,
+                                        depth,
+                                        error_message);
 }
 
 bool core_read_projected_uniform_float_name(const pxr::UsdShadeShader &consumer,

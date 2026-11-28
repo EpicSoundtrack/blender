@@ -14,11 +14,14 @@ set(SRC
   graph.cpp
   lower_color.cpp
   lower_color_transform.cpp
+  lower_conditionals.cpp
+  lower_conditionals_predicate.cpp
   lower_geometric.cpp
   lower_noise.cpp
   lower_ramps.cpp
   lower_shapes2d.cpp
   lower_shapes2d_tiled.cpp
+  lower_switch.cpp
   lower_textures.cpp
   lower_textures_hextiled.cpp
   lower_triplanar.cpp
@@ -42,6 +45,7 @@ if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
     read_color.cpp
+    read_conditionals.cpp
     read_geometric.cpp
     read_noise.cpp
     read_ramps.cpp
