@@ -1283,7 +1283,7 @@ TEST(materialx_usdshade_reader, rejects_invalid_color4_ramp_inputs_without_mutat
   EXPECT_EQ(graph.nodes[0].name, "sentinel");
 }
 
-/* Batch 10: ND_ramp reads a connected texcoord as a link, and folds the
+/* ND_ramp reads a connected texcoord as a link, and folds the
  * OVRTX public-export literal carriers (static ND_combine4_color4,
  * ND_constant_float, ND_constant_integer) back to their exact literals. */
 TEST(materialx_usdshade_reader, ramp_connected_texcoord_and_static_literal_carriers)
@@ -1359,7 +1359,7 @@ TEST(materialx_usdshade_reader, ramp_connected_texcoord_and_static_literal_carri
   EXPECT_TRUE(materialx::lower(graph, &lowered, &error)) << error;
 }
 
-/* Batch 11: OVRTX exports nest the static ramp color carrier as
+/* OVRTX exports nest the static ramp color carrier as
  * ND_constant_color4(value -> ND_combine4_color4(literals)); the reader folds
  * that chain back to the literal color, and a reversed-interval ramp with a
  * literal texcoord is admitted (NG_ramp is defined for any interval order). */
@@ -1435,8 +1435,8 @@ TEST(materialx_usdshade_reader, ramp_folds_nested_constant_color4_carriers_and_r
   EXPECT_FLOAT_EQ(color->get_g(), t);
 }
 
-/* Batch 12 (b10x K0/V0): ND_ramp_gradient folds static ND_constant_* carriers
- * on every control (K0) and reads a runtime x as a link (V0). */
+/* ND_ramp_gradient folds static ND_constant_* carriers on every control
+ * and reads a runtime x as a link. */
 TEST(materialx_usdshade_reader, ramp_gradient_constant_carriers_and_linked_x)
 {
   for (const bool runtime_x : {false, true}) {

@@ -1007,7 +1007,7 @@ TEST(materialx_graph, rejects_invalid_linked_color4_ramp_values_atomically)
   EXPECT_EQ(principled_count, 1);
 }
 
-/* Batch 10: ND_ramp with a connected texcoord lowers to a per-pixel math-node
+/* ND_ramp with a connected texcoord lowers to a per-pixel math-node
  * expansion of NG_ramp. SVM-evaluate it against the literal fold of the same
  * ramp at the same texcoord, for every type and interpolation. */
 TEST(materialx_graph, connected_texcoord_ramp_matches_literal_fold_per_pixel)
@@ -1090,7 +1090,7 @@ TEST(materialx_graph, connected_texcoord_ramp_matches_literal_fold_per_pixel)
   EXPECT_FALSE(materialx::validate({{coordinate, both}}));
 }
 
-/* Batch 11: NG_ramp_gradient is MaterialX-defined for any interval order and
+/* NG_ramp_gradient is MaterialX-defined for any interval order and
  * interpolation (1.39.4 genglsl/genmdl): reversed intervals select color2 for
  * linear (clamp -> i2, remap -> 1), smooth (x >= i2 -> 1) and step; a missing
  * switch arm (interpolation >= 3) is the (0,0,0,0) default; linear with
@@ -1150,7 +1150,7 @@ TEST(materialx_graph, ramp_gradient_reversed_equal_and_missing_arm_intervals)
   }
 }
 
-/* Batch 11: a static-texcoord ND_ramp with non-increasing active intervals
+/* A static-texcoord ND_ramp with non-increasing active intervals
  * folds through the same exact NG_ramp chain; the linked-texcoord route still
  * requires increasing intervals. */
 TEST(materialx_graph, literal_ramp_folds_reversed_intervals_and_refuses_them_per_pixel)
@@ -1197,7 +1197,7 @@ TEST(materialx_graph, literal_ramp_folds_reversed_intervals_and_refuses_them_per
   EXPECT_FALSE(materialx::validate({{uv, linked}}));
 }
 
-/* Batch 12 (b10x K0/V0): ND_ramp_gradient with a linked x lowers to a
+/* ND_ramp_gradient with a linked x lowers to a
  * per-pixel expansion that matches the literal NG_ramp_gradient fold for every
  * interpolation, interval order and active/inactive interval. */
 TEST(materialx_graph, ramp_gradient_linked_x_matches_literal_fold)

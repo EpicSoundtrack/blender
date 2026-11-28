@@ -640,10 +640,9 @@ TEST(materialx_usdshade_reader, reads_and_lowers_tiledcloverleafs_color3_literal
   ASSERT_TRUE(materialx::lower(graph, &lowered));
 }
 
-/* Batch 16 (b15x packet n L3/L4/K1): staggered tiledcloverleafs reads, and a
- * 'size' connected to a static literal ND_constant_float is that literal. A
- * cloverleaf size connected to anything else stays refused; staggered
- * tiledcircles reads since batch 38. */
+/* Staggered tiledcloverleafs reads, and a 'size' connected to a static
+ * literal ND_constant_float is that literal. A cloverleaf size connected to
+ * anything else stays refused; staggered tiledcircles also reads. */
 TEST(materialx_usdshade_reader, tiledcloverleafs_staggered_and_constant_connected_size)
 {
   enum Mode { STAGGERED, CONSTANT_SIZE, COMPUTED_SIZE, CIRCLES_STAGGERED };
@@ -697,7 +696,7 @@ TEST(materialx_usdshade_reader, tiledcloverleafs_staggered_and_constant_connecte
       continue;
     }
     if (mode == CIRCLES_STAGGERED) {
-      /* Batch 38: staggered tiledcircles now lowers
+      /* Staggered tiledcircles lowers
        * (tiled_circles_hexagons_connected_controls checks its values). */
       ASSERT_TRUE(materialx::read_usdshade_graph(material, &graph, &error)) << error;
       ShaderGraph lowered;
@@ -716,7 +715,7 @@ TEST(materialx_usdshade_reader, tiledcloverleafs_staggered_and_constant_connecte
   }
 }
 
-/* Batch 15: a declared but unvalued texcoord (as the add-on transport
+/* A declared but unvalued texcoord (as the add-on transport
  * authors defaultgeomprop inputs) is UV0, not a refusal. */
 TEST(materialx_usdshade_reader, tiled_shapes_unvalued_texcoord_is_uv0)
 {
@@ -1398,8 +1397,7 @@ TEST(materialx_usdshade_reader, rejects_bad_split_shape_without_mutating_graph)
   EXPECT_EQ(graph.nodes.size(), 1);
 }
 
-/* Batch 38 port (certified private hosts f9ab7db9 hexagon13 / hexagon-linked-radius-v1):
- * ND_hexagon_float center and radius may be connected; the interpreted lowered
+/* ND_hexagon_float center and radius may be connected; the interpreted lowered
  * graph equals the literal-operand lowering inside, outside and on the clamp edge. */
 TEST(materialx_usdshade_reader, hexagon_linked_center_radius_match_literal)
 {
@@ -1452,10 +1450,10 @@ TEST(materialx_usdshade_reader, hexagon_linked_center_radius_match_literal)
   EXPECT_LT(inside, 18);
 }
 
-/* Batch 38 port (certified private hosts 12e36073 tiledcircles-full-controls-v1 and
- * 7db5f9a0 tiledhexagons-full-controls-v1): connected uvtiling, uvoffset, size and
- * staggered, and literal staggered tiledcircles. Interpreted lowered values equal
- * the literal-control lowering (both shapes) and the MaterialX reference (circles). */
+/* tiledcircles/tiledhexagons take connected uvtiling, uvoffset, size and
+ * staggered, and literal staggered tiledcircles. Interpreted lowered values
+ * equal the literal-control lowering (both shapes) and the MaterialX
+ * reference (circles). */
 TEST(materialx_usdshade_reader, tiled_circles_hexagons_connected_controls)
 {
   const float2 tiling = make_float2(2.0f, 3.0f), offset = make_float2(0.125f, 0.25f);
@@ -2296,7 +2294,7 @@ TEST(materialx_usdshade_reader, circle_and_line_float_linked_controls)
   }
 }
 
-/* Batch 11 (b9x): checkerboard/cloverleaf with an omitted texcoord use the
+/* checkerboard/cloverleaf with an omitted texcoord use the
  * NodeDef's defaultgeomprop UV0 coordinate. */
 TEST(materialx_usdshade_reader, checkerboard_and_cloverleaf_default_texcoord_is_uv0)
 {
@@ -2362,7 +2360,7 @@ TEST(materialx_usdshade_reader, checkerboard_and_cloverleaf_default_texcoord_is_
   }
 }
 
-/* Batch 12 (b10x D0/D1): grid, crosshatch and ramp declare texcoord
+/* grid, crosshatch and ramp declare texcoord
  * defaultgeomprop="UV0"; a typed-but-unvalued (omitted) texcoord reads the UV0 coordinate instead of being refused. */
 TEST(materialx_usdshade_reader, grid_crosshatch_ramp_default_texcoord_is_uv0)
 {

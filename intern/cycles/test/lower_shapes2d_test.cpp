@@ -729,7 +729,7 @@ TEST(materialx_graph, lowers_tiledcloverleafs_color3_regular_pattern_with_litera
   EXPECT_EQ(color->input("Blue")->link, shape->output("Value"));
 }
 
-/* Batch 16 (b15x packet n L3/L4): NG_tiledcloverleafs_color3's staggered branch
+/* NG_tiledcloverleafs_color3's staggered branch
  * -- stagg_Y = mod(y, 1) > 0.5 shifts x by 0.5; mod_Y_1 = mod(y, 0.5); three
  * size/2 cloverleafs at (x, y), (1 - x, y), (x - 0.5, 0.5 - y), max-combined. */
 TEST(materialx_graph, lowers_tiledcloverleafs_color3_staggered_pattern_with_literal_texcoord)
@@ -1533,7 +1533,7 @@ TEST(materialx_graph, procedural2d_tiling_accepts_connected_uvtiling_and_uvoffse
   }
 }
 
-/* Batch 9, literal-operand class: ND_grid_color3 / ND_crosshatch_color3
+/* Literal-operand class: ND_grid_color3 / ND_crosshatch_color3
  * 'thickness' and ND_time_float 'fps' accept a connected float (guard + seed +
  * wire). The connected value drives the same sockets the literal seeds. */
 TEST(materialx_graph, grid_crosshatch_thickness_and_time_fps_accept_connected_floats)
@@ -1595,9 +1595,10 @@ TEST(materialx_graph, grid_crosshatch_thickness_and_time_fps_accept_connected_fl
   EXPECT_FALSE(materialx::validate({{thickness, wrong}}));
 }
 
-/* Batch 10: grid/crosshatch accept a connected Boolean 'staggered' (grid V0
- * geompropvalue_boolean, K1/K2 constant_boolean). The linked gate must give
- * exactly the same tile coordinate as the literal false/true route. */
+/* grid/crosshatch accept a connected Boolean 'staggered'
+ * (geompropvalue_boolean and constant_boolean producers). The linked gate
+ * must give exactly the same tile coordinate as the literal false/true
+ * route. */
 TEST(materialx_graph, grid_crosshatch_accept_connected_boolean_staggered)
 {
   for (const char *nodedef : {"ND_grid_color3", "ND_crosshatch_color3"}) {
