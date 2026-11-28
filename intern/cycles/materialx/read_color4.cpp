@@ -170,7 +170,7 @@ bool is_color4_operation(const string &nodedef)
          is_color4_scalar_math(nodedef);
 }
 
-/* Checked replacement for the chains' insert-then-read `.at()` idiom on the
+/* Checked replacement for the chains' insert-then-read raw-lookup idiom on the
  * locally built node's literal maps. */
 template<class Map>
 const typename Map::mapped_type *find_value(const Map &map, const string &key)

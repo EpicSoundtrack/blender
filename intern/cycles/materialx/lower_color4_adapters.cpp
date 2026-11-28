@@ -633,7 +633,7 @@ bool lower_connect_color4_adapters(const Node &node, const LowerContext &ctx)
     if (separate == nullptr || combine == nullptr) {
       return false;
     }
-    /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
+    /* Guarded: an unguarded raw links lookup throws std::out_of_range mid-render
      * as soon as validate() admits a literal for this input -- a renderer
      * abort instead of a rejected graph. lower() seeds the literal. */
     if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
@@ -653,7 +653,7 @@ bool lower_connect_color4_adapters(const Node &node, const LowerContext &ctx)
     if (separate == nullptr || combine == nullptr || alpha == nullptr) {
       return false;
     }
-    /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
+    /* Guarded: an unguarded raw links lookup throws std::out_of_range mid-render
      * as soon as validate() admits a literal for this input -- a renderer
      * abort instead of a rejected graph. lower() seeds the literal. */
     if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
@@ -668,7 +668,7 @@ bool lower_connect_color4_adapters(const Node &node, const LowerContext &ctx)
     return true;
   }
   if (node.nodedef == separate4_color4_id) {
-    /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
+    /* Guarded: an unguarded raw links lookup throws std::out_of_range mid-render
      * as soon as validate() admits a literal for this input -- a renderer
      * abort instead of a rejected graph. lower() seeds the literal. */
     if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
