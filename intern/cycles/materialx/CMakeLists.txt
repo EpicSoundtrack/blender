@@ -24,6 +24,7 @@ set(SRC
   lower_conditionals.cpp
   lower_conditionals_predicate.cpp
   lower_core.cpp
+  lower_core_matrix.cpp
   lower_extract.cpp
   lower_geometric.cpp
   lower_logic.cpp
