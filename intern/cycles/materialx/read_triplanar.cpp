@@ -2,6 +2,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include "materialx/read_families.h"
 #include "materialx/read_registry.h"
 
 #include <cmath>

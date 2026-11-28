@@ -38,6 +38,7 @@ if(WITH_USD)
   )
   list(APPEND SRC_HEADERS
     authority_pipeline.h
+    read_families.h
     read_registry.h
     usdshade_reader.h
   )

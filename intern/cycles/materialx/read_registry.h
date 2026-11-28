@@ -74,13 +74,9 @@ class ReaderRegistry {
   unordered_map<string, ReaderHandlers> handlers_;
 };
 
-/* Built once from the explicit per-family registration functions below
- * (deterministic order, no static initializers). */
+/* Built once from the explicit per-family registration functions declared
+ * in read_families.h (deterministic order, no static initializers). */
 const ReaderRegistry &reader_registry();
-
-/* Per-family reader registration, one function per read_<family>.cpp file.
- * read_registry.cpp calls each exactly once, in declaration order. */
-void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
 
 /* Shared reader services for per-family reader files. Defined in
  * usdshade_reader.cpp, forwarding to its file-internal helpers; when a

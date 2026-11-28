@@ -4,6 +4,8 @@
 
 #include "materialx/read_registry.h"
 
+#include "materialx/read_families.h"
+
 #include <cstdio>
 #include <cstdlib>
 

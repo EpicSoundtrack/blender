@@ -1,0 +1,21 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+CCL_NAMESPACE_BEGIN
+
+namespace materialx {
+
+class ReaderRegistry;
+
+/* Per-family reader registration, one function per read_<family>.cpp file:
+ * the mirror of nodedef_families.h. read_registry.cpp calls each exactly
+ * once, in declaration order. */
+
+void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
+
+}  // namespace materialx
+
+CCL_NAMESPACE_END
