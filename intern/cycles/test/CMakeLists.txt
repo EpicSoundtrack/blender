@@ -32,6 +32,7 @@ set(SRC
   integrator_render_scheduler_test.cpp
   integrator_tile_test.cpp
   kernel_camera_projection_test.cpp
+  lower_geometric_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
@@ -70,6 +71,7 @@ if(WITH_USD AND WITH_MATERIALX)
     materialx_nodegraph_interface_test.cpp
     materialx_standard_surface_defaults_test.cpp
     materialx_usdshade_reader_test.cpp
+    read_geometric_test.cpp
     read_noise_test.cpp
     read_ramps_test.cpp
     read_shapes2d_test.cpp
