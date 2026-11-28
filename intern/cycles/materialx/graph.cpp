@@ -428,7 +428,6 @@ constexpr const char *clamp_color3_id = "ND_clamp_color3";
 constexpr const char *clamp_color3fa_id = "ND_clamp_color3FA";
 constexpr const char *safepower_color3_id = "ND_safepower_color3";
 constexpr const char *safepower_color3fa_id = "ND_safepower_color3FA";
-constexpr const char *extract_color3_id = "ND_extract_color3";
 constexpr const char *geompropvalue_float_id = "ND_geompropvalue_float";
 constexpr const char *geompropvalue_color3_id = "ND_geompropvalue_color3";
 constexpr const char *geompropvalue_vector2_id = "ND_geompropvalue_vector2";
@@ -792,7 +791,6 @@ constexpr const char *normalmap_float_id = "ND_normalmap_float";
 constexpr const char *normalmap_vector2_id = "ND_normalmap_vector2";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
 constexpr const char *rotate3d_vector3_id = "ND_rotate3d_vector3";
-constexpr const char *extract_vector3_id = "ND_extract_vector3";
 constexpr const char *invert_vector3_id = "ND_invert_vector3";
 constexpr const char *invert_vector3_fa_id = "ND_invert_vector3FA";
 constexpr const char *smoothstep_vector2_id = "ND_smoothstep_vector2";
@@ -5516,8 +5514,9 @@ bool validate_finite_float_link(const Link &link,
  * its own copies of this, has_typed_fallback, is_linked_attribute_fallback
  * and is_integer_word_leaf). These stay behind because shared admission and
  * connection checks inspect NEIGHBOR nodes of any nodedef through them:
- * the heighttonormal and linear-range validate branches, the ND_add_integer
- * word-operand checks, and the ND_extract_color4 connection pass. */
+ * the heighttonormal and linear-range validate branches and the
+ * ND_add_integer word-operand checks (the extract family's connection pass
+ * moved to lower_extract.cpp with its own copy). */
 bool fallback_maps_are_empty(const Node &node)
 {
   return node.fallback_inputs.empty() && node.fallback_int_inputs.empty() &&
@@ -7105,6 +7104,14 @@ bool validate(const Graph &source,
       }
       continue;
     }
+    /* ND_extract_vector4 registers in lower_extract.cpp with a NULL validate
+     * hook: this branch STAYS because its index-3 admission is a has_native_w
+     * neighbor check on arbitrary vector4 producers through the shared vector4
+     * predicate surface (switch_output_type, the conditional output-type maps,
+     * is_vector4_math_or_clamp and their callees), which spans several families
+     * and stays in this file -- the same deviation as separate4_vector4 and
+     * convert_vector4_color4. Create/connect/resolve dispatch through the
+     * registry. */
     if (node.nodedef == extract_vector4_id) {
       const auto index = node.int_inputs.find("index");
       const auto input_link = node.links.find("in");
@@ -7364,29 +7371,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == extract_color3_id) {
-      const auto index = node.int_inputs.find("index");
-      const auto input_link = node.links.find("in");
-      const auto input = node.color3_inputs.find("in");
-      const auto output = node.outputs.find("out");
-      if (index == node.int_inputs.end() || index->second < 0 || index->second > 2 ||
-          (input == node.color3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.color3_inputs.end() && !finite_float3(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color3, *nodes_by_name)) ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.links.size() != size_t(input_link != node.links.end()) ||
-          node.color3_inputs.size() != size_t(input != node.color3_inputs.end()) ||
-          node.outputs.size() != 1 || node.int_inputs.size() != 1 || !node.inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (NodeMathType unused; color_unary_math_type(node.nodedef, &unused)) {
       const auto input = node.color3_inputs.find("in");
@@ -7680,26 +7664,6 @@ bool validate(const Graph &source,
           !node.int_inputs.empty() || !node.color3_inputs.empty() ||
           !node.vector2_inputs.empty() || node.vector3_inputs.size() != size_t(has_literal) ||
           !node.string_inputs.empty() || !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (node.nodedef == extract_vector2_id) {
-      const auto index = node.int_inputs.find("index");
-      const auto input_link = node.links.find("in");
-      const auto input = node.vector2_inputs.find("in");
-      if (index == node.int_inputs.end() || index->second < 0 || index->second > 1 ||
-          (input == node.vector2_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector2_inputs.end() && !finite_value(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector2, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Float ||
-          node.links.size() != size_t(input_link != node.links.end()) ||
-          node.vector2_inputs.size() != size_t(input != node.vector2_inputs.end()) ||
-          node.int_inputs.size() != 1 || !node.inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
         return false;
       continue;
     }
@@ -8291,30 +8255,6 @@ bool validate(const Graph &source,
 
 
 
-    if (node.nodedef == extract_color4_id) {
-      const auto index = node.int_inputs.find("index");
-      const auto input_link = node.links.find("in");
-      const auto input = node.float4_inputs.find("in");
-      const auto output = node.outputs.find("out");
-      if (index == node.int_inputs.end() || index->second < 0 || index->second > 3 ||
-          (input == node.float4_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.float4_inputs.end() && !finite_value(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color4, *nodes_by_name)) ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.int_inputs.size() != 1 ||
-          node.links.size() != size_t(input_link != node.links.end()) ||
-          node.float4_inputs.size() != size_t(input != node.float4_inputs.end()) ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -8681,26 +8621,6 @@ bool validate(const Graph &source,
           node.outputs.at("out") != output_type || !node.string_inputs.empty() ||
           !node.asset_inputs.empty() || !node.matrix33_inputs.empty() ||
           !node.matrix44_inputs.empty())
-        return false;
-      continue;
-    }
-    if (node.nodedef == extract_vector3_id) {
-      const auto index = node.int_inputs.find("index");
-      const auto input_link = node.links.find("in");
-      const auto input = node.vector3_inputs.find("in");
-      if (index == node.int_inputs.end() || index->second < 0 || index->second > 2 ||
-          (input == node.vector3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector3_inputs.end() && !finite_value(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector3, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Float ||
-          node.links.size() != size_t(input_link != node.links.end()) ||
-          node.vector3_inputs.size() != size_t(input != node.vector3_inputs.end()) ||
-          node.int_inputs.size() != 1 || !node.inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
         return false;
       continue;
     }
@@ -11520,37 +11440,6 @@ ShaderOutput *lowered_output(const Link &link,
   {
     return lowered->output("Result");
   }
-  if (source.nodedef == extract_color3_id) {
-    static const char *channels[] = {"Red", "Green", "Blue"};
-    return lowered->output(channels[source.int_inputs.at("index")]);
-  }
-  if (source.nodedef == extract_color4_id) {
-    const int index = source.int_inputs.at("index");
-    if (index == 3) {
-      if (const auto input = source.links.find("in"); input != source.links.end()) {
-        return lowered_color4_alpha_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      return lowered->output("Value");
-    }
-    static const char *channels[] = {"Red", "Green", "Blue"};
-    return lowered->output(channels[index]);
-  }
-  if (source.nodedef == extract_vector3_id ||
-      (source.nodedef == extract_vector4_id && source.int_inputs.at("index") < 3))
-  {
-    static const char *channels[] = {"X", "Y", "Z"};
-    return lowered->output(channels[source.int_inputs.at("index")]);
-  }
-  if (source.nodedef == extract_vector4_id) {
-    if (const auto input = source.links.find("in"); input != source.links.end()) {
-      return lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    return lowered->output("Value");
-  }
-  if (source.nodedef == extract_vector2_id) {
-    static const char *channels[] = {"X", "Y"};
-    return lowered->output(channels[source.int_inputs.at("index")]);
-  }
   if (link.type == Type::Color3) {
     if (source.nodedef == artistic_ior_id) {
       if (link.source_output != "ior" && link.source_output != "extinction") {
@@ -13775,36 +13664,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (node.nodedef == extract_vector4_id) {
-      if (node.int_inputs.at("index") == 3) {
-        if (const auto input = node.links.find("in"); input != node.links.end()) {
-          /* Nullable by contract -- fail the graph closed rather than
-           * dereferencing null and taking the renderer down with it. */
-          ShaderOutput *w = lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes);
-          if (w == nullptr) {
-            return false;
-          }
-          lowered = w->parent;
-        }
-        else {
-          ValueNode *w = graph->create_node<ValueNode>();
-          w->name = node.name;
-          w->set_value(node.vector4_inputs.at("in").w);
-          lowered = w;
-        }
-      }
-      else {
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end())
-        {
-          separate->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
-        }
-        lowered = separate;
-        lowered->name = node.name;
-      }
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
 
 
     if (node.nodedef == dot_surfaceshader_id) {
@@ -15574,30 +15433,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(broadcast->name, broadcast);
         lowered = mix;
       }
-      else if (node.nodedef == extract_color3_id) {
-        SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-        separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        if (const auto input = node.color3_inputs.find("in"); input != node.color3_inputs.end()) {
-          separate->set_color(input->second);
-        }
-        lowered = separate;
-      }
-      else if (node.nodedef == extract_vector3_id) {
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        if (const auto input = node.vector3_inputs.find("in"); input != node.vector3_inputs.end())
-        {
-          separate->set_vector(input->second);
-        }
-        lowered = separate;
-      }
-      else if (node.nodedef == extract_vector2_id) {
-        SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-        if (const auto input = node.vector2_inputs.find("in"); input != node.vector2_inputs.end())
-        {
-          separate->set_vector(make_float3(input->second.x, input->second.y, 0.0f));
-        }
-        lowered = separate;
-      }
       else if (node.nodedef == latlongimage_id) {
         ImageTextureNode *image = graph->create_node<ImageTextureNode>();
         image->set_filename(ustring(node.asset_inputs.at("file")));
@@ -15670,33 +15505,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           }
         }
         lowered = image;
-      }
-      else if (node.nodedef == extract_color4_id) {
-        if (node.int_inputs.at("index") == 3) {
-          if (const auto input = node.links.find("in"); input != node.links.end()) {
-            ShaderOutput *alpha = lowered_color4_alpha_output(
-                input->second, nodes_by_name, lowered_nodes);
-            if (alpha == nullptr) {
-              return false;
-            }
-            lowered = alpha->parent;
-            preserve_lowered_name = true;
-          }
-          else {
-            ValueNode *alpha = graph->create_node<ValueNode>();
-            alpha->set_value(node.float4_inputs.at("in").w);
-            lowered = alpha;
-          }
-        }
-        else {
-          SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-          separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-          if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end())
-          {
-            separate->set_color(make_float3(input->second.x, input->second.y, input->second.z));
-          }
-          lowered = separate;
-        }
       }
       else if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
         /* Batch 43 (b49x n V0/V1, g3 T:V0): normalmap_float fed by
@@ -19489,17 +19297,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == extract_color3_id) {
-      ShaderNode *separate = lowered_nodes.at(node.name);
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-      }
-      continue;
-    }
 
     if (color_unary_math_type(node.nodedef, nullptr)) {
       ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
@@ -20140,19 +19937,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == extract_vector3_id || node.nodedef == extract_vector2_id ||
-        (node.nodedef == extract_vector4_id && node.int_inputs.at("index") < 3))
-    {
-      ShaderNode *separate = lowered_nodes.at(node.name);
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Vector"));
-      }
-      continue;
-    }
 
 
 
@@ -20303,39 +20087,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (node.nodedef == extract_color4_id) {
-      if (node.int_inputs.at("index") != 3) {
-        ShaderNode *separate = lowered_nodes.at(node.name);
-        if (const auto input = node.links.find("in"); input != node.links.end()) {
-          ShaderNode *image = lowered_nodes.at(input->second.source_node);
-          /* Batch 13: not every color4 producer lowers to a node with a
-           * "Color" socket -- ND_hextiledimage_color4's RGB is a
-           * VectorMathNode "Vector" (packet-i C1 access violation in
-           * ShaderGraph::connect). Resolve through lowered_output() and
-           * refuse rather than dereference a missing socket.
-           * Batch 30: a linked-'default' ND_geompropvalue_color4 registers its
-           * zero-fallback AttributeNode under the node's own name, so its
-           * "Color" is the raw read (0 where the attribute is absent); the
-           * selected value is the ".fallback_result" that lowered_output()
-           * returns (b30x geomaf1 packed color4: C1/C2 0 in all regions). */
-          const Node &source = *nodes_by_name.at(input->second.source_node);
-          ShaderOutput *rgb = is_linked_attribute_fallback(source) ?
-                                  lowered_output(input->second, nodes_by_name, lowered_nodes) :
-                                  image->output("Color");
-          if (rgb == nullptr) {
-            rgb = lowered_output(input->second, nodes_by_name, lowered_nodes);
-          }
-          if (rgb == nullptr) {
-            rollback();
-            return fail("MaterialX link '" + node.name + ".in <- " + input->second.source_node +
-                        "." + input->second.source_output +
-                        "' has no lowerable Cycles RGB output socket");
-          }
-          graph->connect(rgb, separate->input("Color"));
-        }
-      }
-      continue;
-    }
 
     if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
       ShaderNode *normalmap = lowered_nodes.at(node.name);

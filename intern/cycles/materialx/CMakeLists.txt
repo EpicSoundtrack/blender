@@ -21,6 +21,7 @@ set(SRC
   lower_color4_mix.cpp
   lower_conditionals.cpp
   lower_conditionals_predicate.cpp
+  lower_extract.cpp
   lower_geometric.cpp
   lower_noise.cpp
   lower_ramps.cpp

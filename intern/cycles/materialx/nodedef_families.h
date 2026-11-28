@@ -22,6 +22,7 @@ void register_color4_mix_nodedefs(NodeDefRegistry &registry);
 void register_combine_separate_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
+void register_extract_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
 void register_noise_nodedefs(NodeDefRegistry &registry);
 void register_ramps_nodedefs(NodeDefRegistry &registry);
