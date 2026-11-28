@@ -1537,16 +1537,16 @@ bool lower_connect_conditionals_predicate(const Node &node, const LowerContext &
       if (const auto link = node.links.find(input_name); link != node.links.end()) {
         /* Word-compared predicates fold literal constant/dot operands in
          * lower() and have no pass-through for them. */
-        const string pass_name = node.name +
-                                 (string(input_name) == "value1" ? ".condition.a" :
-                                                                   ".condition.b");
-        const auto pass = ctx.lowered_nodes.find(pass_name);
+        const auto pass = ctx.lowered_nodes.find(
+            node.name + (string(input_name) == "value1" ? ".condition.a" : ".condition.b"));
         if (pass == ctx.lowered_nodes.end()) {
           if (integer_predicate_private_words(node) != 0) {
             continue;
           }
         }
-        ShaderNode *operand = ctx.require_lowered(pass_name, node);
+        ShaderNode *operand = ctx.require_lowered(
+            node.name + (string(input_name) == "value1" ? ".condition.a" : ".condition.b"),
+            node);
         if (operand == nullptr) {
           return false;
         }
