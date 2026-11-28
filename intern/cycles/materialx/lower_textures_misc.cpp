@@ -73,7 +73,7 @@ bool validate_latlongimage(const Node &node, const ValidateContext &ctx)
 }
 
 /* --- Creation (verbatim from the creation pass's hoisted segment-2 branch;
- * the raw asset `.at()` read is converted to the checked accessor, and the
+ * the raw asset map-lookup read is converted to the checked accessor, and the
  * branch reproduces the chain's shared name/registration tail it used to
  * fall through to). --- */
 
@@ -162,7 +162,7 @@ bool lower_create_latlongimage(const Node &node, const LowerContext &ctx)
 }
 
 /* --- Connection (verbatim from the connection pass; the raw
- * `lowered_nodes.at()` reads are converted to the checked accessor). --- */
+ * raw map-lookup reads are converted to the checked accessor). --- */
 
 bool lower_connect_latlongimage(const Node &node, const LowerContext &ctx)
 {

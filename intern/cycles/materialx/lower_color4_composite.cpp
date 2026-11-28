@@ -1269,7 +1269,7 @@ bool lower_connect_color4_composite(const Node &node, const LowerContext &ctx)
 
 /* --- The exact scalar burn/dodge pair (step 16): creation and connection
  * bodies moved verbatim from lower_nodes()'s chain branches (the raw
- * `lowered_nodes.at()` reads converted to the checked accessor). --- */
+ * raw map-lookup reads converted to the checked accessor). --- */
 
 bool lower_create_scalar_burn_dodge(const Node &node, const LowerContext &ctx)
 {

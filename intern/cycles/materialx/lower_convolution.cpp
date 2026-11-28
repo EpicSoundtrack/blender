@@ -113,7 +113,7 @@ bool has_typed_fallback(const Node &node, const Type type, const char *name = "o
   }
 }
 
-/* --- Validation (verbatim from validate()'s chain branches; raw `.at()`
+/* --- Validation (verbatim from validate()'s chain branches; raw map-lookup
  * neighbor reads converted to checked finds) --- */
 
 bool validate_heighttonormal(const Node &node, const ValidateContext &ctx)
@@ -338,7 +338,7 @@ bool validate_blur(const Node &node, const ValidateContext &ctx)
   return true;
 }
 
-/* --- Creation (verbatim from lower_nodes()'s creation pass; raw `.at()`
+/* --- Creation (verbatim from lower_nodes()'s creation pass; raw map-lookup
  * reads converted to the checked accessor). A degenerate blur with a
  * connected input is a passthrough ALIAS: the input's already-lowered node is
  * registered under the blur's name too, keeping its own name (the chain's

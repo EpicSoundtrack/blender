@@ -132,7 +132,7 @@ bool validate_randomfloat(const Node &node, const ValidateContext &ctx)
 }
 
 /* --- Creation (verbatim from lower_nodes()'s creation pass; the two raw
- * seed `.at()` reads are converted to the checked accessor). --- */
+ * seed map-lookup reads are converted to the checked accessor). --- */
 
 bool lower_create_randomcolor(const Node &node, const LowerContext &ctx)
 {
@@ -249,7 +249,7 @@ bool lower_create_randomfloat(const Node &node, const LowerContext &ctx)
 }
 
 /* --- Connection (verbatim from lower_nodes()'s connection pass; the raw
- * `lowered_nodes.at()` reads are converted to the checked accessor). --- */
+ * raw map-lookup reads are converted to the checked accessor). --- */
 
 bool lower_connect_randomcolor(const Node &node, const LowerContext &ctx)
 {

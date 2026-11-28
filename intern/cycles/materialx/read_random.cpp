@@ -216,7 +216,7 @@ bool read_color3_randomcolor_shader(const pxr::UsdShadeShader &source_shader,
 /* --- Float chain (verbatim from read_float_output()'s randomfloat branch,
  * a member of the chain's recorded else-if section: the handler reproduces
  * the section's node preamble and its shared memoizing tail; the one raw
- * min/max `.at()` comparison is converted to checked finds). --- */
+ * min/max map-lookup comparison is converted to checked finds). --- */
 
 bool read_float_randomfloat_shader(const pxr::UsdShadeShader &source,
                                    const string &nodedef,

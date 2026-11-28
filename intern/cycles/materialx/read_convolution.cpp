@@ -337,7 +337,7 @@ bool read_vector2_blur_shader(const pxr::UsdShadeShader &source,
 
 /* --- Float chain (a member of the chain's recorded else-if section: the
  * handler reproduces the section's node preamble and its shared memoizing
- * tail; the raw literal `.at()` read is converted to a checked find). --- */
+ * tail; the raw literal map-lookup read is converted to a checked find). --- */
 
 bool read_float_blur_shader(const pxr::UsdShadeShader &source,
                             const string &nodedef,
@@ -439,7 +439,7 @@ bool read_vector3_blur_shader(const pxr::UsdShadeShader &source,
 
 /* --- Vector3 chain heighttonormal (verbatim from read_vector3_output()'s
  * branch; node preamble above the hook, shared commit tail; the raw literal
- * `.at()` reads are converted to checked finds). --- */
+ * map-lookup reads are converted to checked finds). --- */
 
 bool read_vector3_heighttonormal_shader(const pxr::UsdShadeShader &source,
                                         const string &nodedef,

@@ -55,7 +55,7 @@ float chiang_hair_roughness_scale_for_output(const string &output, const Node &n
   return 1.0f;
 }
 
-/* --- Validation (verbatim from validate()'s chain branches; raw `.at()`
+/* --- Validation (verbatim from validate()'s chain branches; raw map-lookup
  * reads converted to checked finds) --- */
 
 bool validate_roughness_anisotropy(const Node &node, const ValidateContext &ctx)
@@ -354,7 +354,7 @@ bool validate_gooch_shade(const Node &node, const ValidateContext &ctx)
   return true;
 }
 
-/* --- Creation (verbatim from lower_nodes()'s creation pass; raw `.at()`
+/* --- Creation (verbatim from lower_nodes()'s creation pass; raw map-lookup
  * reads converted to checked finds). --- */
 
 bool lower_create_facingratio(const Node &node, const LowerContext &ctx)
@@ -1101,7 +1101,7 @@ bool lower_create_roughness_dual(const Node &node, const LowerContext &ctx)
 }
 
 /* --- Connection (verbatim from lower_nodes()'s connection pass; raw
- * `lowered_nodes.at()` / `links.at()` reads converted to the checked
+ * raw map-lookup reads converted to the checked
  * accessors). --- */
 
 bool lower_connect_facingratio(const Node &node, const LowerContext &ctx)
@@ -1635,7 +1635,7 @@ bool lower_connect_roughness_dual(const Node &node, const LowerContext &ctx)
  * "Value", gooch/blackbody Color3 "Color", the roughness encoders Vector2
  * "Vector", the hair absorptions Vector3 "Vector", and the multi-output
  * artistic_ior / chiang_hair_roughness companion-node lookups with their raw
- * `.at()` reads converted to checked finds. Off-type links fail closed:
+ * map-lookup reads converted to checked finds. Off-type links fail closed:
  * validate_link() admits a link only when its type equals the producer's
  * declared output type). --- */
 
