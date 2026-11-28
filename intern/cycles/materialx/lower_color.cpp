@@ -786,10 +786,9 @@ bool lower_connect_color(const Node &node, const LowerContext &ctx)
       graph->connect(ctx.resolve_output(link->second), input->input("Color"));
       alpha_source = ctx.resolve_color4_alpha(link->second);
     }
-    ShaderNode *nonzero_alpha = nullptr;
     if (unpremult) {
       ShaderNode *absolute_alpha = ctx.require_lowered(node.name + ".Alpha.absolute", node);
-      nonzero_alpha = ctx.require_lowered(node.name + ".Alpha.nonzero", node);
+      ShaderNode *nonzero_alpha = ctx.require_lowered(node.name + ".Alpha.nonzero", node);
       if (absolute_alpha == nullptr || nonzero_alpha == nullptr) {
         return false;
       }
@@ -836,6 +835,11 @@ bool lower_connect_color(const Node &node, const LowerContext &ctx)
       if (color_source) {
         graph->connect(color_source, divide->input("Value1"));
         graph->connect(color_source, original->input("Value1"));
+      }
+      /* Checked re-read, as the chain's in-loop lookup did. */
+      ShaderNode *nonzero_alpha = ctx.require_lowered(node.name + ".Alpha.nonzero", node);
+      if (nonzero_alpha == nullptr) {
+        return false;
       }
       graph->connect(nonzero_alpha->output("Value"), condition->input("Value2"));
       graph->connect(condition->output("Value"), safe_alpha->input("Value2"));
