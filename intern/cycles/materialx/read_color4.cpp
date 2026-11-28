@@ -158,7 +158,7 @@ bool is_color4_scalar_math(const string &nodedef)
          nodedef == multiply_color4fa_id || nodedef == divide_color4fa_id ||
          nodedef == min_color4fa_id || nodedef == max_color4fa_id ||
          nodedef == modulo_color4fa_id || nodedef == power_color4fa_id ||
-         nodedef == invert_color4fa_id || nodedef == safepower_color4fa_id;
+         nodedef == safepower_color4fa_id || nodedef == invert_color4fa_id;
 }
 
 bool is_color4_operation(const string &nodedef)

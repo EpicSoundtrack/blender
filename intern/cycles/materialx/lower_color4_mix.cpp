@@ -589,17 +589,22 @@ bool lower_connect_color4_mix(const Node &node, const LowerContext &ctx)
   if (delta == nullptr) {
     return false;
   }
-  ShaderNode *factor = nullptr;
-  if (!(value_type == Type::Float || mix_factor_type(node.nodedef) == Type::Color3 ||
+  ShaderNode *factor = (value_type == Type::Float ||
+                        mix_factor_type(node.nodedef) == Type::Color3 ||
+                        mix_factor_type(node.nodedef) == Type::Color4 ||
+                        mix_factor_type(node.nodedef) == Type::Vector2 ||
+                        mix_factor_type(node.nodedef) == Type::Vector3 ||
+                        mix_factor_type(node.nodedef) == Type::Vector4) ?
+                           nullptr :
+                           ctx.require_lowered(node.name + ".factor", node);
+  if (factor == nullptr &&
+      !(value_type == Type::Float || mix_factor_type(node.nodedef) == Type::Color3 ||
         mix_factor_type(node.nodedef) == Type::Color4 ||
         mix_factor_type(node.nodedef) == Type::Vector2 ||
         mix_factor_type(node.nodedef) == Type::Vector3 ||
         mix_factor_type(node.nodedef) == Type::Vector4))
   {
-    factor = ctx.require_lowered(node.name + ".factor", node);
-    if (factor == nullptr) {
-      return false;
-    }
+    return false;
   }
   ShaderNode *product = ctx.require_lowered(node.name + ".product", node);
   ShaderNode *sum = ctx.require_lowered(node.name, node);

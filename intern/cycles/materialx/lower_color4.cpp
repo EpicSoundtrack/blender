@@ -1324,9 +1324,9 @@ bool connect_runtime_range_color4(const Node &node, const LowerContext &ctx)
       if (c == 3) {
         return ctx.resolve_color4_alpha(*link);
       }
-      ShaderNode *separate = lookup(node.name + (in ? string("") : "." + string(name)) +
-                                    ".separate");
-      return separate == nullptr ? nullptr : separate->output(channels[c]);
+      ShaderNode *component_separate = lookup(node.name + (in ? string("") : "." + string(name)) +
+                                              ".separate");
+      return component_separate == nullptr ? nullptr : component_separate->output(channels[c]);
     }
     return ctx.resolve_output(*link);
   };
@@ -1340,11 +1340,11 @@ bool connect_runtime_range_color4(const Node &node, const LowerContext &ctx)
   for (const char *bound : {"inlow", "inhigh", "outlow", "outhigh", "gamma"}) {
     if (!scalar && node.links.contains(bound)) {
       const Link *bound_link = ctx.find(node.links, bound);
-      ShaderNode *separate = lookup(node.name + "." + bound + ".separate");
-      if (bound_link == nullptr || separate == nullptr) {
+      ShaderNode *bound_separate = lookup(node.name + "." + bound + ".separate");
+      if (bound_link == nullptr || bound_separate == nullptr) {
         return false;
       }
-      graph->connect(ctx.resolve_output(*bound_link), separate->input("Color"));
+      graph->connect(ctx.resolve_output(*bound_link), bound_separate->input("Color"));
     }
   }
   ShaderNode *combine = lookup(node.name);
@@ -1711,18 +1711,17 @@ bool lower_connect_color4(const Node &node, const LowerContext &ctx)
               color4_channel_value(high_color->second, channel));
         }
         else if (const auto high_link = node.links.find("high"); high_link != node.links.end()) {
-          ShaderOutput *high_source = nullptr;
-          if (alpha) {
-            high_source = ctx.resolve_color4_alpha(high_link->second);
+          /* The checked ".high" read runs for the alpha channel too (the
+           * original evaluated its raw lookup only on the non-alpha arm);
+           * on the unreachable missing path it routes a message instead of
+           * dereferencing. */
+          ShaderNode *high_separate = ctx.require_lowered(node.name + ".high", node);
+          if (!alpha && high_separate == nullptr) {
+            return false;
           }
-          else {
-            ShaderNode *high_separate = lookup(node.name + ".high");
-            if (high_separate == nullptr) {
-              return false;
-            }
-            high_source = high_separate->output(channel);
-          }
-          graph->connect(high_source, minimum->input("Value2"));
+          graph->connect(alpha ? ctx.resolve_color4_alpha(high_link->second) :
+                                 high_separate->output(channel),
+                         minimum->input("Value2"));
         }
         else {
           static_cast<MathNode *>(minimum)->set_value2(1.0f);
@@ -1738,18 +1737,14 @@ bool lower_connect_color4(const Node &node, const LowerContext &ctx)
               color4_channel_value(low_color->second, channel));
         }
         else if (const auto low_link = node.links.find("low"); low_link != node.links.end()) {
-          ShaderOutput *low_source = nullptr;
-          if (alpha) {
-            low_source = ctx.resolve_color4_alpha(low_link->second);
+          /* Same checked-hoist note as the ".high" read above. */
+          ShaderNode *low_separate = ctx.require_lowered(node.name + ".low", node);
+          if (!alpha && low_separate == nullptr) {
+            return false;
           }
-          else {
-            ShaderNode *low_separate = lookup(node.name + ".low");
-            if (low_separate == nullptr) {
-              return false;
-            }
-            low_source = low_separate->output(channel);
-          }
-          graph->connect(low_source, maximum->input("Value2"));
+          graph->connect(alpha ? ctx.resolve_color4_alpha(low_link->second) :
+                                 low_separate->output(channel),
+                         maximum->input("Value2"));
         }
         else {
           static_cast<MathNode *>(maximum)->set_value2(0.0f);
