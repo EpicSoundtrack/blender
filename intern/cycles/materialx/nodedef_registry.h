@@ -161,7 +161,8 @@ struct NodeDefHandlers {
 
 class NodeDefRegistry {
  public:
-  /* A duplicate id is a programming error: assert. */
+  /* A duplicate id is a programming error: aborts in every build type with
+   * the colliding id named on stderr. */
   void add(const char *nodedef_id, const NodeDefHandlers &handlers);
   /* nullptr if unregistered. */
   const NodeDefHandlers *find(const string &nodedef_id) const;
