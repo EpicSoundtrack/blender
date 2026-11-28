@@ -24,6 +24,10 @@ void register_color4_mix_nodedefs(NodeDefRegistry &registry);
 void register_combine_separate_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
+/* lower_core.cpp: the matrix family under the step-15 P10.1 ruling (core, not
+ * a family file — the branches, fold/runtime surface and runtime post-passes
+ * live whole in lower_core.cpp). */
+void register_core_matrix_nodedefs(NodeDefRegistry &registry);
 void register_extract_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
 void register_logic_nodedefs(NodeDefRegistry &registry);

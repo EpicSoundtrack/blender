@@ -262,6 +262,32 @@ const char *core_generic_surface_closure_output_name(const Node &source);
  * graph after lower_nodes()'s connection pass (graph.cpp calls it there);
  * false routes the reason through ctx and the caller rolls back. */
 bool core_lower_multiply_bsdfc_per_channel(const Graph &source, const LowerContext &ctx);
+/* The runtime matrix post-passes (transformmatrix_vector4/vector3M4,
+ * determinant_matrix44 and the runtime Matrix33 consumers), relocated whole
+ * into lower_core.cpp with the matrix fold/runtime surface (the step-15
+ * P10.1 ruling); same calling convention as the post-pass above. */
+bool core_lower_runtime_matrix_post_pass(const Graph &source, const LowerContext &ctx);
+
+/* Conditionals/switch shared services for cross-family constant folding. The
+ * definitions stay in graph.cpp — its Color4/Vector4 literal-payload
+ * admission lists and the staying conditional/switch branches read the same
+ * file-internal helpers — while lower_core.cpp's matrix fold consults them
+ * through these forwarders (the reader's conditionals/switch core_ service
+ * precedent). */
+bool core_is_switch(const string &nodedef);
+Type core_switch_output_type(const string &nodedef);
+bool core_switch_uses_integer_selector(const string &nodedef);
+int core_selected_switch_input_index_from_integer(int which);
+int core_selected_switch_input_index_from_float(float which);
+string core_switch_input_name(int index);
+bool core_is_float_predicate_conditional(const string &nodedef);
+bool core_is_integer_predicate_conditional(const string &nodedef);
+bool core_is_boolean_predicate_conditional(const string &nodedef);
+Type core_float_predicate_conditional_output_type(const string &nodedef);
+Type core_integer_predicate_conditional_output_type(const string &nodedef);
+Type core_boolean_predicate_conditional_output_type(const string &nodedef);
+float core_float_predicate_condition_value(const string &nodedef, float value1, float value2);
+float core_integer_predicate_condition_value(const string &nodedef, int value1, int value2);
 
 }  // namespace materialx
 
