@@ -39,10 +39,9 @@ constexpr const char *matte_color4_id = "ND_matte_color4";
 constexpr const char *out_color4_id = "ND_out_color4";
 constexpr const char *over_color4_id = "ND_over_color4";
 
-/* Non-family ids named by the verbatim copies below (the fused validate body
- * and the type helpers it calls admit the float/color3 siblings too; those
- * ids never reach this file's handlers — only the registered color4 ids
- * dispatch here). */
+/* The float/color3 blend, burn/dodge and mix sibling ids. The blends and
+ * burn/dodge pairs register in this file too (step 16) on the same fused
+ * bodies; the mix ids register in lower_color4_mix.cpp. */
 constexpr const char *plus_float_id = "ND_plus_float";
 constexpr const char *minus_float_id = "ND_minus_float";
 constexpr const char *difference_float_id = "ND_difference_float";
@@ -1268,6 +1267,161 @@ bool lower_connect_color4_composite(const Node &node, const LowerContext &ctx)
 
 /* --- Output resolution (verbatim from lowered_output()'s Color4 section) --- */
 
+/* --- The exact scalar burn/dodge pair (step 16): creation and connection
+ * bodies moved verbatim from lower_nodes()'s chain branches (the raw
+ * `lowered_nodes.at()` reads converted to the checked accessor). --- */
+
+bool lower_create_scalar_burn_dodge(const Node &node, const LowerContext &ctx)
+{
+  ShaderGraph *graph = ctx.graph;
+  const bool burn = node.nodedef == burn_float_id;
+  const auto create_math = [&](const char *suffix, const NodeMathType type) {
+    MathNode *math = graph->create_node<MathNode>();
+    math->name = node.name + "." + suffix;
+    math->set_math_type(type);
+    ctx.lowered_nodes.emplace(math->name, math);
+    return math;
+  };
+  MathNode *foreground_term = create_math(burn ? "foreground_abs" : "denominator",
+                                          burn ? NODE_MATH_ABSOLUTE : NODE_MATH_SUBTRACT);
+  MathNode *denominator_abs = burn ? nullptr :
+                                     create_math("denominator_abs", NODE_MATH_ABSOLUTE);
+  MathNode *condition = create_math("condition", NODE_MATH_LESS_THAN);
+  condition->set_value2(1.0e-8f);
+  MathNode *safe_denominator = create_math("safe_denominator", NODE_MATH_ADD);
+  MathNode *one_minus_background = burn ? create_math("one_minus_background",
+                                                      NODE_MATH_SUBTRACT) :
+                                          nullptr;
+  if (one_minus_background) {
+    one_minus_background->set_value1(1.0f);
+  }
+  if (!burn) {
+    foreground_term->set_value1(1.0f);
+  }
+  MathNode *divide = create_math("divide", NODE_MATH_DIVIDE);
+  MathNode *blend = burn ? create_math("blend", NODE_MATH_SUBTRACT) : divide;
+  if (burn) {
+    blend->set_value1(1.0f);
+  }
+  MathNode *mix_product = create_math("mix_product", NODE_MATH_MULTIPLY);
+  MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
+  one_minus_mix->set_value1(1.0f);
+  MathNode *background_product = create_math("background_product", NODE_MATH_MULTIPLY);
+  MathNode *sum = create_math("sum", NODE_MATH_ADD);
+  MathNode *inverse_condition = create_math("inverse_condition", NODE_MATH_SUBTRACT);
+  inverse_condition->set_value1(1.0f);
+  MathNode *result = create_math("result", NODE_MATH_MULTIPLY);
+
+  if (const auto fg = node.inputs.find("fg"); fg != node.inputs.end()) {
+    foreground_term->set_value2(fg->second);
+    if (burn) {
+      foreground_term->set_value1(fg->second);
+      safe_denominator->set_value1(fg->second);
+    }
+  }
+  if (const auto bg = node.inputs.find("bg"); bg != node.inputs.end()) {
+    if (burn) {
+      one_minus_background->set_value2(bg->second);
+    }
+    else {
+      divide->set_value1(bg->second);
+    }
+    background_product->set_value2(bg->second);
+  }
+  if (const auto mix = node.inputs.find("mix"); mix != node.inputs.end()) {
+    mix_product->set_value2(mix->second);
+    one_minus_mix->set_value2(mix->second);
+  }
+  (void)denominator_abs;
+  (void)safe_denominator;
+  (void)sum;
+  ShaderNode *lowered = result;
+  lowered->name = node.name;
+  ctx.lowered_nodes.emplace(node.name, lowered);
+  return true;
+}
+
+bool lower_connect_scalar_burn_dodge(const Node &node, const LowerContext &ctx)
+{
+  ShaderGraph *graph = ctx.graph;
+  const bool burn = node.nodedef == burn_float_id;
+  const auto fg_link = node.links.find("fg");
+  const auto bg_link = node.links.find("bg");
+  const auto mix_link = node.links.find("mix");
+  ShaderNode *foreground_term = ctx.require_lowered(
+      node.name + (burn ? ".foreground_abs" : ".denominator"), node);
+  ShaderNode *denominator_abs = burn ? nullptr :
+                                       ctx.require_lowered(node.name + ".denominator_abs", node);
+  ShaderNode *condition = ctx.require_lowered(node.name + ".condition", node);
+  ShaderNode *safe_denominator = ctx.require_lowered(node.name + ".safe_denominator", node);
+  ShaderNode *one_minus_background = burn ? ctx.require_lowered(node.name +
+                                                                    ".one_minus_background",
+                                                                node) :
+                                            nullptr;
+  ShaderNode *divide = ctx.require_lowered(node.name + ".divide", node);
+  ShaderNode *blend = burn ? ctx.require_lowered(node.name + ".blend", node) : divide;
+  ShaderNode *mix_product = ctx.require_lowered(node.name + ".mix_product", node);
+  ShaderNode *one_minus_mix = ctx.require_lowered(node.name + ".one_minus_mix", node);
+  ShaderNode *background_product = ctx.require_lowered(node.name + ".background_product", node);
+  ShaderNode *sum = ctx.require_lowered(node.name + ".sum", node);
+  ShaderNode *inverse_condition = ctx.require_lowered(node.name + ".inverse_condition", node);
+  ShaderNode *result = ctx.require_lowered(node.name, node);
+  if (foreground_term == nullptr || (!burn && denominator_abs == nullptr) ||
+      condition == nullptr || safe_denominator == nullptr ||
+      (burn && one_minus_background == nullptr) || divide == nullptr || blend == nullptr ||
+      mix_product == nullptr || one_minus_mix == nullptr || background_product == nullptr ||
+      sum == nullptr || inverse_condition == nullptr || result == nullptr)
+  {
+    return false;
+  }
+
+  if (burn) {
+    if (fg_link != node.links.end()) {
+      ShaderOutput *fg = ctx.resolve_output(fg_link->second);
+      graph->connect(fg, foreground_term->input("Value1"));
+      graph->connect(fg, safe_denominator->input("Value1"));
+    }
+    if (bg_link != node.links.end()) {
+      graph->connect(ctx.resolve_output(bg_link->second),
+                     one_minus_background->input("Value2"));
+    }
+    graph->connect(foreground_term->output("Value"), condition->input("Value1"));
+    graph->connect(condition->output("Value"), safe_denominator->input("Value2"));
+    graph->connect(safe_denominator->output("Value"), divide->input("Value2"));
+    graph->connect(one_minus_background->output("Value"), divide->input("Value1"));
+    graph->connect(divide->output("Value"), blend->input("Value2"));
+  }
+  else {
+    if (fg_link != node.links.end()) {
+      graph->connect(ctx.resolve_output(fg_link->second), foreground_term->input("Value2"));
+    }
+    if (bg_link != node.links.end()) {
+      graph->connect(ctx.resolve_output(bg_link->second), divide->input("Value1"));
+    }
+    graph->connect(foreground_term->output("Value"), denominator_abs->input("Value1"));
+    graph->connect(denominator_abs->output("Value"), condition->input("Value1"));
+    graph->connect(foreground_term->output("Value"), safe_denominator->input("Value1"));
+    graph->connect(condition->output("Value"), safe_denominator->input("Value2"));
+    graph->connect(safe_denominator->output("Value"), divide->input("Value2"));
+  }
+  if (bg_link != node.links.end()) {
+    graph->connect(ctx.resolve_output(bg_link->second), background_product->input("Value2"));
+  }
+  if (mix_link != node.links.end()) {
+    ShaderOutput *mix = ctx.resolve_output(mix_link->second);
+    graph->connect(mix, mix_product->input("Value2"));
+    graph->connect(mix, one_minus_mix->input("Value2"));
+  }
+  graph->connect(blend->output("Value"), mix_product->input("Value1"));
+  graph->connect(one_minus_mix->output("Value"), background_product->input("Value1"));
+  graph->connect(mix_product->output("Value"), sum->input("Value1"));
+  graph->connect(background_product->output("Value"), sum->input("Value2"));
+  graph->connect(condition->output("Value"), inverse_condition->input("Value2"));
+  graph->connect(sum->output("Value"), result->input("Value1"));
+  graph->connect(inverse_condition->output("Value"), result->input("Value2"));
+  return true;
+}
+
 ShaderOutput *resolve_color4_composite_output(const Link &link,
                                               const Node &source,
                                               const ResolveContext &ctx)
@@ -1277,6 +1431,22 @@ ShaderOutput *resolve_color4_composite_output(const Link &link,
     return nullptr;
   }
   ShaderNode *lowered = *lowered_entry;
+  /* Verbatim from lowered_output()'s blend term (step 16): the scalar and
+   * color3 blends (exact burn/dodge excluded) resolve "Result" for any link
+   * type, exactly as the chain's membership term did. */
+  if (scalar_blend_type(source.nodedef, nullptr) ||
+      (color_blend_type(source.nodedef, nullptr) && !is_exact_color_burn_dodge(source.nodedef)))
+  {
+    return lowered->output("Result");
+  }
+  /* The exact float/color3 burn/dodge pairs resolved through the generic
+   * Float/Color3 section tails. */
+  if (link.type == Type::Float) {
+    return lowered->output("Value");
+  }
+  if (link.type == Type::Color3) {
+    return lowered->output("Color");
+  }
   if (link.type == Type::Color4) {
     if (source.nodedef == burn_color4_id || source.nodedef == dodge_color4_id) {
       return lowered->output("Color");
@@ -1307,9 +1477,9 @@ ShaderOutput *lowered_color4_composite_alpha(const Link &link,
 }  // namespace
 
 /* The fused mix/blend/composite/burn-dodge validate body, verbatim from
- * validate()'s chain branch. The branch STAYS in graph.cpp for its
- * float/color3/vector mix and blend members; this copy is registered for the
- * color4 compositing ids by this file and for the mix_color4 pair by
+ * validate()'s chain branch (the god branch is gone since step 16: every
+ * member id validates through this body now). It is registered for the
+ * compositing, blend and burn/dodge ids by this file and for the mix ids by
  * lower_color4_mix.cpp (the body is one fused admission over all its member
  * shapes — exporting it once is the smaller deviation from the
  * one-symbol-per-family-file convention, the fused-validate precedent). */
@@ -1437,6 +1607,30 @@ void register_color4_composite_nodedefs(NodeDefRegistry &registry)
   /* Reset the reused aggregate's sidecar hook after the id group: a stale
    * member would silently attach this group's hook to a later id. */
   handlers.lowered_color4_alpha = nullptr;
+  /* The float/color3 blend siblings and the exact color3 burn/dodge pair
+   * (step 16): the fused creation/connection bodies above already carry
+   * their arms verbatim. */
+  for (const char *id : {plus_float_id,
+                         minus_float_id,
+                         difference_float_id,
+                         screen_float_id,
+                         overlay_float_id,
+                         plus_color3_id,
+                         minus_color3_id,
+                         difference_color3_id,
+                         burn_color3_id,
+                         dodge_color3_id,
+                         screen_color3_id,
+                         overlay_color3_id})
+  {
+    registry.add(id, handlers);
+  }
+  /* The exact scalar burn/dodge pair (step 16): the moved god bodies. */
+  handlers.lower_create = lower_create_scalar_burn_dodge;
+  handlers.lower_connect = lower_connect_scalar_burn_dodge;
+  for (const char *id : {burn_float_id, dodge_float_id}) {
+    registry.add(id, handlers);
+  }
 }
 
 }  // namespace materialx

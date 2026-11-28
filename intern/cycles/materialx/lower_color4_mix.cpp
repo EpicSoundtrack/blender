@@ -22,20 +22,19 @@ bool validate_color4_blend_mix_composite(const Node &node, const ValidateContext
 
 namespace {
 
-/* MaterialX color4-sidecar mix and inside/outside masking (see
+/* MaterialX mix and inside/outside masking in every value type (see
  * lower_color4_composite.cpp for the blend/composite siblings): mix is a
- * genuine lerp per channel including alpha; inside = in * mask and
- * outside = in * (1 - mask) multiply RGB and the alpha sidecar by the same
- * scalar mask. */
+ * genuine lerp per channel including the color4 alpha and vector4 W
+ * sidecars; inside = in * mask and outside = in * (1 - mask) multiply the
+ * value and the color4 alpha sidecar by the same scalar mask. The color4
+ * pairs registered here first (the color4-sidecar lane); step 16 registered
+ * the remaining mix and inside/outside ids on the same fused bodies, which
+ * were already verbatim copies of the god chain's fused branches. */
 constexpr const char *mix_color4_id = "ND_mix_color4";
 constexpr const char *mix_color4_color4_id = "ND_mix_color4_color4";
 constexpr const char *inside_color4_id = "ND_inside_color4";
 constexpr const char *outside_color4_id = "ND_outside_color4";
 
-/* Non-family ids named by the verbatim copies below (the fused mix creation/
- * connection bodies and the shared type helpers admit every mix sibling and
- * the float/color3 inside/outside pairs; those ids never reach this file's
- * handlers — only the registered color4 ids dispatch here). */
 constexpr const char *mix_float_id = "ND_mix_float";
 constexpr const char *mix_color3_id = "ND_mix_color3";
 constexpr const char *mix_color3_color3_id = "ND_mix_color3_color3";
@@ -723,9 +722,11 @@ bool lower_connect_color4_mix(const Node &node, const LowerContext &ctx)
   return true;
 }
 
-/* --- Output resolution (verbatim from lowered_output()'s Color4 section
- * membership: mix and inside/outside both resolve the lowered node's
- * "Color" socket). --- */
+/* --- Output resolution (verbatim from lowered_output()'s type-section
+ * membership for every registered id: the color3/color4 forms resolve the
+ * lowered node's "Color" socket, the float forms "Value", and the vector
+ * forms "Vector" -- the exact sockets the generic Color3/Float/Vector2
+ * sections' tails and the Vector3/Vector4 mix arms returned). --- */
 
 ShaderOutput *resolve_color4_mix_output(const Link &link,
                                         const Node & /*source*/,
@@ -736,8 +737,14 @@ ShaderOutput *resolve_color4_mix_output(const Link &link,
     return nullptr;
   }
   ShaderNode *lowered = *lowered_entry;
-  if (link.type == Type::Color4) {
+  if (link.type == Type::Color4 || link.type == Type::Color3) {
     return lowered->output("Color");
+  }
+  if (link.type == Type::Float) {
+    return lowered->output("Value");
+  }
+  if (link.type == Type::Vector2 || link.type == Type::Vector3 || link.type == Type::Vector4) {
+    return lowered->output("Vector");
   }
   return nullptr;
 }
@@ -753,6 +760,17 @@ ShaderOutput *lowered_color4_mix_alpha(const Link &link,
   return alpha == nullptr ? nullptr : (*alpha)->output("Value");
 }
 
+/* Replaces the vector4 mix pair's membership in graph.cpp's
+ * lowered_vector4_w_output() trailing term: mix_vector4 emits a scalar ".W"
+ * MathNode chain in the creation pass. */
+ShaderOutput *lowered_vector4_mix_w(const Link &link,
+                                    const Node & /*source*/,
+                                    const ResolveContext &ctx)
+{
+  ShaderNode *const *w = ctx.find(ctx.lowered_nodes, link.source_node + ".W");
+  return w == nullptr ? nullptr : (*w)->output("Value");
+}
+
 }  // namespace
 
 void register_color4_mix_nodedefs(NodeDefRegistry &registry)
@@ -765,15 +783,41 @@ void register_color4_mix_nodedefs(NodeDefRegistry &registry)
   for (const char *id : {mix_color4_id, mix_color4_color4_id}) {
     registry.add(id, handlers);
   }
+  /* Reset the reused aggregate's sidecar hook after each id group: a stale
+   * member would silently attach the previous group's hook to the next id. */
+  handlers.lowered_color4_alpha = nullptr;
+  /* The remaining mix pairs (step 16): the fused creation/connection bodies
+   * above already carry their float/color3/vector arms verbatim; the vector4
+   * pair also owns its W sidecar resolution. */
+  for (const char *id : {mix_float_id,
+                         mix_color3_id,
+                         mix_color3_color3_id,
+                         mix_vector2_id,
+                         mix_vector2_vector2_id,
+                         mix_vector3_id,
+                         mix_vector3_vector3_id})
+  {
+    registry.add(id, handlers);
+  }
+  handlers.lowered_vector4_w = lowered_vector4_mix_w;
+  for (const char *id : {mix_vector4_id, mix_vector4_vector4_id}) {
+    registry.add(id, handlers);
+  }
+  handlers.lowered_vector4_w = nullptr;
   handlers.validate = validate_color4_inside_outside;
   handlers.lower_create = lower_create_color4_inside_outside;
   handlers.lower_connect = lower_connect_color4_inside_outside;
+  handlers.lowered_color4_alpha = lowered_color4_mix_alpha;
   for (const char *id : {inside_color4_id, outside_color4_id}) {
     registry.add(id, handlers);
   }
-  /* Reset the reused aggregate's sidecar hook after the id groups: a stale
-   * member would silently attach this group's hook to a later id. */
   handlers.lowered_color4_alpha = nullptr;
+  /* The float/color3 inside/outside pairs (step 16): same fused bodies. */
+  for (const char *id :
+       {inside_float_id, outside_float_id, inside_color3_id, outside_color3_id})
+  {
+    registry.add(id, handlers);
+  }
 }
 
 }  // namespace materialx
