@@ -32,6 +32,7 @@ set(SRC
   integrator_render_scheduler_test.cpp
   integrator_tile_test.cpp
   kernel_camera_projection_test.cpp
+  lower_triplanar_test.cpp
   materialx_graph_test.cpp
   materialx_principled_kernel_test.cpp
   render_graph_finalize_test.cpp
@@ -65,6 +66,7 @@ if(WITH_USD AND WITH_MATERIALX)
     materialx_nodegraph_interface_test.cpp
     materialx_standard_surface_defaults_test.cpp
     materialx_usdshade_reader_test.cpp
+    read_triplanar_test.cpp
   )
   list(APPEND LIB bf::dependencies::optional::usd bf::dependencies::optional::python)
   # Retained fixtures live next to the test source; locate them without absolute paths.
