@@ -35,6 +35,7 @@ void register_surface_interop_reader_nodedefs(ReaderRegistry &registry);
 void register_surface_models_reader_nodedefs(ReaderRegistry &registry);
 void register_textures_reader_nodedefs(ReaderRegistry &registry);
 void register_textures_hextiled_reader_nodedefs(ReaderRegistry &registry);
+void register_textures_misc_reader_nodedefs(ReaderRegistry &registry);
 void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
 void register_vector_reader_nodedefs(ReaderRegistry &registry);
 void register_vector_adapters_reader_nodedefs(ReaderRegistry &registry);

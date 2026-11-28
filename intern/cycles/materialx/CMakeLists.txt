@@ -47,6 +47,7 @@ set(SRC
   lower_switch.cpp
   lower_textures.cpp
   lower_textures_hextiled.cpp
+  lower_textures_misc.cpp
   lower_triplanar.cpp
   lower_vector.cpp
   nodedef_registry.cpp
@@ -91,6 +92,7 @@ if(WITH_USD)
     read_surface_models.cpp
     read_textures.cpp
     read_textures_hextiled.cpp
+    read_textures_misc.cpp
     read_triplanar.cpp
   read_vector.cpp
   read_vector_adapters.cpp

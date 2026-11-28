@@ -72,6 +72,7 @@ const NodeDefRegistry &nodedef_registry()
     register_switch_nodedefs(built);
     register_textures_nodedefs(built);
     register_textures_hextiled_nodedefs(built);
+    register_textures_misc_nodedefs(built);
     register_triplanar_nodedefs(built);
     register_vector_nodedefs(built);
     return built;

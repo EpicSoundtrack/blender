@@ -53,6 +53,7 @@ void register_surface_standard_nodedefs(NodeDefRegistry &registry);
 void register_switch_nodedefs(NodeDefRegistry &registry);
 void register_textures_nodedefs(NodeDefRegistry &registry);
 void register_textures_hextiled_nodedefs(NodeDefRegistry &registry);
+void register_textures_misc_nodedefs(NodeDefRegistry &registry);
 void register_triplanar_nodedefs(NodeDefRegistry &registry);
 void register_vector_nodedefs(NodeDefRegistry &registry);
 
