@@ -30,6 +30,7 @@ void register_math_color_nodedefs(NodeDefRegistry &registry);
 void register_math_integer_nodedefs(NodeDefRegistry &registry);
 void register_math_range_nodedefs(NodeDefRegistry &registry);
 void register_math_vector_nodedefs(NodeDefRegistry &registry);
+void register_math_vector4_nodedefs(NodeDefRegistry &registry);
 void register_math_smoothstep_nodedefs(NodeDefRegistry &registry);
 void register_noise_nodedefs(NodeDefRegistry &registry);
 void register_ramps_nodedefs(NodeDefRegistry &registry);

@@ -54,6 +54,7 @@ const NodeDefRegistry &nodedef_registry()
     register_math_integer_nodedefs(built);
     register_math_range_nodedefs(built);
     register_math_vector_nodedefs(built);
+    register_math_vector4_nodedefs(built);
     register_math_smoothstep_nodedefs(built);
     register_noise_nodedefs(built);
     register_ramps_nodedefs(built);
