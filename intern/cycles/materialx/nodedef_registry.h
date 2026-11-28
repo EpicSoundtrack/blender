@@ -30,9 +30,10 @@ namespace materialx {
  * per site and is dispatched through the registry instead of those chains;
  * unregistered NodeDefs fall through to the existing chains unchanged.
  *
- * The contexts below are the shared-service surface for family files: until
- * a lower_core.cpp is carved out, graph.cpp defines their members next to
- * the file-internal helpers they forward to. */
+ * The contexts below are the shared-service surface for family files:
+ * graph.cpp defines the members that forward to its file-internal helpers;
+ * surface_shader_consumer() is defined in lower_core.cpp with the consumer
+ * scan it forwards to. */
 
 /* Read-only resolution state available inside lowered_output(). */
 struct ResolveContext {
@@ -88,9 +89,9 @@ struct ValidateContext {
    * the non-color-colorspace probe and lower_nodes' rejected-image
    * diagnostic read it for nodes of any nodedef). */
   string image_controls_error(const Node &node) const;
-  /* Forward to graph.cpp's surface_shader_node_has_surface_shader_consumer()
-   * over source_graph (the validate-side twin of
-   * LowerContext::surface_shader_consumer). */
+  /* Forward to lower_core.cpp's
+   * surface_shader_node_has_surface_shader_consumer() over source_graph (the
+   * validate-side twin of LowerContext::surface_shader_consumer). */
   bool surface_shader_consumer(const string &node_name) const;
 };
 
@@ -165,9 +166,9 @@ struct LowerContext {
     return {nodes_by_name, lowered_nodes};
   }
 
-  /* Forward to graph.cpp's surface_shader_node_has_surface_shader_consumer()
-   * (it stays there: the standard_surface and open_pbr connect wiring read
-   * it for nodes of any nodedef), scanning ctx.source_graph. */
+  /* Forward to lower_core.cpp's
+   * surface_shader_node_has_surface_shader_consumer(), scanning
+   * ctx.source_graph. */
   bool surface_shader_consumer(const string &node_name) const;
   /* Forward to graph.cpp's lowered_output() family (see ResolveContext). */
   ShaderOutput *resolve_output(const Link &link) const;
@@ -232,19 +233,15 @@ class NodeDefRegistry {
  * initializers). */
 const NodeDefRegistry &nodedef_registry();
 
-/* Shared lowering services for per-family files. Defined in graph.cpp,
- * forwarding to its file-internal helpers (which stay there: lowered_output's
- * generic SurfaceShader section and the per-channel multiply_bsdfC post-pass
- * still read them); when a lower_core.cpp is carved out, the definitions move
- * there and the `core_` forwarders dissolve into the real names. */
+/* Shared lowering services for graph.cpp's generic dispatch sections and the
+ * per-family files. Defined in lower_core.cpp (the SPLIT-PLAN step-15
+ * carve-out), next to the file-internal bodies they wrap. */
 
 /* Conty-Kulla sheen roughness -> Cycles microfiber roughness energy fit. */
 float core_sheen_conty_kulla_microfiber_roughness(float roughness);
-/* ND_multiply_bsdfC non-uniform/varying tint probe (the definition stays in
- * graph.cpp: the per-channel multiply_bsdfC post-pass still reads it there). */
+/* ND_multiply_bsdfC non-uniform/varying tint probe. */
 bool core_multiply_bsdfc_is_per_channel(const Node &node);
-/* ND_generalized_schlick_edf scalar-subset probe (the definition stays in
- * graph.cpp: generic_surface_closure_output_name() still reads it there). */
+/* ND_generalized_schlick_edf scalar-subset probe. */
 bool core_generalized_schlick_edf_is_scalar(const Node &node);
 /* Graph form of the same fit for a linked sheen roughness:
  * max(r, floor) -> ln -> multiply_add (clamped). */
@@ -252,6 +249,19 @@ void core_connect_sheen_conty_kulla_roughness(ShaderGraph *graph,
                                               const string &name,
                                               ShaderOutput *roughness,
                                               ShaderInput *target);
+/* The closure-combinator membership and the generic closure-output-name
+ * mapping read by lowered_output()'s BSDF and SurfaceShader type sections
+ * (graph.cpp) for every id registered with a null resolve_output hook: the
+ * closure families (phase3m) and the surface models (phase3n) ride these by
+ * design, so the mapping is cross-cutting core machinery, not family code
+ * (the step-15 P6 ruling; the measured argument is in the lane's
+ * verification notes). */
+bool core_is_bsdf_combinator(const string &nodedef);
+const char *core_generic_surface_closure_output_name(const Node &source);
+/* The per-channel ND_multiply_bsdfC post-pass: runs over the whole source
+ * graph after lower_nodes()'s connection pass (graph.cpp calls it there);
+ * false routes the reason through ctx and the caller rolls back. */
+bool core_lower_multiply_bsdfc_per_channel(const Graph &source, const LowerContext &ctx);
 
 }  // namespace materialx
 
