@@ -47,6 +47,7 @@ const NodeDefRegistry &nodedef_registry()
     register_color4_mix_nodedefs(built);
     register_combine_separate_nodedefs(built);
     register_conditionals_nodedefs(built);
+    register_convolution_nodedefs(built);
     register_conditionals_predicate_nodedefs(built);
     register_core_matrix_nodedefs(built);
     register_core_normalmap_nodedefs(built);

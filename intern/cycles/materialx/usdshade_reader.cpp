@@ -363,21 +363,12 @@ constexpr const char *normal_vector3_id = "ND_normal_vector3";
 constexpr const char *image_float_id = "ND_image_float";
 constexpr const char *image_color3_id = "ND_image_color3";
 constexpr const char *image_color4_id = "ND_image_color4";
-/* MaterialX stdlib_defs.mtlx convolution2d blur nodes declare inputs
- * (in, size, uniform filtertype) and output out. stdlib_ng.mtlx explicitly
- * says its blur nodegraphs are pass-throughs, not a real blur implementation;
- * graph.cpp therefore admits only the exact size=0 identity case. The reader
- * mirrors that boundary for blur, and for heighttonormal admits only the exact
- * constant-height subset where dFdx(height)=dFdy(height)=0 and the encoded
- * normal is flat for any finite literal scale. */
-constexpr const char *blur_float_id = "ND_blur_float";
-constexpr const char *blur_color3_id = "ND_blur_color3";
-constexpr const char *blur_color4_id = "ND_blur_color4";
-constexpr const char *blur_vector2_id = "ND_blur_vector2";
-constexpr const char *blur_vector3_id = "ND_blur_vector3";
-constexpr const char *blur_vector4_id = "ND_blur_vector4";
-constexpr const char *heighttonormal_vector3_id = "ND_heighttonormal_vector3";
 constexpr const char *constant_color4_id = "ND_constant_color4";
+/* The convolution family (blur, heighttonormal) is reader-registered in
+ * read_convolution.cpp (step 16). This id STAYS because the staying
+ * default-basis bump service below synthesizes ND_heighttonormal_vector3
+ * nodes into the IR for prims of another nodedef. */
+constexpr const char *heighttonormal_vector3_id = "ND_heighttonormal_vector3";
 /** Task 4: four-component observation, Vector4 side. */
 /* MaterialX stdlib_defs.mtlx / stdlib_ng.mtlx Vector4 channel adapters:
  * convert_vector3_vector4 copies XYZ and fixes W to 1.0; convert_vector4_vector3
@@ -1507,74 +1498,7 @@ string connected_source_output_name(const pxr::UsdShadeInput &input)
   return sources.size() == 1 ? sources[0].sourceName.GetString() : "out";
 }
 
-bool blur_id_type(const string &nodedef, pxr::SdfValueTypeName *type = nullptr)
-{
-  pxr::SdfValueTypeName result;
-  if (nodedef == blur_float_id) {
-    result = pxr::SdfValueTypeNames->Float;
-  }
-  else if (nodedef == blur_color3_id) {
-    result = pxr::SdfValueTypeNames->Color3f;
-  }
-  else if (nodedef == blur_color4_id) {
-    result = pxr::SdfValueTypeNames->Color4f;
-  }
-  else if (nodedef == blur_vector2_id) {
-    result = pxr::SdfValueTypeNames->Float2;
-  }
-  else if (nodedef == blur_vector3_id) {
-    result = pxr::SdfValueTypeNames->Float3;
-  }
-  else if (nodedef == blur_vector4_id) {
-    result = pxr::SdfValueTypeNames->Float4;
-  }
-  else {
-    return false;
-  }
-  if (type) {
-    *type = result;
-  }
-  return true;
-}
 
-bool validate_degenerate_blur_shader(const pxr::UsdShadeShader &shader,
-                                     const string &nodedef,
-                                     const pxr::SdfValueTypeName &value_type,
-                                     string *error_message)
-{
-  if (!shader_has_exact_signature(shader, {"in", "size", "filtertype"}, {"out"}, error_message)) {
-    return false;
-  }
-  const pxr::UsdShadeOutput output = shader.GetOutput(pxr::TfToken("out"));
-  if (!output || !usd_value_types_match(output.GetTypeName(), value_type)) {
-    set_error(error_message, nodedef + " requires a correctly typed output 'out'");
-    return false;
-  }
-  const pxr::UsdShadeInput value = shader.GetInput(pxr::TfToken("in"));
-  if (!value || !usd_value_types_match(value.GetTypeName(), value_type)) {
-    set_error(error_message,
-              nodedef + " requires correctly typed literal or connected input 'in'");
-    return false;
-  }
-  const pxr::UsdShadeInput size = shader.GetInput(pxr::TfToken("size"));
-  float size_value = 0.0f;
-  if (!size || size.GetTypeName() != pxr::SdfValueTypeNames->Float || size.HasConnectedSource() ||
-      !size.Get(&size_value) || size_value != 0.0f)
-  {
-    set_error(error_message, nodedef + " requires literal size 0.0 for exact identity lowering");
-    return false;
-  }
-  const pxr::UsdShadeInput filter = shader.GetInput(pxr::TfToken("filtertype"));
-  string filter_value;
-  if (!filter || filter.GetTypeName() != pxr::SdfValueTypeNames->String ||
-      filter.HasConnectedSource() || !filter.Get(&filter_value) ||
-      (filter_value != "box" && filter_value != "gaussian"))
-  {
-    set_error(error_message, nodedef + " requires literal filtertype 'box' or 'gaussian'");
-    return false;
-  }
-  return true;
-}
 
 bool read_identity_dot_string_input(const pxr::UsdShadeShader &shader,
                                     const string &nodedef,
@@ -3513,58 +3437,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
   source_shader.GetShaderId(&source_id);
   const string nodedef = source_id.GetString();
 
-  if (nodedef == blur_vector4_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source_shader, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    // A degenerate blur is a passthrough, so a LITERAL 'in' is as valid as a
-    // connected one. read_vector4_output requires a connection, which left
-    // ND_blur_vector4 reporting "MaterialX input has no connected source".
-    // Same fix as c0b12b1ee49 did for ND_blur_float: relax the guard AND seed
-    // the literal -- relaxing without reading is how b30251cf0ceb crashed
-    // Blender with 56 passing unit tests.
-    const pxr::UsdShadeInput blur_input = source_shader.GetInput(pxr::TfToken("in"));
-    const bool blur_connected = blur_input.HasConnectedSource();
-    Link input_link;
-    if (blur_connected && !read_vector4_output(blur_input,
-                                               graph,
-                                               &input_link,
-                                               active_shaders,
-                                               emitted_shaders,
-                                               depth + 1,
-                                               error_message))
-    {
-      return finish(false);
-    }
-    Node blur;
-    blur.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    blur.nodedef = nodedef;
-    if (blur_connected) {
-      blur.links["in"] = input_link;
-    }
-    else {
-      pxr::GfVec4f literal;
-      if (!blur_input.Get(&literal) || !std::isfinite(literal[0]) || !std::isfinite(literal[1]) ||
-          !std::isfinite(literal[2]) || !std::isfinite(literal[3]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected vector4 input 'in'");
-        return finish(false);
-      }
-      blur.vector4_inputs["in"] = make_float4(literal[0], literal[1], literal[2], literal[3]);
-    }
-    blur.inputs["size"] = 0.0f;
-    blur.string_inputs["filtertype"] = "box";
-    blur.outputs["out"] = Type::Vector4;
-    *result = {blur.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, blur.name);
-    graph->nodes.push_back(std::move(blur));
-    return finish(true);
-  }
 
 
 
@@ -4571,49 +4443,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
   source_shader.GetShaderId(&source_id);
   const string nodedef = source_id.GetString();
 
-  if (nodedef == blur_color4_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source_shader, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    Node blur;
-    blur.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    blur.nodedef = nodedef;
-    const pxr::UsdShadeInput blur_input = source_shader.GetInput(pxr::TfToken("in"));
-    if (blur_input.HasConnectedSource()) {
-      Link input_link;
-      if (!read_color4_output(blur_input,
-                              graph,
-                              &input_link,
-                              active_shaders,
-                              emitted_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-      blur.links["in"] = input_link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!blur_input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected color4 input 'in'");
-        return finish(false);
-      }
-      blur.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    blur.inputs["size"] = 0.0f;
-    blur.string_inputs["filtertype"] = "box";
-    blur.outputs["out"] = Type::Color4;
-    *result = {blur.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, blur.name);
-    graph->nodes.push_back(std::move(blur));
-    return finish(true);
-  }
 
 
 
@@ -4738,54 +4567,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
   const string source_output = selected ? selected->GetBaseName().GetString() :
                                           connected_source_output_name(input);
 
-  if (nodedef == blur_color3_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source_shader, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    // Literal 'in' is valid for a degenerate blur; read_color_output requires a
-    // connection. See the vector4 site above for the reasoning.
-    const pxr::UsdShadeInput blur_input = source_shader.GetInput(pxr::TfToken("in"));
-    const bool blur_connected = blur_input.HasConnectedSource();
-    Link input_link;
-    if (blur_connected && !read_color_output(blur_input,
-                                             graph,
-                                             &input_link,
-                                             active_shaders,
-                                             emitted_color4_shaders,
-                                             depth + 1,
-                                             error_message,
-                                             emitted_float_shaders))
-    {
-      return finish(false);
-    }
-    Node blur;
-    blur.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    blur.nodedef = nodedef;
-    if (blur_connected) {
-      blur.links["in"] = input_link;
-    }
-    else {
-      pxr::GfVec3f literal;
-      if (!blur_input.Get(&literal) || !std::isfinite(literal[0]) || !std::isfinite(literal[1]) ||
-          !std::isfinite(literal[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected color3 input 'in'");
-        return finish(false);
-      }
-      blur.color3_inputs["in"] = make_float3(literal[0], literal[1], literal[2]);
-    }
-    blur.inputs["size"] = 0.0f;
-    blur.string_inputs["filtertype"] = "box";
-    blur.outputs["out"] = Type::Color3;
-    *result = {blur.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(blur));
-    return finish(true);
-  }
 
   /* separate3_color3 registers in read_vector_adapters.cpp, but this branch
    * STAYS: it sits above the color3 chain's registry hook and reads the
@@ -7977,40 +7758,7 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == blur_vector2_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    // Literal 'in' is valid for a degenerate blur; read_vector2_output requires
-    // a connection. See the vector4 site for the reasoning.
-    const pxr::UsdShadeInput blur_input = source.GetInput(pxr::TfToken("in"));
-    const bool blur_connected = blur_input.HasConnectedSource();
-    Link input_link;
-    if (blur_connected &&
-        !read_vector2_output(
-            blur_input, graph, &input_link, active_shaders, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-    if (blur_connected) {
-      node.links["in"] = input_link;
-    }
-    else {
-      pxr::GfVec2f literal;
-      if (!blur_input.Get(&literal) || !std::isfinite(literal[0]) || !std::isfinite(literal[1])) {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected vector2 input 'in'");
-        return finish(false);
-      }
-      node.vector2_inputs["in"] = make_float2(literal[0], literal[1]);
-    }
-    node.inputs["size"] = 0.0f;
-    node.string_inputs["filtertype"] = "box";
-  }
-  else if (nodedef == mix_vector2_id || nodedef == mix_vector2_vector2_id) {
+  if (nodedef == mix_vector2_id || nodedef == mix_vector2_vector2_id) {
     const bool vector_factor = nodedef == mix_vector2_vector2_id;
     for (const char *name : {"bg", "fg"}) {
       const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
@@ -8306,48 +8054,7 @@ bool read_float_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (nodedef == blur_float_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput blur_input = source.GetInput(pxr::TfToken("in"));
-    if (blur_input.HasConnectedSource()) {
-      Link input_link;
-      if (!read_float_output(blur_input,
-                             graph,
-                             &input_link,
-                             active_shaders,
-                             emitted_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      node.links["in"] = input_link;
-    }
-    else if (!blur_input.Get(&node.inputs["in"]) || !std::isfinite(node.inputs.at("in"))) {
-      set_error(error_message, nodedef + " requires finite literal or connected float input 'in'");
-      return finish(false);
-    }
-    node.inputs["size"] = 0.0f;
-    node.string_inputs["filtertype"] = "box";
-    node.outputs["out"] = Type::Float;
-    *result = {node.name, "out", Type::Float};
-    emitted_shaders->emplace(emitted_key, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
 
-  if (nodedef == heighttonormal_vector3_id) {
-    set_error(error_message,
-              "ND_heighttonormal_vector3 requires derivative/Sobel texture sampling not available "
-              "in this MaterialX-to-Cycles lowering path");
-    return finish(false);
-  }
 
 
 
@@ -8947,208 +8654,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == blur_vector3_id) {
-    pxr::SdfValueTypeName value_type;
-    if (!blur_id_type(nodedef, &value_type) ||
-        !validate_degenerate_blur_shader(source, nodedef, value_type, error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput blur_input = source.GetInput(pxr::TfToken("in"));
-    if (blur_input.HasConnectedSource()) {
-      Link input_link;
-      if (!read_vector3_output(
-              blur_input, graph, &input_link, active_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      node.links["in"] = input_link;
-    }
-    else {
-      pxr::GfVec3f value;
-      if (!blur_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected vector3 input 'in'");
-        return finish(false);
-      }
-      node.vector3_inputs["in"] = make_float3(value[0], value[1], value[2]);
-    }
-    node.inputs["size"] = 0.0f;
-    node.string_inputs["filtertype"] = "box";
-  }
-  else if (nodedef == heighttonormal_vector3_id) {
-    std::unordered_set<string> input_names;
-    for (const pxr::UsdShadeInput &input : source.GetInputs()) {
-      input_names.insert(input.GetBaseName().GetString());
-    }
-    const std::unordered_set<string> allowed_inputs = {"in", "scale", "texcoord"};
-    std::unordered_set<string> output_names;
-    for (const pxr::UsdShadeOutput &output : source.GetOutputs()) {
-      output_names.insert(output.GetBaseName().GetString());
-    }
-    const pxr::UsdShadeInput height = source.GetInput(pxr::TfToken("in"));
-    const pxr::UsdShadeInput scale = source.GetInput(pxr::TfToken("scale"));
-    const pxr::UsdShadeInput texcoord = source.GetInput(pxr::TfToken("texcoord"));
-    const auto has_only_defaultable_inputs = [&]() {
-      return std::all_of(input_names.begin(), input_names.end(), [&](const string &name) {
-        return allowed_inputs.contains(name);
-      });
-    };
-    if (!has_only_defaultable_inputs() || output_names != std::unordered_set<string>{"out"} ||
-        (height && height.GetTypeName() != pxr::SdfValueTypeNames->Float) ||
-        (scale && scale.GetTypeName() != pxr::SdfValueTypeNames->Float) ||
-        (texcoord && texcoord.GetTypeName() != pxr::SdfValueTypeNames->Float2) ||
-        !is_usd_vector3_type(source.GetOutput(pxr::TfToken("out")).GetTypeName()))
-    {
-      set_error(error_message, nodedef + " does not match its supported MaterialX signature");
-      return finish(false);
-    }
-    if (height && height.GetAttr().GetNumTimeSamples() != 0) {
-      set_error(error_message, nodedef + " input 'in' does not support time samples");
-      return finish(false);
-    }
-    if (!height) {
-      /* stdlib_defs.mtlx declares the omitted height default as 0.0. */
-      node.inputs["in"] = 0.0f;
-    }
-    else if (height.HasConnectedSource()) {
-      Link height_link;
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      std::unordered_map<string, string> emitted_color4_shaders;
-      if (!read_float_output(height,
-                             graph,
-                             &height_link,
-                             &active_float_shaders,
-                             &emitted_float_shaders,
-                             &emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      if (height_link.type != Type::Float) {
-        set_error(error_message, nodedef + " input 'in' must connect to a float output");
-        return finish(false);
-      }
-      const auto height_source = std::find_if(
-          graph->nodes.begin(), graph->nodes.end(), [&](const Node &candidate) {
-            return candidate.name == height_link.source_node;
-          });
-      if (height_source != graph->nodes.end() && height_source->nodedef == constant_float_id &&
-          (!height_source->links.empty() || height_source->inputs.size() != 1 ||
-           !height_source->inputs.contains("value") ||
-           !std::isfinite(height_source->inputs.at("value"))))
-      {
-        /* Batch 13: only a finite literal-valued constant height (zero
-         * derivatives -> exact flat normal) is admitted. */
-        set_error(error_message,
-                  nodedef + " requires a finite literal-valued ND_constant_float height source");
-        return finish(false);
-      }
-      node.links["in"] = height_link;
-    }
-    else {
-      if (height.GetAttr().HasAuthoredConnections()) {
-        set_error(error_message, nodedef + " input 'in' has an unsupported connection");
-        return finish(false);
-      }
-      if (!height.GetAttr().HasAuthoredValueOpinion()) {
-        /* stdlib_defs.mtlx declares the omitted height default as 0.0. */
-        node.inputs["in"] = 0.0f;
-      }
-      else if (!height.Get(&node.inputs["in"]) || !std::isfinite(node.inputs.at("in"))) {
-        set_error(error_message,
-                  nodedef + " requires finite literal or connected float input 'in'");
-        return finish(false);
-      }
-    }
-    if (scale && scale.GetAttr().GetNumTimeSamples() != 0) {
-      set_error(error_message, nodedef + " scale does not support time samples");
-      return finish(false);
-    }
-    if (scale && scale.HasConnectedSource()) {
-      /* Connected scale (batch 10): mx_heighttonormal multiplies the height
-       * derivatives by scale and never differentiates it, and the native
-       * kernel loads Scale as a plain float socket. */
-      std::unordered_set<string> active_scale_shaders;
-      std::unordered_map<string, string> emitted_scale_shaders;
-      std::unordered_map<string, string> emitted_scale_color4_shaders;
-      Link scale_link;
-      if (!read_float_output(scale,
-                             graph,
-                             &scale_link,
-                             &active_scale_shaders,
-                             &emitted_scale_shaders,
-                             &emitted_scale_color4_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      if (scale_link.type != Type::Float) {
-        set_error(error_message, nodedef + " input 'scale' must connect to a float output");
-        return finish(false);
-      }
-      node.links["scale"] = scale_link;
-    }
-    else if (scale && scale.GetAttr().HasAuthoredConnections()) {
-      set_error(error_message, nodedef + " requires literal finite scale without connections");
-      return finish(false);
-    }
-    else if (!scale || !scale.GetAttr().HasAuthoredValueOpinion()) {
-      /* stdlib_defs.mtlx declares the omitted scale default as 1.0. */
-      node.inputs["scale"] = 1.0f;
-    }
-    else if (!scale.Get(&node.inputs["scale"]) || !std::isfinite(node.inputs.at("scale"))) {
-      set_error(error_message, nodedef + " requires literal finite scale without connections");
-      return finish(false);
-    }
-
-    if (texcoord && texcoord.GetAttr().GetNumTimeSamples() != 0) {
-      set_error(error_message, nodedef + " texcoord does not support time samples");
-      return finish(false);
-    }
-    Link texcoord_link;
-    if (texcoord && texcoord.GetAttr().HasAuthoredConnections()) {
-      if (!texcoord.HasConnectedSource()) {
-        set_error(error_message, nodedef + " texcoord has an unsupported or dangling connection");
-        return finish(false);
-      }
-      std::unordered_set<string> active_vector2_shaders;
-      if (!read_vector2_output(
-              texcoord, graph, &texcoord_link, &active_vector2_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      Node coordinate;
-      coordinate.name = unique_node_name(
-          *graph, source.GetPrim().GetName().GetString() + ".texcoord", path + ".texcoord");
-      coordinate.outputs["out"] = Type::Vector2;
-      if (!texcoord || !texcoord.GetAttr().HasAuthoredValueOpinion()) {
-        /* MaterialX's defaultgeomprop UV0 resolves to the renderer's default `st` UV set. */
-        coordinate.nodedef = geompropvalue_vector2_id;
-        coordinate.string_inputs["geomprop"] = texcoord_attribute_name(0);
-      }
-      else {
-        pxr::GfVec2f value;
-        if (!texcoord.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-          set_error(error_message, nodedef + " texcoord must be a finite literal vector2");
-          return finish(false);
-        }
-        coordinate.nodedef = constant_vector2_id;
-        coordinate.vector2_inputs["value"] = make_float2(value[0], value[1]);
-      }
-      texcoord_link = {coordinate.name, "out", Type::Vector2};
-      graph->nodes.push_back(std::move(coordinate));
-    }
-    node.links["texcoord"] = texcoord_link;
-  }
-  else if (nodedef == chiang_hair_absorption_from_color_id) {
+  if (nodedef == chiang_hair_absorption_from_color_id) {
     node.outputs.clear();
     node.outputs["absorption"] = Type::Vector3;
     const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("absorption"));

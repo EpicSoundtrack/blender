@@ -23,6 +23,7 @@ set(SRC
   lower_color4_mix.cpp
   lower_conditionals.cpp
   lower_conditionals_predicate.cpp
+  lower_convolution.cpp
   lower_core.cpp
   lower_core_matrix.cpp
   lower_extract.cpp
@@ -76,6 +77,7 @@ if(WITH_USD)
     read_color4.cpp
     read_conditionals.cpp
     read_convert.cpp
+    read_convolution.cpp
     read_core.cpp
     read_geometric.cpp
     read_gltf_textures.cpp

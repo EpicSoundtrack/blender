@@ -413,23 +413,12 @@ constexpr const char *tiledimage_vector4_id = "ND_tiledimage_vector4";
  * two ids below stay here for the shared color4/vector4 admission checks. */
 constexpr const char *triplanarprojection_color4_id = "ND_triplanarprojection_color4";
 constexpr const char *triplanarprojection_vector4_id = "ND_triplanarprojection_vector4";
-/* MaterialX stdlib_defs.mtlx declares ND_blur_{float,color3,color4,vector2,
- * vector3,vector4} as convolution2d nodes with inputs: in, size, and uniform
- * filtertype {box, gaussian}. stdlib_ng.mtlx explicitly marks its blur
- * nodegraphs as pass-throughs that do not implement the blur specification.
- * Cycles has no MaterialX-space 2D convolution/image-sampling kernel here, so
- * only the exact degenerate size=0 case is admitted: a zero-radius blur is the
- * identity for both box and gaussian filters. heighttonormal admits the exact
- * constant-height subset: dFdx(height)=dFdy(height)=0, so the encoded normal is
- * flat for any finite literal scale. Nonzero, varying height remains an
- * explicit fail-closed architectural boundary, not an approximation. */
-constexpr const char *blur_float_id = "ND_blur_float";
-constexpr const char *blur_color3_id = "ND_blur_color3";
+/* The convolution family (blur, heighttonormal) lowers in
+ * lower_convolution.cpp (step 16). These two ids STAY because the shared
+ * Color4 literal-payload admission list and the staying vector4-producer
+ * membership checks below name them for nodes of any nodedef. */
 constexpr const char *blur_color4_id = "ND_blur_color4";
-constexpr const char *blur_vector2_id = "ND_blur_vector2";
-constexpr const char *blur_vector3_id = "ND_blur_vector3";
 constexpr const char *blur_vector4_id = "ND_blur_vector4";
-constexpr const char *heighttonormal_vector3_id = "ND_heighttonormal_vector3";
 constexpr const char *constant_color4_id = "ND_constant_color4";
 /**
  * <geompropvalue> with an authored color4 'geomprop' (stdlib_defs.mtlx
@@ -2044,7 +2033,8 @@ bool validate_finite_float_link(const Link &link,
  * lower_math_integer.cpp with the word machinery and lower_geometric.cpp
  * keeps its own copy). These stay behind because shared admission and
  * connection checks inspect NEIGHBOR nodes of any nodedef through them:
- * the heighttonormal and linear-range validate branches (the extract
+ * the linear-range validate branches (lower_convolution.cpp's
+ * heighttonormal admission carries its own copies now) (the extract
  * family's connection pass moved to lower_extract.cpp and the
  * ND_add_integer word-operand checks to lower_math_integer.cpp, each with
  * its own copy). */
@@ -2146,35 +2136,6 @@ bool value_dot_type(const string &nodedef, Type *type = nullptr)
   return true;
 }
 
-bool blur_type(const string &nodedef, Type *type = nullptr)
-{
-  Type result;
-  if (nodedef == blur_float_id) {
-    result = Type::Float;
-  }
-  else if (nodedef == blur_color3_id) {
-    result = Type::Color3;
-  }
-  else if (nodedef == blur_color4_id) {
-    result = Type::Color4;
-  }
-  else if (nodedef == blur_vector2_id) {
-    result = Type::Vector2;
-  }
-  else if (nodedef == blur_vector3_id) {
-    result = Type::Vector3;
-  }
-  else if (nodedef == blur_vector4_id) {
-    result = Type::Vector4;
-  }
-  else {
-    return false;
-  }
-  if (type) {
-    *type = result;
-  }
-  return true;
-}
 
 enum class VisitState {
   Visiting,
@@ -3019,138 +2980,6 @@ bool validate(const Graph &source,
 
 
 
-    if (node.nodedef == heighttonormal_vector3_id) {
-      const auto height = node.inputs.find("in");
-      const auto height_link = node.links.find("in");
-      const auto scale = node.inputs.find("scale");
-      const auto scale_link = node.links.find("scale");
-      const auto texcoord = node.vector2_inputs.find("texcoord");
-      const auto texcoord_link = node.links.find("texcoord");
-      const auto output = node.outputs.find("out");
-      const bool connected = height_link != node.links.end();
-      const auto linked_node = [&](const Link &link) -> const Node * {
-        const auto found = nodes_by_name->find(link.source_node);
-        return found == nodes_by_name->end() ? nullptr : found->second;
-      };
-      /* Batch 13 (b11x K2): a genuine literal ND_constant_float height has
-       * zero spatial derivatives; lower() emits the exact flat result
-       * (certified heighttonormal-linkedconstant-v1 candidate). */
-      const Node *constant_height = connected ? linked_node(height_link->second) : nullptr;
-      bool supported_connected_height =
-          connected && constant_height && constant_height->nodedef == constant_float_id &&
-          constant_height->links.empty() && constant_height->inputs.size() == 1 &&
-          constant_height->inputs.contains("value") &&
-          std::isfinite(constant_height->inputs.at("value")) &&
-          validate_link(height_link->second, Type::Float, *nodes_by_name) &&
-          texcoord_link != node.links.end() &&
-          validate_link(texcoord_link->second, Type::Vector2, *nodes_by_name);
-      if (connected && texcoord_link != node.links.end() &&
-          validate_link(height_link->second, Type::Float, *nodes_by_name) &&
-          validate_link(texcoord_link->second, Type::Vector2, *nodes_by_name))
-      {
-        const Node *fractal = linked_node(height_link->second);
-        const auto is_uv0 = [&](const Node *uv) {
-          return uv &&
-                 ((uv->nodedef == texcoord_vector2_id && uv->int_inputs.size() == 1 &&
-                   uv->int_inputs.contains("index") && uv->int_inputs.at("index") == 0) ||
-                  (uv->nodedef == geompropvalue_vector2_id && uv->string_inputs.size() == 1 &&
-                   uv->string_inputs.contains("geomprop") &&
-                   uv->string_inputs.at("geomprop").empty() && uv->int_inputs.empty())) &&
-                 uv->links.empty() && uv->inputs.empty() && uv->color3_inputs.empty() &&
-                 uv->vector2_inputs.empty() && uv->vector3_inputs.empty() &&
-                 fallback_maps_are_empty(*uv);
-        };
-        const bool uv0 = is_uv0(linked_node(texcoord_link->second));
-        /* Batch 10 (heighttonormal-dynamic observer): height = one UV0
-         * component through ND_extract_vector2. UVMap and SeparateXYZ both
-         * have SVM derivative variants, so the kernel receives the exact
-         * dual of the component. */
-        if (fractal && fractal->nodedef == extract_vector2_id && uv0 &&
-            fractal->links.size() == 1 && fractal->links.contains("in") &&
-            fractal->int_inputs.size() == 1 && fractal->int_inputs.contains("index") &&
-            (fractal->int_inputs.at("index") == 0 || fractal->int_inputs.at("index") == 1) &&
-            fractal->inputs.empty() && fractal->vector2_inputs.empty() &&
-            is_uv0(linked_node(fractal->links.at("in"))))
-        {
-          supported_connected_height = true;
-        }
-        if (fractal && fractal->nodedef == fractal3d_float_id &&
-            fractal->links.contains("position") && fractal->links.size() == 1 &&
-            fractal->inputs.contains("amplitude") && fractal->inputs.contains("lacunarity") &&
-            fractal->inputs.contains("diminish") && fractal->int_inputs.contains("octaves") &&
-            fractal->int_inputs.at("octaves") == 7 && uv0)
-        {
-          const Node *multiply = linked_node(fractal->links.at("position"));
-          if (multiply && multiply->nodedef == "ND_multiply_vector3" &&
-              multiply->links.contains("in1") && multiply->links.size() == 1 &&
-              multiply->vector3_inputs.contains("in2") &&
-              multiply->vector3_inputs.at("in2") == make_float3(18.0f))
-          {
-            const Node *position = linked_node(multiply->links.at("in1"));
-            supported_connected_height = position && position->nodedef == position_vector3_id &&
-                                         position->string_inputs.contains("space") &&
-                                         position->string_inputs.at("space") == "object";
-          }
-        }
-        if (fractal && fractal->nodedef == "ND_add_float" && fractal->links.size() == 2 &&
-            fractal->links.contains("in1") && fractal->links.contains("in2") && uv0)
-        {
-          /* Amber's two connected scalar noise terms have a derivative-capable
-           * native path through normalized 3D fBM, linear range, multiply, and
-           * add. Keep all other connected heights fail-closed. */
-          const auto supported_noise_term = [&](const Link &term_link) {
-            const Node *multiply = linked_node(term_link);
-            if (!multiply || multiply->nodedef != "ND_multiply_float" ||
-                multiply->links.size() != 1 || !multiply->links.contains("in1") ||
-                multiply->inputs.size() != 1 || !multiply->inputs.contains("in2") ||
-                !std::isfinite(multiply->inputs.at("in2")))
-            {
-              return false;
-            }
-            const Node *noise = linked_node(multiply->links.at("in1"));
-            if (!noise || noise->nodedef != unifiednoise3d_float_id ||
-                !noise->int_inputs.contains("type") ||
-                !noise->int_inputs.contains("clampoutput") || noise->int_inputs.at("type") != 3 ||
-                noise->int_inputs.at("clampoutput") != 0 || noise->links.size() != 1 ||
-                !noise->links.contains("position"))
-            {
-              return false;
-            }
-            const Node *position = linked_node(noise->links.at("position"));
-            return position && position->nodedef == geompropvalue_vector3_id &&
-                   position->string_inputs.contains("geomprop") &&
-                   position->string_inputs.at("geomprop") == "rest" &&
-                   has_typed_fallback(*position, Type::Vector3);
-          };
-          supported_connected_height = supported_noise_term(fractal->links.at("in1")) &&
-                                       supported_noise_term(fractal->links.at("in2"));
-        }
-      }
-      if ((height == node.inputs.end()) == !connected ||
-          (height != node.inputs.end() && !std::isfinite(height->second)) ||
-          (connected && !supported_connected_height) ||
-          /* scale: finite literal XOR float link (batch 10). */
-          (scale == node.inputs.end()) == (scale_link == node.links.end()) ||
-          (scale != node.inputs.end() && !std::isfinite(scale->second)) ||
-          (scale_link != node.links.end() &&
-           !validate_link(scale_link->second, Type::Float, *nodes_by_name)) ||
-          (texcoord == node.vector2_inputs.end()) == (texcoord_link == node.links.end()) ||
-          (texcoord != node.vector2_inputs.end() && !finite_float2(texcoord->second)) ||
-          (connected && texcoord_link == node.links.end()) || output == node.outputs.end() ||
-          output->second != Type::Vector3 ||
-          node.inputs.size() != size_t(scale != node.inputs.end()) + size_t(!connected) ||
-          node.vector2_inputs.size() != size_t(texcoord_link == node.links.end()) ||
-          node.outputs.size() != 1 ||
-          node.links.size() != size_t(connected) + size_t(texcoord_link != node.links.end()) +
-                                   size_t(scale_link != node.links.end()) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -3172,51 +3001,6 @@ bool validate(const Graph &source,
 
 
 
-    if (Type output_type; blur_type(node.nodedef, &output_type)) {
-      const auto size = node.inputs.find("size");
-      const auto filtertype = node.string_inputs.find("filtertype");
-      const auto input = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const bool has_link = input != node.links.end();
-      const bool has_literal = output_type == Type::Float   ? node.inputs.contains("in") :
-                               output_type == Type::Color3  ? node.color3_inputs.contains("in") :
-                               output_type == Type::Color4  ? node.float4_inputs.contains("in") :
-                               output_type == Type::Vector2 ? node.vector2_inputs.contains("in") :
-                               output_type == Type::Vector3 ? node.vector3_inputs.contains("in") :
-                                                              node.vector4_inputs.contains("in");
-      const bool literal_finite = !has_literal ? true :
-                                  output_type == Type::Float ?
-                                                 std::isfinite(node.inputs.at("in")) :
-                                  output_type == Type::Color3 ?
-                                                 finite_value(node.color3_inputs.at("in")) :
-                                  output_type == Type::Color4 ?
-                                                 finite_value(node.float4_inputs.at("in")) :
-                                  output_type == Type::Vector2 ?
-                                                 finite_value(node.vector2_inputs.at("in")) :
-                                  output_type == Type::Vector3 ?
-                                                 finite_value(node.vector3_inputs.at("in")) :
-                                                 finite_value(node.vector4_inputs.at("in"));
-      const bool valid_filter = filtertype != node.string_inputs.end() &&
-                                (filtertype->second == "box" || filtertype->second == "gaussian");
-      if (size == node.inputs.end() || size->second != 0.0f || !valid_filter ||
-          has_link == has_literal ||
-          (has_link && !validate_link(input->second, output_type, *nodes_by_name)) ||
-          !literal_finite || output == node.outputs.end() || output->second != output_type ||
-          node.inputs.size() != 1 + size_t(output_type == Type::Float && has_literal) ||
-          node.string_inputs.size() != 1 || node.links.size() != size_t(has_link) ||
-          node.outputs.size() != 1 || !node.int_inputs.empty() ||
-          node.color3_inputs.size() != size_t(output_type == Type::Color3 && has_literal) ||
-          node.float4_inputs.size() != size_t(output_type == Type::Color4 && has_literal) ||
-          node.vector2_inputs.size() != size_t(output_type == Type::Vector2 && has_literal) ||
-          node.vector3_inputs.size() != size_t(output_type == Type::Vector3 && has_literal) ||
-          node.vector4_inputs.size() != size_t(output_type == Type::Vector4 && has_literal) ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     return false;
   }
@@ -3333,21 +3117,6 @@ ShaderOutput *lowered_output(const Link &link,
     return nullptr;
   }
   ShaderNode *lowered = *lowered_entry;
-  if (blur_type(source.nodedef, nullptr)) {
-    if (const auto input = source.links.find("in"); input != source.links.end()) {
-      return lowered_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    if (link.type == Type::Float) {
-      return lowered->output("Value");
-    }
-    if (link.type == Type::Color3 || link.type == Type::Color4) {
-      return lowered->output("Color");
-    }
-    if (link.type == Type::Vector2 || link.type == Type::Vector3 || link.type == Type::Vector4) {
-      return lowered->output("Vector");
-    }
-    return nullptr;
-  }
   if (scalar_blend_type(source.nodedef, nullptr) ||
       (color_blend_type(source.nodedef, nullptr) && !is_exact_color_burn_dodge(source.nodedef)))
   {
@@ -3382,9 +3151,6 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Vector");
     }
     if (source.nodedef == chiang_hair_absorption_from_color_id) {
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == heighttonormal_vector3_id) {
       return lowered->output("Vector");
     }
     if (source.nodedef == mix_vector3_id || source.nodedef == mix_vector3_vector3_id)
@@ -3449,12 +3215,6 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
     return handlers->lowered_color4_alpha(
         link, source, ResolveContext{nodes_by_name, lowered_nodes});
   }
-  if (source.nodedef == blur_color4_id) {
-    if (const auto input = source.links.find("in"); input != source.links.end()) {
-      return lowered_color4_alpha_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
   return nullptr;
 }
 
@@ -3479,12 +3239,6 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
       handlers && handlers->lowered_vector4_w)
   {
     return handlers->lowered_vector4_w(link, source, ResolveContext{nodes_by_name, lowered_nodes});
-  }
-  if (source.nodedef == blur_vector4_id) {
-    if (const auto input = source.links.find("in"); input != source.links.end()) {
-      return lowered_vector4_w_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    return lowered_nodes.at(link.source_node + ".W")->output("Value");
   }
   if (
       /* NOT a procedural-noise family term (the family's W resolves through
@@ -5038,57 +4792,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered = sum;
       }
     }
-    else if (Type blur_output_type; blur_type(node.nodedef, &blur_output_type)) {
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        lowered = lowered_nodes.at(link->second.source_node);
-        preserve_lowered_name = true;
-      }
-      else if (blur_output_type == Type::Float) {
-        ValueNode *value = graph->create_node<ValueNode>();
-        value->set_value(node.inputs.at("in"));
-        lowered = value;
-      }
-      else if (blur_output_type == Type::Color3) {
-        ColorNode *color = graph->create_node<ColorNode>();
-        color->set_value(node.color3_inputs.at("in"));
-        lowered = color;
-      }
-      else if (blur_output_type == Type::Color4) {
-        const float4 value = node.float4_inputs.at("in");
-        CombineColorNode *color = graph->create_node<CombineColorNode>();
-        color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        color->set_r(value.x);
-        color->set_g(value.y);
-        color->set_b(value.z);
-        ValueNode *alpha = graph->create_node<ValueNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_value(value.w);
-        lowered_nodes.emplace(alpha->name, alpha);
-        lowered = color;
-      }
-      else {
-        const float3 value = blur_output_type == Type::Vector2 ?
-                                 make_float3(node.vector2_inputs.at("in").x,
-                                             node.vector2_inputs.at("in").y,
-                                             0.0f) :
-                             blur_output_type == Type::Vector3 ?
-                                 node.vector3_inputs.at("in") :
-                                 make_float3(node.vector4_inputs.at("in").x,
-                                             node.vector4_inputs.at("in").y,
-                                             node.vector4_inputs.at("in").z);
-        CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-        vector->set_x(value.x);
-        vector->set_y(value.y);
-        vector->set_z(value.z);
-        if (blur_output_type == Type::Vector4) {
-          ValueNode *w = graph->create_node<ValueNode>();
-          w->name = node.name + ".W";
-          w->set_value(node.vector4_inputs.at("in").w);
-          lowered_nodes.emplace(w->name, w);
-        }
-        lowered = vector;
-      }
-    }
     /* MSVC C1061: this chain is one statement-nesting level per
      * `else if`, and it exceeded the 128 limit. Split here rather than
      * hoisted: every branch above either assigns `lowered` or
@@ -5096,28 +4799,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
      * identically while the terminal `else` below (a ~1000-line nested
      * dispatch of its own) stays put instead of being duplicated. */
     if (lowered == nullptr) {
-      if (node.nodedef == heighttonormal_vector3_id) {
-        const auto height_link = node.links.find("in");
-        const bool linked_constant_height =
-            height_link != node.links.end() &&
-            nodes_by_name.at(height_link->second.source_node)->nodedef == constant_float_id;
-        if (height_link != node.links.end() && !linked_constant_height) {
-          MaterialXHeightToNormalNode *height = graph->create_node<MaterialXHeightToNormalNode>();
-          /* Seed a literal scale; a connected one is wired by the connect pass. */
-          if (const auto scale = node.inputs.find("scale"); scale != node.inputs.end()) {
-            height->set_scale(scale->second);
-          }
-          lowered = height;
-        }
-        else {
-          CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-          combine->set_x(0.5f);
-          combine->set_y(0.5f);
-          combine->set_z(1.0f);
-          lowered = combine;
-        }
-      }
-      else if (node.nodedef == roughness_anisotropy_id || node.nodedef == glossiness_anisotropy_id)
+      if (node.nodedef == roughness_anisotropy_id || node.nodedef == glossiness_anisotropy_id)
       {
         /* See roughness_anisotropy_id's declaration comment above for the real
          * formula (mx_roughness_anisotropy.osl) this builds, and why the
@@ -6336,21 +6018,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (node.nodedef == heighttonormal_vector3_id && node.links.contains("in")) {
-      if (nodes_by_name.at(node.links.at("in").source_node)->nodedef == constant_float_id) {
-        continue; /* Exact flat result already created; no derivative sockets. */
-      }
-      ShaderNode *height = lowered_nodes.at(node.name);
-      graph->connect(lowered_output(node.links.at("in"), nodes_by_name, lowered_nodes),
-                     height->input("Height"));
-      graph->connect(lowered_output(node.links.at("texcoord"), nodes_by_name, lowered_nodes),
-                     height->input("Texcoord"));
-      if (const auto scale = node.links.find("scale"); scale != node.links.end()) {
-        graph->connect(lowered_output(scale->second, nodes_by_name, lowered_nodes),
-                       height->input("Scale"));
-      }
-      continue;
-    }
 
 
 

@@ -44,6 +44,7 @@ const ReaderRegistry &reader_registry()
     register_color_reader_nodedefs(built);
     register_color4_reader_nodedefs(built);
     register_conditionals_reader_nodedefs(built);
+    register_convolution_reader_nodedefs(built);
     register_convert_reader_nodedefs(built);
     register_math_reader_nodedefs(built);
     register_math_integer_reader_nodedefs(built);
