@@ -25,6 +25,7 @@ void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
 void register_extract_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
 void register_logic_nodedefs(NodeDefRegistry &registry);
+void register_math_integer_nodedefs(NodeDefRegistry &registry);
 void register_noise_nodedefs(NodeDefRegistry &registry);
 void register_ramps_nodedefs(NodeDefRegistry &registry);
 void register_shapes2d_nodedefs(NodeDefRegistry &registry);

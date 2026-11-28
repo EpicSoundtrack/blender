@@ -24,6 +24,7 @@ set(SRC
   lower_extract.cpp
   lower_geometric.cpp
   lower_logic.cpp
+  lower_math_integer.cpp
   lower_noise.cpp
   lower_ramps.cpp
   lower_shapes2d.cpp

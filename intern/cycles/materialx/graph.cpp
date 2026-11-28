@@ -30,8 +30,6 @@ namespace materialx {
 namespace {
 
 constexpr const char *add_float_id = "ND_add_float";
-constexpr const char *add_integer_id = "ND_add_integer";
-constexpr const char *subtract_integer_id = "ND_subtract_integer";
 constexpr const char *subtract_float_id = "ND_subtract_float";
 constexpr const char *multiply_float_id = "ND_multiply_float";
 constexpr const char *power_float_id = "ND_power_float";
@@ -219,8 +217,6 @@ constexpr const char *clamp_float_id = "ND_clamp_float";
 constexpr const char *absval_float_id = "ND_absval_float";
 constexpr const char *floor_float_id = "ND_floor_float";
 constexpr const char *ceil_float_id = "ND_ceil_float";
-constexpr const char *floor_integer_id = "ND_floor_integer";
-constexpr const char *ceil_integer_id = "ND_ceil_integer";
 constexpr const char *round_integer_id = "ND_round_integer";
 constexpr const char *round_float_id = "ND_round_float";
 constexpr const char *sqrt_float_id = "ND_sqrt_float";
@@ -375,8 +371,6 @@ constexpr const char *hsvadjust_color4_id = "ND_hsvadjust_color4";
 /* MaterialX colorcorrect is the stdlib adjustment macro: hue rotation,
  * saturation, gamma, lift/gain, contrast, and exposure. Color4 preserves alpha. */
 constexpr const char *colorcorrect_color4_id = "ND_colorcorrect_color4";
-constexpr const char *convert_boolean_integer_id = "ND_convert_boolean_integer";
-constexpr const char *convert_integer_boolean_id = "ND_convert_integer_boolean";
 constexpr const char *convert_boolean_vector4_id = "ND_convert_boolean_vector4";
 constexpr const char *convert_integer_vector4_id = "ND_convert_integer_vector4";
 constexpr const char *convert_vector2_vector3_id = "ND_convert_vector2_vector3";
@@ -561,15 +555,9 @@ constexpr const char *convert_float_vector4_id = "ND_convert_float_vector4";
 constexpr const char *usd_primvar_reader_integer_id = "ND_UsdPrimvarReader_integer";
 constexpr const char *usd_primvar_reader_vector4_id = "ND_UsdPrimvarReader_vector4";
 /** Task 5: boolean/integer exact-domain observation. */
-constexpr const char *constant_boolean_id = "ND_constant_boolean";
-constexpr const char *constant_integer_id = "ND_constant_integer";
 /* MaterialX stdlib_defs.mtlx declares these boolean-valued conditional nodes;
  * stdlib_genosl_impl.mtlx implements and/or/not as native boolean operators,
  * and stdlib_ng.mtlx implements xor as (in1 && !in2) || (in2 && !in1). */
-constexpr const char *logical_and_id = "ND_logical_and";
-constexpr const char *logical_or_id = "ND_logical_or";
-constexpr const char *logical_xor_id = "ND_logical_xor";
-constexpr const char *logical_not_id = "ND_logical_not";
 /** MaterialX 1.39 stdlib_defs.mtlx declares the value-typed <dot> family as
  * organization-only identity nodes: input "in" and output "out" share the
  * same type with defaultinput="in"; genosl/genglsl/genmdl all implement
@@ -3685,52 +3673,6 @@ bool is_matrix44_conditional(const string &nodedef)
          nodedef == ifequal_matrix44_id;
 }
 
-bool is_logical_boolean(const string &nodedef)
-{
-  return nodedef == logical_and_id || nodedef == logical_or_id || nodedef == logical_xor_id ||
-         nodedef == logical_not_id;
-}
-
-bool is_integer_math(const string &nodedef)
-{
-  return nodedef == add_integer_id || nodedef == subtract_integer_id ||
-         nodedef == floor_integer_id || nodedef == ceil_integer_id || nodedef == round_integer_id;
-}
-
-bool integer_math_literal_result(const Node &node, int *result)
-{
-  if (node.nodedef == add_integer_id || node.nodedef == subtract_integer_id) {
-    const long long a = static_cast<long long>(node.int_inputs.at("in1"));
-    const long long b = static_cast<long long>(node.int_inputs.at("in2"));
-    const long long value = node.nodedef == add_integer_id ? a + b : a - b;
-    if (node.nodedef == add_integer_id) {
-      /* Batch 38: MaterialX Int32 add wraps (two's complement). */
-      *result = int32_t(uint32_t(node.int_inputs.at("in1")) + uint32_t(node.int_inputs.at("in2")));
-      return true;
-    }
-    if (value < INT_MIN || value > INT_MAX) {
-      return false;
-    }
-    *result = int(value);
-    return true;
-  }
-  const double rounded = node.nodedef == floor_integer_id ?
-                             std::floor(double(node.inputs.at("in"))) :
-                         node.nodedef == ceil_integer_id ?
-                             std::ceil(double(node.inputs.at("in"))) :
-                             std::round(double(node.inputs.at("in")));
-  if (rounded < INT_MIN || rounded > INT_MAX) {
-    return false;
-  }
-  *result = int(rounded);
-  return true;
-}
-
-bool logical_boolean_is_unary(const string &nodedef)
-{
-  return nodedef == logical_not_id;
-}
-
 bool is_float_predicate_conditional(const string &nodedef)
 {
   return is_float_conditional(nodedef) || is_color_conditional(nodedef) ||
@@ -3786,32 +3728,6 @@ bool is_conditional_with_integer_predicate_eq(const string &nodedef)
          nodedef == ifgreatereq_matrix44_i_id || nodedef == ifgreatereq_boolean_i_id;
 }
 
-
-/* Exact Int32 -> (high, low) 16-bit words; high = floor(v / 65536), low in
- * [0, 65535]; both are exact in Float32. */
-std::pair<float, float> integer_words(const int value)
-{
-  const int64_t integer = value;
-  const int64_t high = integer >= 0 ? integer / 65536 : -((-integer + 65535) / 65536);
-  return {float(high), float(integer - high * 65536)};
-}
-
-/* Batch 39: an Integer reader the add-on's private Int32 projection attests as
- * an ND_add_integer leaf ("mx_private_words_out" + provenance). It reads its
- * exact (high, low) word attribute, never the one-Float32 attribute. */
-bool is_integer_word_leaf(const Node &node)
-{
-  return (node.nodedef == geompropvalue_integer_id ||
-          node.nodedef == usd_primvar_reader_integer_id) &&
-         node.string_inputs.contains("mx_private_words_out");
-}
-
-/* Batch 39: an ND_add_integer with a runtime operand (a word leaf or another
- * varying add), lowered to exact 16-bit word arithmetic with carry and Int32 wrap. */
-bool is_varying_add_integer(const Node &node)
-{
-  return node.nodedef == add_integer_id && !node.links.empty();
-}
 
 float integer_predicate_condition_value(const string &nodedef, const int value1, const int value2)
 {
@@ -5493,12 +5409,15 @@ bool validate_finite_float_link(const Link &link,
 
 
 /* The geometric/primvar family lowers in lower_geometric.cpp (which carries
- * its own copies of this, has_typed_fallback, is_linked_attribute_fallback
- * and is_integer_word_leaf). These stay behind because shared admission and
+ * its own copies of this, has_typed_fallback and
+ * is_linked_attribute_fallback; is_integer_word_leaf moved to
+ * lower_math_integer.cpp with the word machinery and lower_geometric.cpp
+ * keeps its own copy). These stay behind because shared admission and
  * connection checks inspect NEIGHBOR nodes of any nodedef through them:
- * the heighttonormal and linear-range validate branches and the
- * ND_add_integer word-operand checks (the extract family's connection pass
- * moved to lower_extract.cpp with its own copy). */
+ * the heighttonormal and linear-range validate branches (the extract
+ * family's connection pass moved to lower_extract.cpp and the
+ * ND_add_integer word-operand checks to lower_math_integer.cpp, each with
+ * its own copy). */
 bool fallback_maps_are_empty(const Node &node)
 {
   return node.fallback_inputs.empty() && node.fallback_int_inputs.empty() &&
@@ -9640,174 +9559,14 @@ bool validate(const Graph &source,
     }
 
 
-    if (is_logical_boolean(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const bool unary = logical_boolean_is_unary(node.nodedef);
-      const auto valid_boolean_operand = [&](const char *name) {
-        const auto literal = node.int_inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.int_inputs.end()) != (link != node.links.end()) &&
-               (literal != node.int_inputs.end() ?
-                    (literal->second == 0 || literal->second == 1) :
-                    validate_link(link->second, Type::Boolean, *nodes_by_name));
-      };
-      const size_t expected_int = size_t(node.int_inputs.contains(unary ? "in" : "in1")) +
-                                  size_t(!unary && node.int_inputs.contains("in2"));
-      if (!valid_boolean_operand(unary ? "in" : "in1") ||
-          (!unary && !valid_boolean_operand("in2")) || output == node.outputs.end() ||
-          output->second != Type::Boolean || node.outputs.size() != 1 ||
-          node.int_inputs.size() != expected_int ||
-          node.links.size() != (unary ? 1 : 2) - expected_int || !node.inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
-    if (node.nodedef == constant_boolean_id) {
-      const auto value = node.int_inputs.find("value");
-      const auto output = node.outputs.find("out");
-      if (output == node.outputs.end() || output->second != Type::Boolean ||
-          (value != node.int_inputs.end() && value->second != 0 && value->second != 1) ||
-          node.int_inputs.size() > 1 || node.outputs.size() != 1 || !node.links.empty() ||
-          !node.inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == convert_integer_boolean_id) {
-      const auto output = node.outputs.find("out");
-      const bool has_literal = node.int_inputs.contains("in");
-      const auto link = node.links.find("in");
-      if (output == node.outputs.end() || output->second != Type::Boolean ||
-          has_literal == (link != node.links.end()) ||
-          (link != node.links.end() &&
-           !validate_link(link->second, Type::Integer, *nodes_by_name)) ||
-          node.int_inputs.size() != size_t(has_literal) ||
-          node.links.size() != size_t(link != node.links.end()) || node.outputs.size() != 1 ||
-          !node.inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
-    if (node.nodedef == constant_integer_id) {
-      /* MaterialX's `integer` domain is a full signed 32-bit int -- no
-       * value-range restriction beyond the shape/tag checks below (unlike
-       * boolean's exact {0, 1} domain). */
-      const auto output = node.outputs.find("out");
-      if (output == node.outputs.end() || output->second != Type::Integer ||
-          node.int_inputs.size() > 1 || node.outputs.size() != 1 || !node.links.empty() ||
-          !node.inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_varying_add_integer(node)) {
-      /* Batch 39: each operand is a literal XOR a link to an attested word leaf
-       * or another ND_add_integer (lowered on words; literal adds fold). */
-      const auto output = node.outputs.find("out");
-      const auto valid_operand = [&](const char *name) {
-        const bool literal = node.int_inputs.contains(name);
-        const auto link = node.links.find(name);
-        if (literal == (link != node.links.end())) {
-          return false;
-        }
-        if (literal) {
-          return true;
-        }
-        if (!validate_link(link->second, Type::Integer, *nodes_by_name)) {
-          return false;
-        }
-        const Node &source = *nodes_by_name->at(link->second.source_node);
-        return source.nodedef == add_integer_id || is_integer_word_leaf(source);
-      };
-      if (!valid_operand("in1") || !valid_operand("in2") ||
-          node.int_inputs.size() + node.links.size() != 2 || !node.inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Integer ||
-          node.outputs.size() != 1 || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_integer_math(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      int unused = 0;
-      const bool binary_int = node.nodedef == add_integer_id ||
-                              node.nodedef == subtract_integer_id;
-      const auto input_link = node.links.find("in");
-      const bool linked_unary = !binary_int && input_link != node.links.end();
-      const bool valid_inputs =
-          binary_int ?
-              (node.int_inputs.contains("in1") && node.int_inputs.contains("in2") &&
-               node.int_inputs.size() == 2 && node.inputs.empty() && node.links.empty()) :
-              (node.int_inputs.empty() &&
-               (linked_unary ? (node.links.size() == 1 && node.inputs.empty() &&
-                                validate_link(input_link->second, Type::Float, *nodes_by_name)) :
-                               (node.links.empty() && node.inputs.contains("in") &&
-                                node.inputs.size() == 1 && std::isfinite(node.inputs.at("in")))));
-      if (output == node.outputs.end() || output->second != Type::Integer || !valid_inputs ||
-          (!linked_unary && !integer_math_literal_result(node, &unused)) ||
-          node.outputs.size() != 1 || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == convert_boolean_integer_id) {
-      const auto output = node.outputs.find("out");
-      const bool has_literal = node.int_inputs.contains("in");
-      const auto link = node.links.find("in");
-      if (output == node.outputs.end() || output->second != Type::Integer ||
-          has_literal == (link != node.links.end()) ||
-          (has_literal && node.int_inputs.at("in") != 0 && node.int_inputs.at("in") != 1) ||
-          (link != node.links.end() &&
-           !validate_link(link->second, Type::Boolean, *nodes_by_name)) ||
-          node.int_inputs.size() != size_t(has_literal) ||
-          node.links.size() != size_t(link != node.links.end()) || node.outputs.size() != 1 ||
-          !node.inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
+
 
 
     if (is_matrix_literal_arithmetic(node.nodedef)) {
@@ -11014,30 +10773,6 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Vector");
     }
   }
-  if (link.type == Type::Boolean) {
-    if (source.nodedef == constant_boolean_id || is_logical_boolean(source.nodedef) ||
-        source.nodedef == convert_integer_boolean_id ||
-        (source.nodedef == dot_boolean_id && source.links.empty()))
-    {
-      return (source.nodedef == constant_boolean_id || is_logical_boolean(source.nodedef) ||
-              source.nodedef == convert_integer_boolean_id ||
-              (source.nodedef == dot_boolean_id && source.links.empty())) ?
-                 lowered_nodes.at(link.source_node + ".float")->output("Value") :
-                 lowered->output("Fac");
-    }
-  }
-  if (link.type == Type::Integer) {
-    if (source.nodedef == constant_integer_id || is_integer_math(source.nodedef) ||
-        source.nodedef == convert_boolean_integer_id ||
-        (source.nodedef == dot_integer_id && source.links.empty()))
-    {
-      return (source.nodedef == constant_integer_id || is_integer_math(source.nodedef) ||
-              is_integer_word_leaf(source) || source.nodedef == convert_boolean_integer_id ||
-              (source.nodedef == dot_integer_id && source.links.empty())) ?
-                 lowered_nodes.at(link.source_node + ".float")->output("Value") :
-                 lowered->output("Fac");
-    }
-  }
   if (link.type == Type::Matrix33 || link.type == Type::Matrix44) {
     return lowered->output("Object");
   }
@@ -11596,206 +11331,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       result->name = node.name;
       result->set_value(value);
       lowered_nodes.emplace(node.name, result);
-      continue;
-    }
-    if (is_varying_add_integer(node)) {
-      /* Batch 39 (port of certified private host 1d8236a9, exact-words add):
-       * an Int32 never passes through one Float32. Each value is the pair
-       * (high, low), high = floor(v / 65536) in [-32768, 32767] and low in
-       * [0, 65535], both exact in Float32, exposed as "<name>.i32.high" /
-       * "<name>.i32.low" (MathNode "Value"). (The attested word-leaf readers
-       * of this transport lower in lower_geometric.cpp.) A varying add sums
-       * the words: low_sum = l1 + l2 in [0, 131070], carry = low_sum > 65535,
-       * low = low_sum - 65536 carry, high = h1 + h2 + carry in [-65536, 65535],
-       * then wraps high into [-32768, 32767] (two's-complement Int32 add).
-       * Every intermediate is an integer below 2^18, so every step is exact.
-       * Operand words are wired in the connect pass. The typed Integer holder
-       * is metadata; Float consumers use ".float" = 65536 high + low, the
-       * single rounding of the completed sum. */
-      const auto make_math = [&](const string &suffix, const NodeMathType type) {
-        MathNode *math = graph->create_node<MathNode>();
-        math->name = node.name + suffix;
-        math->set_math_type(type);
-        math->set_use_clamp(false);
-        lowered_nodes.emplace(math->name, math);
-        return math;
-      };
-      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      integer->set_depth(0);
-      lowered_nodes.emplace(node.name, integer);
-      for (const char *port : {"in1", "in2"}) {
-        if (const auto literal = node.int_inputs.find(port); literal != node.int_inputs.end()) {
-          const std::pair<float, float> split = integer_words(literal->second);
-          for (const auto &[part, value] :
-               {std::pair{".high", split.first}, std::pair{".low", split.second}})
-          {
-            ValueNode *word = graph->create_node<ValueNode>();
-            word->name = node.name + ".i32." + port + part;
-            word->set_value(value);
-            lowered_nodes.emplace(word->name, word);
-          }
-        }
-      }
-      make_math(".i32.low_sum", NODE_MATH_ADD);
-      MathNode *carry = make_math(".i32.carry", NODE_MATH_GREATER_THAN);
-      carry->set_value2(65535.5f);
-      MathNode *carry_scaled = make_math(".i32.carry_scaled", NODE_MATH_MULTIPLY);
-      carry_scaled->set_value2(65536.0f);
-      graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
-                     carry->input("Value1"));
-      graph->connect(carry->output("Value"), carry_scaled->input("Value1"));
-      MathNode *low = make_math(".i32.low", NODE_MATH_SUBTRACT);
-      graph->connect(lowered_nodes.at(node.name + ".i32.low_sum")->output("Value"),
-                     low->input("Value1"));
-      graph->connect(carry_scaled->output("Value"), low->input("Value2"));
-      MathNode *high_sum = make_math(".i32.high_sum", NODE_MATH_ADD);
-      MathNode *high_carry = make_math(".i32.high_carry", NODE_MATH_ADD);
-      graph->connect(high_sum->output("Value"), high_carry->input("Value1"));
-      graph->connect(carry->output("Value"), high_carry->input("Value2"));
-      MathNode *over = make_math(".i32.wrap_over", NODE_MATH_GREATER_THAN);
-      over->set_value2(32767.5f);
-      graph->connect(high_carry->output("Value"), over->input("Value1"));
-      MathNode *under = make_math(".i32.wrap_under", NODE_MATH_LESS_THAN);
-      under->set_value2(-32768.5f);
-      graph->connect(high_carry->output("Value"), under->input("Value1"));
-      MathNode *direction = make_math(".i32.wrap_direction", NODE_MATH_SUBTRACT);
-      graph->connect(under->output("Value"), direction->input("Value1"));
-      graph->connect(over->output("Value"), direction->input("Value2"));
-      MathNode *shift = make_math(".i32.wrap_shift", NODE_MATH_MULTIPLY);
-      shift->set_value2(65536.0f);
-      graph->connect(direction->output("Value"), shift->input("Value1"));
-      MathNode *high = make_math(".i32.high", NODE_MATH_ADD);
-      graph->connect(high_carry->output("Value"), high->input("Value1"));
-      graph->connect(shift->output("Value"), high->input("Value2"));
-      MathNode *scale = make_math(".i32.float_high", NODE_MATH_MULTIPLY);
-      scale->set_value2(65536.0f);
-      graph->connect(lowered_nodes.at(node.name + ".i32.high")->output("Value"),
-                     scale->input("Value1"));
-      MathNode *as_float = make_math(".float", NODE_MATH_ADD);
-      graph->connect(scale->output("Value"), as_float->input("Value1"));
-      graph->connect(lowered_nodes.at(node.name + ".i32.low")->output("Value"),
-                     as_float->input("Value2"));
-      continue;
-    }
-    if (is_integer_math(node.nodedef) && node.links.contains("in")) {
-      /* The typed Integer socket holder remains metadata. Runtime consumers
-       * use lowered_output's existing .float route, now driven by the Float link. */
-      auto *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      integer->set_depth(0);
-      lowered_nodes.emplace(node.name, integer);
-      auto *result = graph->create_node<MathNode>();
-      result->name = node.name + ".float";
-      result->set_math_type(node.nodedef == floor_integer_id ? NODE_MATH_FLOOR :
-                            node.nodedef == ceil_integer_id  ? NODE_MATH_CEIL :
-                                                               NODE_MATH_MULTIPLY);
-      lowered_nodes.emplace(result->name, result);
-      if (node.nodedef == round_integer_id) {
-        for (const auto &spec :
-             {std::pair<const char *, NodeMathType>{".round.abs", NODE_MATH_ABSOLUTE},
-              {".round.magnitude", NODE_MATH_ROUND},
-              {".round.sign", NODE_MATH_SIGN}})
-        {
-          auto *part = graph->create_node<MathNode>();
-          part->name = node.name + spec.first;
-          part->set_math_type(spec.second);
-          lowered_nodes.emplace(part->name, part);
-        }
-      }
-      continue;
-    }
-    if (is_integer_math(node.nodedef)) {
-      int value = 0;
-      if (!integer_math_literal_result(node, &value)) {
-        return rollback();
-      }
-      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      integer->set_depth(value);
-      ValueNode *as_float = graph->create_node<ValueNode>();
-      as_float->name = node.name + ".float";
-      as_float->set_value(float(value));
-      lowered_nodes.emplace(as_float->name, as_float);
-      lowered_nodes.emplace(node.name, integer);
-      continue;
-    }
-    if (node.nodedef == convert_boolean_integer_id) {
-      const int literal = node.int_inputs.contains("in") ? node.int_inputs.at("in") : 0;
-      MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-      integer->name = node.name;
-      integer->set_depth(literal);
-      MathNode *as_float = graph->create_node<MathNode>();
-      as_float->name = node.name + ".float";
-      as_float->set_math_type(NODE_MATH_ADD);
-      as_float->set_value1(float(literal));
-      as_float->set_value2(0.0f);
-      lowered_nodes.emplace(as_float->name, as_float);
-      lowered_nodes.emplace(node.name, integer);
-      continue;
-    }
-    if (node.nodedef == convert_integer_boolean_id) {
-      const bool has_literal = node.int_inputs.contains("in");
-      MixNode *boolean = graph->create_node<MixNode>();
-      boolean->name = node.name;
-      boolean->set_use_clamp(has_literal && node.int_inputs.at("in") != 0);
-      if (has_literal) {
-        ValueNode *as_float = graph->create_node<ValueNode>();
-        as_float->name = node.name + ".float";
-        as_float->set_value(node.int_inputs.at("in") != 0 ? 1.0f : 0.0f);
-        lowered_nodes.emplace(as_float->name, as_float);
-      }
-      else {
-        MathNode *is_zero = graph->create_node<MathNode>();
-        is_zero->name = node.name + ".is_zero";
-        is_zero->set_math_type(NODE_MATH_COMPARE);
-        is_zero->set_value2(0.0f);
-        is_zero->set_value3(0.0f);
-        MathNode *as_float = graph->create_node<MathNode>();
-        as_float->name = node.name + ".float";
-        as_float->set_math_type(NODE_MATH_SUBTRACT);
-        as_float->set_value1(1.0f);
-        lowered_nodes.emplace(is_zero->name, is_zero);
-        lowered_nodes.emplace(as_float->name, as_float);
-      }
-      lowered_nodes.emplace(node.name, boolean);
-      continue;
-    }
-    if (is_logical_boolean(node.nodedef)) {
-      const auto literal_value = [&](const char *name) {
-        return node.int_inputs.contains(name) ? float(node.int_inputs.at(name)) : 0.0f;
-      };
-      MathNode *value = graph->create_node<MathNode>();
-      value->name = node.name + ".float";
-      if (node.nodedef == logical_and_id) {
-        value->set_math_type(NODE_MATH_MULTIPLY);
-        value->set_value1(literal_value("in1"));
-        value->set_value2(literal_value("in2"));
-      }
-      else if (node.nodedef == logical_or_id) {
-        value->set_math_type(NODE_MATH_MAXIMUM);
-        value->set_value1(literal_value("in1"));
-        value->set_value2(literal_value("in2"));
-      }
-      else if (node.nodedef == logical_not_id) {
-        value->set_math_type(NODE_MATH_SUBTRACT);
-        value->set_value1(1.0f);
-        value->set_value2(literal_value("in"));
-      }
-      else {
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = node.name + ".xor.delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        delta->set_value1(literal_value("in1"));
-        delta->set_value2(literal_value("in2"));
-        lowered_nodes.emplace(delta->name, delta);
-        value->set_math_type(NODE_MATH_ABSOLUTE);
-      }
-      MixNode *boolean = graph->create_node<MixNode>();
-      boolean->name = node.name;
-      boolean->set_use_clamp(false);
-      lowered_nodes.emplace(value->name, value);
-      lowered_nodes.emplace(node.name, boolean);
       continue;
     }
     /* Hoisted out of the main else-if chain (like the branches above) purely
@@ -14341,38 +13876,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
      * identically while the terminal `else` below (a ~1000-line nested
      * dispatch of its own) stays put instead of being duplicated. */
     if (lowered == nullptr) {
-      if (node.nodedef == constant_boolean_id) {
-        /* Task 5: boolean exact-domain observation. `MixNode::use_clamp` is
-         * a genuine native `SocketType::BOOLEAN` field (declared with the
-         * `SOCKET_BOOLEAN` macro, stored and read back as `bool`, never
-         * routed through a float socket) -- reused here purely as a vehicle
-         * to carry the observed boolean value with no float coercion. The
-         * rest of the node's sockets are left at their defaults; only
-         * `use_clamp` is meaningful for this observation. */
-        const int value = node.int_inputs.contains("value") ? node.int_inputs.at("value") : 0;
-        MixNode *boolean = graph->create_node<MixNode>();
-        boolean->set_use_clamp(value != 0);
-        ValueNode *as_float = graph->create_node<ValueNode>();
-        as_float->name = node.name + ".float";
-        as_float->set_value(value != 0 ? 1.0f : 0.0f);
-        lowered_nodes.emplace(as_float->name, as_float);
-        lowered = boolean;
-      }
-      else if (node.nodedef == constant_integer_id) {
-        /* Task 5: integer exact-domain observation. `MagicTextureNode::depth`
-         * is a genuine native `SocketType::INT` field, stored and read back
-         * as `int` with no float coercion -- reused here purely as a vehicle
-         * to carry the observed integer value. */
-        const int value = node.int_inputs.contains("value") ? node.int_inputs.at("value") : 0;
-        MagicTextureNode *integer = graph->create_node<MagicTextureNode>();
-        integer->set_depth(value);
-        ValueNode *as_float = graph->create_node<ValueNode>();
-        as_float->name = node.name + ".float";
-        as_float->set_value(float(value));
-        lowered_nodes.emplace(as_float->name, as_float);
-        lowered = integer;
-      }
-      else if (NodeMix mix_type; color_mix_type(node.nodedef, &mix_type)) {
+      if (NodeMix mix_type; color_mix_type(node.nodedef, &mix_type)) {
         MixNode *mix = graph->create_node<MixNode>();
         mix->set_mix_type(mix_type);
         mix->set_fac(1.0f);
@@ -16918,41 +16422,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (is_varying_add_integer(node)) {
-      /* Batch 39: feed the word carry network (see lower()) from each operand's
-       * exact words: a literal's split ValueNodes or the producer's ".i32.*". */
-      const auto word = [&](const char *port, const char *part) {
-        const auto link = node.links.find(port);
-        const string prefix = link == node.links.end() ? node.name + ".i32." + port :
-                                                         link->second.source_node + ".i32";
-        return lowered_nodes.at(prefix + "." + part)->output("Value");
-      };
-      ShaderNode *low_sum = lowered_nodes.at(node.name + ".i32.low_sum");
-      ShaderNode *high_sum = lowered_nodes.at(node.name + ".i32.high_sum");
-      graph->connect(word("in1", "low"), low_sum->input("Value1"));
-      graph->connect(word("in2", "low"), low_sum->input("Value2"));
-      graph->connect(word("in1", "high"), high_sum->input("Value1"));
-      graph->connect(word("in2", "high"), high_sum->input("Value2"));
-      continue;
-    }
-    if (is_integer_math(node.nodedef) && node.links.contains("in")) {
-      ShaderOutput *producer = lowered_output(node.links.at("in"), nodes_by_name, lowered_nodes);
-      ShaderNode *result = lowered_nodes.at(node.name + ".float");
-      if (node.nodedef == round_integer_id) {
-        ShaderNode *absolute = lowered_nodes.at(node.name + ".round.abs");
-        ShaderNode *magnitude = lowered_nodes.at(node.name + ".round.magnitude");
-        ShaderNode *sign = lowered_nodes.at(node.name + ".round.sign");
-        graph->connect(producer, absolute->input("Value1"));
-        graph->connect(producer, sign->input("Value1"));
-        graph->connect(absolute->output("Value"), magnitude->input("Value1"));
-        graph->connect(magnitude->output("Value"), result->input("Value1"));
-        graph->connect(sign->output("Value"), result->input("Value2"));
-      }
-      else {
-        graph->connect(producer, result->input("Value1"));
-      }
-      continue;
-    }
     if (is_exact_scalar_burn_dodge(node.nodedef)) {
       const bool burn = node.nodedef == burn_float_id;
       const auto fg_link = node.links.find("fg");
@@ -18646,52 +18115,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (node.nodedef == convert_boolean_integer_id) {
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".float")->input("Value1"));
-      }
-      continue;
-    }
-    if (node.nodedef == convert_integer_boolean_id) {
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        ShaderNode *is_zero = lowered_nodes.at(node.name + ".is_zero");
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       is_zero->input("Value1"));
-        graph->connect(is_zero->output("Value"),
-                       lowered_nodes.at(node.name + ".float")->input("Value2"));
-      }
-      continue;
-    }
-    if (is_logical_boolean(node.nodedef)) {
-      ShaderNode *value = lowered_nodes.at(node.name + ".float");
-      const auto connect_boolean_input = [&](const char *name, const char *socket) {
-        if (const auto input = node.links.find(name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         value->input(socket));
-        }
-      };
-      if (node.nodedef == logical_not_id) {
-        connect_boolean_input("in", "Value2");
-      }
-      else if (node.nodedef == logical_xor_id) {
-        ShaderNode *delta = lowered_nodes.at(node.name + ".xor.delta");
-        if (const auto input = node.links.find("in1"); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         delta->input("Value1"));
-        }
-        if (const auto input = node.links.find("in2"); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         delta->input("Value2"));
-        }
-        graph->connect(delta->output("Value"), value->input("Value1"));
-      }
-      else {
-        connect_boolean_input("in1", "Value1");
-        connect_boolean_input("in2", "Value2");
-      }
-      continue;
-    }
 
 
 
