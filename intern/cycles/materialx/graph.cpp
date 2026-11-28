@@ -650,12 +650,8 @@ constexpr const char *tiledimage_vector2_id = "ND_tiledimage_vector2";
 constexpr const char *tiledimage_vector3_id = "ND_tiledimage_vector3";
 constexpr const char *tiledimage_vector4_id = "ND_tiledimage_vector4";
 /* The triplanarprojection family is implemented in lower_triplanar.cpp; the
- * ids stay here for the shared color4/vector4 admission and sidecar chains. */
-constexpr const char *triplanarprojection_float_id = "ND_triplanarprojection_float";
-constexpr const char *triplanarprojection_color3_id = "ND_triplanarprojection_color3";
+ * two ids below stay here for the shared color4/vector4 admission checks. */
 constexpr const char *triplanarprojection_color4_id = "ND_triplanarprojection_color4";
-constexpr const char *triplanarprojection_vector2_id = "ND_triplanarprojection_vector2";
-constexpr const char *triplanarprojection_vector3_id = "ND_triplanarprojection_vector3";
 constexpr const char *triplanarprojection_vector4_id = "ND_triplanarprojection_vector4";
 /* MaterialX stdlib_defs.mtlx declares ND_blur_{float,color3,color4,vector2,
  * vector3,vector4} as convolution2d nodes with inputs: in, size, and uniform
@@ -16902,6 +16898,18 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
                                           const unordered_map<string, ShaderNode *> &lowered_nodes)
 {
   const Node &source = *nodes_by_name.at(link.source_node);
+  /* Registered NodeDefs with the sidecar hook resolve their alpha through
+   * the registry; every other id falls through to the chain below
+   * unchanged. A registering family must verify that no branch above its
+   * old position in this chain can match its ids (verified for triplanar:
+   * every earlier branch gates on explicit non-triplanar ids or on
+   * is_linked_attribute_fallback's explicit id list). */
+  if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
+      handlers && handlers->lowered_color4_alpha)
+  {
+    return handlers->lowered_color4_alpha(
+        link, source, ResolveContext{nodes_by_name, lowered_nodes});
+  }
   if (is_linked_attribute_fallback(source) && primary_output_type(source) == Type::Color4) {
     return lowered_nodes.at(link.source_node + ".fallback_result_w")->output("Value");
   }
@@ -16957,9 +16965,6 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
     return lowered_nodes.at(link.source_node)->output("Alpha");
   }
   if (source.nodedef == hextiledimage_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == triplanarprojection_color4_id) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
   if (source.nodedef == geompropvalue_color4_id) {
@@ -17032,6 +17037,16 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
                                        const unordered_map<string, ShaderNode *> &lowered_nodes)
 {
   const Node &source = *nodes_by_name.at(link.source_node);
+  /* Registered NodeDefs with the sidecar hook resolve their W through the
+   * registry; every other id falls through to the chain below unchanged.
+   * A registering family must verify that no branch above its old position
+   * in this chain can match its ids (verified for triplanar: every earlier
+   * branch gates on explicit non-triplanar ids or id lists). */
+  if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
+      handlers && handlers->lowered_vector4_w)
+  {
+    return handlers->lowered_vector4_w(link, source, ResolveContext{nodes_by_name, lowered_nodes});
+  }
   if (is_linked_attribute_fallback(source) && primary_output_type(source) == Type::Vector4) {
     return lowered_nodes.at(link.source_node + ".fallback_result_w")->output("Value");
   }
@@ -17074,7 +17089,7 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
       (is_integer_predicate_conditional(source.nodedef) &&
        integer_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
       native_noise_or_fractal_output_type(source.nodedef) == Type::Vector4 ||
-      source.nodedef == triplanarprojection_vector4_id || is_contrast_vector4(source.nodedef) ||
+      is_contrast_vector4(source.nodedef) ||
       is_mix(source.nodedef) || is_transformmatrix_vector4(source.nodedef) ||
       is_vector4_ramp(source.nodedef) || is_vector4_ramp4(source.nodedef))
   {

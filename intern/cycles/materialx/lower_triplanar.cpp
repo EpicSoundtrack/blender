@@ -718,9 +718,8 @@ bool lower_connect_triplanarprojection(const Node &node, const LowerContext &ctx
  * the Color3 section's generic "Color" tail and the Vector2 section's
  * generic "Vector" tail that resolved the two remaining types. Other link
  * types were unreachable past validate() and keep the chain's trailing
- * nullptr. The family's alpha/W sidecar branches in
- * lowered_color4_alpha_output()/lowered_vector4_w_output() remain in
- * graph.cpp with the rest of that shared color4/vector4 plumbing. */
+ * nullptr. The family's alpha/W sidecars are the lowered_color4_alpha /
+ * lowered_vector4_w hooks below. */
 ShaderOutput *resolve_triplanarprojection_output(const Link &link,
                                                  const Node & /*source*/,
                                                  const ResolveContext &ctx)
@@ -744,23 +743,50 @@ ShaderOutput *resolve_triplanarprojection_output(const Link &link,
   }
 }
 
+/* Replaces this family's lowered_color4_alpha_output() branch in graph.cpp:
+ * lower_create registered the alpha blend network's final MathNode under
+ * "<name>.Alpha" (triplanarprojection_component_suffix). A missing entry is
+ * unreachable past this family's lower_create and fails closed through the
+ * sidecar chain's trailing-nullptr convention. */
+ShaderOutput *lowered_triplanarprojection_color4_alpha(const Link &link,
+                                                       const Node & /*source*/,
+                                                       const ResolveContext &ctx)
+{
+  ShaderNode *const *alpha = ctx.find(ctx.lowered_nodes, link.source_node + ".Alpha");
+  return alpha == nullptr ? nullptr : (*alpha)->output("Value");
+}
+
+/* Replaces this family's lowered_vector4_w_output() membership term in
+ * graph.cpp, the same shape as the alpha hook with the ".W" companion. */
+ShaderOutput *lowered_triplanarprojection_vector4_w(const Link &link,
+                                                    const Node & /*source*/,
+                                                    const ResolveContext &ctx)
+{
+  ShaderNode *const *w = ctx.find(ctx.lowered_nodes, link.source_node + ".W");
+  return w == nullptr ? nullptr : (*w)->output("Value");
+}
+
 }  // namespace
 
 void register_triplanar_nodedefs(NodeDefRegistry &registry)
 {
-  const NodeDefHandlers handlers{validate_triplanarprojection,
-                                 lower_create_triplanarprojection,
-                                 lower_connect_triplanarprojection,
-                                 resolve_triplanarprojection_output};
+  NodeDefHandlers handlers{validate_triplanarprojection,
+                           lower_create_triplanarprojection,
+                           lower_connect_triplanarprojection,
+                           resolve_triplanarprojection_output};
   for (const char *id : {triplanarprojection_float_id,
                          triplanarprojection_color3_id,
-                         triplanarprojection_color4_id,
                          triplanarprojection_vector2_id,
-                         triplanarprojection_vector3_id,
-                         triplanarprojection_vector4_id})
+                         triplanarprojection_vector3_id})
   {
     registry.add(id, handlers);
   }
+  /* The four-component ids also own their alpha/W sidecar resolution. */
+  handlers.lowered_color4_alpha = lowered_triplanarprojection_color4_alpha;
+  registry.add(triplanarprojection_color4_id, handlers);
+  handlers.lowered_color4_alpha = nullptr;
+  handlers.lowered_vector4_w = lowered_triplanarprojection_vector4_w;
+  registry.add(triplanarprojection_vector4_id, handlers);
 }
 
 }  // namespace materialx

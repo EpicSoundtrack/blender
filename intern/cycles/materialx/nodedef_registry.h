@@ -162,6 +162,19 @@ struct NodeDefHandlers {
   ShaderOutput *(*resolve_output)(const Link &link,
                                   const Node &source,
                                   const ResolveContext &ctx) = nullptr;
+  /* Nullable sidecar hooks: map a color4 Link on this nodedef to its alpha
+   * ShaderOutput, and a vector4 Link to its W ShaderOutput. Each replaces
+   * this nodedef's branch (or membership-list term) in graph.cpp's
+   * lowered_color4_alpha_output() / lowered_vector4_w_output(); ids with a
+   * null hook fall through to those chains unchanged. A family registering
+   * one must verify no chain branch above its old branch position can match
+   * its ids (the hooks dispatch at the chain top). */
+  ShaderOutput *(*lowered_color4_alpha)(const Link &link,
+                                        const Node &source,
+                                        const ResolveContext &ctx) = nullptr;
+  ShaderOutput *(*lowered_vector4_w)(const Link &link,
+                                     const Node &source,
+                                     const ResolveContext &ctx) = nullptr;
 };
 
 class NodeDefRegistry {
