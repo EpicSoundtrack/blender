@@ -715,15 +715,15 @@ constexpr const char *uniform_edf_id = "ND_uniform_edf";
  * pbrlib leaves/combinators already represented in graph.cpp; true vertical
  * layering and generalized/iridescent Fresnel variants remain rejected below.
  *
- * The LAMA reader surface STAYS with the closure walker (measured
- * 2026-11-28): no LAMA id has a branch in any of the ten typed
- * read_*_output() chains, so there is nothing a ReaderRegistry entry could
- * replace. All LAMA reader code lives in read_connected_surface_closure()
- * (the LAMA leaf arm plus the edf/mix/add arms fused with their non-LAMA
- * closure twins) and in read_usdshade_graph()'s terminal enumerator (the
- * ND_lama_surface locals and commit path, interleaved with the generic- and
- * mix-surface terminal admission). It moves as one unit with the closures
- * family split, which owns decomposing the closure walker. */
+ * The LAMA closure arms moved with the closure family as one unit:
+ * read_connected_surface_closure() now dispatches per NodeDef through
+ * ReaderHandlers::read_surface_closure (the LAMA leaf arm lives in
+ * read_closures_lama.cpp; the edf/mix/add arms, fused with their non-LAMA
+ * closure twins, in read_closures_combine.cpp). These id constants stay for
+ * the walker spine's six-id is_lama_leaf_bsdf / surface_closure_kind gates
+ * and for read_usdshade_graph()'s terminal enumerator, whose
+ * ND_lama_surface locals and atomic commit path remain function-local state
+ * no context can express (P10.2; owner: the read_core carve-out, step 15). */
 constexpr const char *lama_diffuse_id = "ND_lama_diffuse";
 constexpr const char *lama_translucent_id = "ND_lama_translucent";
 constexpr const char *lama_emission_id = "ND_lama_emission";
@@ -14635,6 +14635,12 @@ bool volume_closure_input_is_empty(const pxr::UsdShadeInput &input)
   return input.Get(&literal) && literal.IsEmpty();
 }
 
+/* STAYS (phase3m, P10.2): the VDF/volume closure surface
+ * (read_vdf_coefficients, resolve_volume_terminal_source and their
+ * callers) is reached only from read_usdshade_graph()'s volume terminal
+ * path -- no per-NodeDef dispatch surface exists, and moving it would need
+ * a god-to-family call seam (the class P10.1 forbids). Owner: the
+ * read_core carve-out (SPLIT-PLAN step 15). */
 bool read_vdf_coefficients(const pxr::UsdShadeConnectableAPI &source,
                            const pxr::TfToken &source_name,
                            const pxr::UsdShadeAttributeType source_type,
@@ -16316,6 +16322,10 @@ bool read_gltf_pbr_literal_normal(const pxr::UsdShadeShader &surface,
 }
 
 /* --- Generic <surface> closure-graph readers --- */
+/* Typed closure-input readers (consumed by the closure reader families
+ * through their core_ forwarders and by the staying generic-surface and
+ * terminal readers below; they stay with the walker spine until a
+ * read_core.cpp is carved out). */
 bool read_surface_float_input(const pxr::UsdShadeShader &shader,
                               const char *nodedef,
                               const char *input_name,
@@ -16757,16 +16767,15 @@ bool read_surface_boolean_input(const pxr::UsdShadeShader &shader,
   return true;
 }
 
-enum class SurfaceClosureKind {
-  BSDF,
-  EDF,
-};
-
 const char *surface_closure_kind_name(const SurfaceClosureKind kind)
 {
   return kind == SurfaceClosureKind::BSDF ? "BSDF" : "EDF";
 }
 
+/* STAYS (phase3m): surface_closure_kind() below still reads this six-id
+ * membership. graph.cpp's former four-id file-static of the same name moved
+ * to lower_closures_leaf.cpp renamed is_lama_direct_leaf_bsdf; the two were
+ * never merged (different memberships). */
 bool is_lama_leaf_bsdf(const string &nodedef)
 {
   return nodedef == lama_diffuse_id || nodedef == lama_translucent_id || nodedef == lama_sss_id ||
@@ -16774,84 +16783,10 @@ bool is_lama_leaf_bsdf(const string &nodedef)
          nodedef == lama_iridescence_id;
 }
 
-bool require_lama_default_float_input(const pxr::UsdShadeShader &shader,
-                                      const char *nodedef,
-                                      const char *input_name,
-                                      const float default_value,
-                                      string *error_message)
-{
-  const pxr::UsdShadeInput input = shader.GetInput(pxr::TfToken(input_name));
-  if (!input) {
-    return true;
-  }
-  if (input.GetTypeName() != pxr::SdfValueTypeNames->Float || input.HasConnectedSource()) {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name +
-                  "' has no direct Cycles equivalent when connected");
-    return false;
-  }
-  float value;
-  if (!input.Get(&value) || value != default_value) {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name +
-                  "' has no direct Cycles equivalent for a non-default value");
-    return false;
-  }
-  return true;
-}
-
-bool require_lama_default_integer_input(const pxr::UsdShadeShader &shader,
-                                        const char *nodedef,
-                                        const char *input_name,
-                                        const int default_value,
-                                        string *error_message)
-{
-  const pxr::UsdShadeInput input = shader.GetInput(pxr::TfToken(input_name));
-  if (!input) {
-    return true;
-  }
-  if (input.GetTypeName() != pxr::SdfValueTypeNames->Int || input.HasConnectedSource()) {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name + "' must be a literal integer default");
-    return false;
-  }
-  int value;
-  if (!input.Get(&value) || value != default_value) {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name +
-                  "' has no direct Cycles equivalent for a non-default value");
-    return false;
-  }
-  return true;
-}
-
-bool require_lama_default_color_input(const pxr::UsdShadeShader &shader,
-                                      const char *nodedef,
-                                      const char *input_name,
-                                      const float3 default_value,
-                                      string *error_message)
-{
-  const pxr::UsdShadeInput input = shader.GetInput(pxr::TfToken(input_name));
-  if (!input) {
-    return true;
-  }
-  if (input.GetTypeName() != pxr::SdfValueTypeNames->Color3f || input.HasConnectedSource()) {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name + "' must be a literal color3f default");
-    return false;
-  }
-  pxr::GfVec3f value;
-  if (!input.Get(&value) || value[0] != default_value.x || value[1] != default_value.y ||
-      value[2] != default_value.z)
-  {
-    set_error(error_message,
-              string(nodedef) + " input '" + input_name +
-                  "' has no direct Cycles equivalent for a non-default value");
-    return false;
-  }
-  return true;
-}
-
+/* STAYS (phase3m, NOT family-own in place): the walker spine's admission
+ * gate. Its membership is the union of the ids the closure reader families
+ * register with read_surface_closure handlers; a drift between the two
+ * fails closed at the walker's dispatch rejection. */
 bool surface_closure_kind(const string &nodedef, SurfaceClosureKind *kind)
 {
   if (nodedef == burley_diffuse_bsdf_id || nodedef == oren_nayar_diffuse_bsdf_id ||
@@ -16964,1396 +16899,32 @@ bool read_connected_surface_closure(const pxr::UsdShadeInput &input,
       *graph, closure.GetPrim().GetName().GetString(), closure.GetPath().GetString());
   closure_node.nodedef = nodedef;
   closure_node.outputs["out"] = Type::SurfaceShader;
-  if (closure_node.nodedef == oren_nayar_diffuse_bsdf_id ||
-      closure_node.nodedef == burley_diffuse_bsdf_id)
+  /* Per-NodeDef closure dispatch (read_closures_leaf.cpp /
+   * read_closures_lama.cpp / read_closures_combine.cpp): the handler fills
+   * closure_node; this walker keeps the admission prologue above and the
+   * record/append tail below. Every id admitted by surface_closure_kind()
+   * is registered with a read_surface_closure handler, so the rejection arm
+   * is unreachable unless the gate and the registrations drift apart -- then
+   * it fails closed with the id named. */
+  if (const ReaderHandlers *handlers = reader_registry().find(nodedef);
+      handlers && handlers->read_surface_closure)
   {
-    if (!read_surface_float_input(closure,
-                                  closure_node.nodedef.c_str(),
-                                  "weight",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  closure_node.nodedef.c_str(),
-                                  "color",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_float_input(closure,
-                                  closure_node.nodedef.c_str(),
-                                  "roughness",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_vector3_input(closure,
-                                    closure_node.nodedef.c_str(),
-                                    "normal",
-                                    graph,
-                                    &closure_node,
-                                    error_message) ||
-        (closure_node.nodedef == oren_nayar_diffuse_bsdf_id &&
-         !read_surface_boolean_input(closure,
-                                     closure_node.nodedef.c_str(),
-                                     "energy_compensation",
-                                     &closure_node,
-                                     error_message)))
-    {
+    const SurfaceClosureContext closure_ctx{graph,
+                                            expected_kind,
+                                            emitted_float_shaders,
+                                            emitted_color4_shaders,
+                                            emitted_closure_shaders,
+                                            active_closure_shaders,
+                                            error_message};
+    if (!handlers->read_surface_closure(closure, closure_node, closure_ctx)) {
       return finish(false);
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "weight" && name != "color" && name != "roughness" && name != "normal" &&
-          (name != "energy_compensation" || closure_node.nodedef == burley_diffuse_bsdf_id))
-      {
-        set_error(error_message,
-                  closure_node.nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == translucent_bsdf_id || closure_node.nodedef == sheen_bsdf_id ||
-           closure_node.nodedef == subsurface_bsdf_id ||
-           closure_node.nodedef == conductor_bsdf_id || closure_node.nodedef == dielectric_bsdf_id)
-  {
-    /* Real pbrlib BSDF leaves, verified against MaterialX 1.39
-     * libraries/pbrlib/pbrlib_defs.mtlx and its genosl implementations:
-     * translucent -> translucent_bsdf(normal,color); sheen -> sheen_bsdf
-     * (mode="zeltner" exact, mode="conty_kulla"/default approximated -- both map to Cycles'
-     * SheenBsdfNode); subsurface -> subsurface_bssrdf; conductor ->
-     * conductor_bsdf/MetallicBsdfNode physical-conductor; dielectric ->
-     * dielectric_bsdf/GlassBsdfNode for the explicit scatter_mode="RT" case.
-     * Unsupported sibling closures (generalized
-     * Schlick, Chiang hair, layer, conical/measured/generalized EDF) remain
-     * absent from surface_closure_kind() and fail closed by name. */
-    const char *id = closure_node.nodedef.c_str();
-    if (!read_surface_float_input(closure,
-                                  id,
-                                  "weight",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    if (closure_node.nodedef == translucent_bsdf_id || closure_node.nodedef == sheen_bsdf_id ||
-        closure_node.nodedef == subsurface_bsdf_id)
-    {
-      if (!read_surface_color_input(closure,
-                                    id,
-                                    "color",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (closure_node.nodedef == sheen_bsdf_id) {
-      if (!read_surface_float_input(closure,
-                                    id,
-                                    "roughness",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_string_literal_input(closure, id, "mode", &closure_node, error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (closure_node.nodedef == subsurface_bsdf_id) {
-      if (!read_surface_color_input(closure,
-                                    id,
-                                    "radius",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "anisotropy",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (closure_node.nodedef == conductor_bsdf_id) {
-      if (!read_surface_color_input(closure,
-                                    id,
-                                    "ior",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_color_input(closure,
-                                    id,
-                                    "extinction",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector2_literal_input(
-              closure, id, "roughness", &closure_node, error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "thinfilm_thickness",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "thinfilm_ior",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_string_literal_input(
-              closure, id, "distribution", &closure_node, error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (closure_node.nodedef == dielectric_bsdf_id) {
-      if (!read_surface_color_input(closure,
-                                    id,
-                                    "tint",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "ior",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector2_literal_input(
-              closure, id, "roughness", &closure_node, error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "thinfilm_thickness",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_float_input(closure,
-                                    id,
-                                    "thinfilm_ior",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_string_literal_input(
-              closure, id, "distribution", &closure_node, error_message) ||
-          !read_surface_string_literal_input(
-              closure, id, "scatter_mode", &closure_node, error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (!read_surface_vector3_input(closure, id, "normal", graph, &closure_node, error_message)) {
-      return finish(false);
-    }
-    if (closure_node.nodedef == conductor_bsdf_id || closure_node.nodedef == dielectric_bsdf_id) {
-      if (!read_surface_vector3_input(closure, id, "tangent", graph, &closure_node, error_message))
-      {
-        return finish(false);
-      }
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "weight" && name != "color" && name != "roughness" && name != "normal" &&
-          name != "mode" && name != "radius" && name != "anisotropy" && name != "ior" &&
-          name != "extinction" && name != "thinfilm_thickness" && name != "thinfilm_ior" &&
-          name != "tangent" && name != "distribution" &&
-          !(closure_node.nodedef == dielectric_bsdf_id && name == "tint") &&
-          name != "scatter_mode")
-      {
-        set_error(error_message,
-                  closure_node.nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == generalized_schlick_bsdf_id) {
-    /* pbrlib generalized_schlick_bsdf. Every input is read as authored;
-     * graph.cpp validate() admits only the exact Cycles F82-tint conductor
-     * subset (literal color0/color82, color90 = 1, exponent = 5,
-     * scatter_mode R, no thin film). */
-    const char *id = generalized_schlick_bsdf_id;
-    if (!read_surface_float_input(closure,
-                                  id,
-                                  "weight",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  id,
-                                  "color0",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  id,
-                                  "color82",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  id,
-                                  "color90",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_float_input(closure,
-                                  id,
-                                  "exponent",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_vector2_literal_input(
-            closure, id, "roughness", &closure_node, error_message) ||
-        !read_surface_float_input(closure,
-                                  id,
-                                  "thinfilm_thickness",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_float_input(closure,
-                                  id,
-                                  "thinfilm_ior",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_vector3_input(closure, id, "normal", graph, &closure_node, error_message) ||
-        !read_surface_vector3_input(closure, id, "tangent", graph, &closure_node, error_message) ||
-        !read_surface_string_literal_input(
-            closure, id, "distribution", &closure_node, error_message) ||
-        !read_surface_string_literal_input(
-            closure, id, "scatter_mode", &closure_node, error_message))
-    {
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "weight" && name != "color0" && name != "color82" && name != "color90" &&
-          name != "exponent" && name != "roughness" && name != "thinfilm_thickness" &&
-          name != "thinfilm_ior" && name != "normal" && name != "tangent" &&
-          name != "distribution" && name != "scatter_mode")
-      {
-        set_error(error_message, string(id) + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == chiang_hair_bsdf_id) {
-    /* Cycles' Principled Hair BSDF has no Normal input (its fiber frame comes from
-     * the curve tangent), so a connected `normal` has nothing to drive. Refuse it by
-     * name here instead of letting it reach lower(). A literal normal stays admitted
-     * and unused, as before. */
-    if (const pxr::UsdShadeInput normal = closure.GetInput(pxr::TfToken("normal"));
-        normal && normal.HasConnectedSource())
-    {
-      set_error(error_message,
-                string(chiang_hair_bsdf_id) +
-                    " input 'normal' is connected, but Cycles' Principled Hair BSDF has no "
-                    "Normal input");
-      return finish(false);
-    }
-    if (!read_chiang_hair_linked_roughness(closure, &closure_node, error_message)) {
-      return finish(false);
-    }
-    if (!read_surface_color_input(closure,
-                                  chiang_hair_bsdf_id,
-                                  "tint_R",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  chiang_hair_bsdf_id,
-                                  "tint_TT",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_color_input(closure,
-                                  chiang_hair_bsdf_id,
-                                  "tint_TRT",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_float_input(closure,
-                                  chiang_hair_bsdf_id,
-                                  "ior",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        (!closure_node.vector2_inputs.contains("roughness_R") &&
-         (!read_surface_vector2_literal_input(
-              closure, chiang_hair_bsdf_id, "roughness_R", &closure_node, error_message) ||
-          !read_surface_vector2_literal_input(
-              closure, chiang_hair_bsdf_id, "roughness_TT", &closure_node, error_message) ||
-          !read_surface_vector2_literal_input(
-              closure, chiang_hair_bsdf_id, "roughness_TRT", &closure_node, error_message))) ||
-        !read_surface_float_input(closure,
-                                  chiang_hair_bsdf_id,
-                                  "cuticle_angle",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message) ||
-        !read_surface_vector3_input(closure,
-                                    chiang_hair_bsdf_id,
-                                    "absorption_coefficient",
-                                    graph,
-                                    &closure_node,
-                                    error_message) ||
-        !read_surface_vector3_input(
-            closure, chiang_hair_bsdf_id, "normal", graph, &closure_node, error_message) ||
-        !read_surface_vector3_input(
-            closure, chiang_hair_bsdf_id, "curve_direction", graph, &closure_node, error_message))
-    {
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "tint_R" && name != "tint_TT" && name != "tint_TRT" && name != "ior" &&
-          name != "roughness_R" && name != "roughness_TT" && name != "roughness_TRT" &&
-          name != "cuticle_angle" && name != "absorption_coefficient" && name != "normal" &&
-          name != "curve_direction")
-      {
-        set_error(error_message,
-                  string(chiang_hair_bsdf_id) + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (is_lama_leaf_bsdf(closure_node.nodedef)) {
-    /* LAMA leaf nodegraphs verified against MaterialX 1.39
-     * libraries/bxdf/lama: diffuse -> oren_nayar with roughness^2*0.5
-     * (energyCompensation 1 lowered to Cycles' compensated Oren-Nayar closure as a
-     * reviewed approximation; 0 only at roughness 0, where both lobes are Lambert --
-     * batch 54); translucent -> translucent_bsdf
-     * (roughness/energyCompensation are unused by the real reference graph);
-     * sheen -> sheen_bsdf with pow(0.9 * roughness + 0.1, 2); sss ->
-     * subsurface_bsdf with radius*sssScale*sssUnitLength. */
-    if (closure_node.nodedef == lama_diffuse_id) {
-      /* energyCompensation mixes the compensated (fg) and uncompensated (bg)
-       * oren_nayar lobes; Cycles' Oren-Nayar closure is the compensated one (see
-       * graph.cpp validate()). The literal end points 0 and 1 are admitted (0 only at
-       * roughness 0, below); the nodedef default 1 also applies when the value is
-       * unauthored. */
-      float energy_value = 1.0f;
-      const pxr::UsdShadeInput energy = closure.GetInput(pxr::TfToken("energyCompensation"));
-      if (energy) {
-        if (energy.GetTypeName() != pxr::SdfValueTypeNames->Float || energy.HasConnectedSource()) {
-          set_error(error_message,
-                    string(lama_diffuse_id) +
-                        " requires a literal float energyCompensation (0 or 1)");
-          return finish(false);
-        }
-        if (energy.GetAttr().HasAuthoredValue() &&
-            (!energy.Get(&energy_value) || !std::isfinite(energy_value) ||
-             (energy_value != 0.0f && energy_value != 1.0f)))
-        {
-          set_error(error_message,
-                    string(lama_diffuse_id) +
-                        " energyCompensation must be 0 or 1: a fractional blend of the "
-                        "compensated and uncompensated Oren-Nayar lobes is not admitted");
-          return finish(false);
-        }
-      }
-      closure_node.inputs["energyCompensation"] = energy_value;
-      const pxr::UsdShadeInput roughness = closure.GetInput(pxr::TfToken("roughness"));
-      if (roughness) {
-        float roughness_value = 0.0f;
-        if (roughness.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            roughness.HasConnectedSource() || !roughness.Get(&roughness_value) ||
-            !std::isfinite(roughness_value))
-        {
-          set_error(error_message,
-                    string(lama_diffuse_id) +
-                        " requires literal finite roughness because its reference graph squares "
-                        "the value");
-          return finish(false);
-        }
-        closure_node.inputs["roughness"] = roughness_value;
-      }
-      /* Batch 54 (b85x P3 E2 == E4): energyCompensation 0 selects the uncompensated
-       * oren_nayar lobe, which Cycles does not have (bsdf_oren_nayar.h always adds the
-       * multi-scatter term). Both lobes are Lambert at roughness 0 -- the nodedef
-       * default -- so 0 is exact there and refused by name everywhere else. */
-      if (energy_value == 0.0f && closure_node.inputs.contains("roughness") &&
-          closure_node.inputs.at("roughness") != 0.0f)
-      {
-        set_error(error_message,
-                  string(lama_diffuse_id) +
-                      " energyCompensation 0 (uncompensated Oren-Nayar) with roughness > 0 has no "
-                      "Cycles equivalent: Cycles' Oren-Nayar closure is always energy-compensated "
-                      "(refused, not approximated)");
-        return finish(false);
-      }
-      if (!read_surface_color_input(closure,
-                                    lama_diffuse_id,
-                                    "color",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector3_input(
-              closure, lama_diffuse_id, "normal", graph, &closure_node, error_message))
-      {
-        return finish(false);
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "color" && name != "roughness" && name != "normal" &&
-            name != "energyCompensation")
-        {
-          set_error(error_message,
-                    string(lama_diffuse_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-    else if (closure_node.nodedef == lama_translucent_id) {
-      if (!read_surface_color_input(closure,
-                                    lama_translucent_id,
-                                    "color",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector3_input(
-              closure, lama_translucent_id, "normal", graph, &closure_node, error_message) ||
-          !require_lama_default_float_input(
-              closure, lama_translucent_id, "roughness", 0.0f, error_message) ||
-          !require_lama_default_float_input(
-              closure, lama_translucent_id, "energyCompensation", 1.0f, error_message))
-      {
-        return finish(false);
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "color" && name != "normal" && name != "roughness" &&
-            name != "energyCompensation")
-        {
-          set_error(error_message,
-                    string(lama_translucent_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-    else if (closure_node.nodedef == lama_sheen_id) {
-      if (!read_surface_color_input(closure,
-                                    lama_sheen_id,
-                                    "color",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector3_input(
-              closure, lama_sheen_id, "normal", graph, &closure_node, error_message))
-      {
-        return finish(false);
-      }
-      const pxr::UsdShadeInput roughness = closure.GetInput(pxr::TfToken("roughness"));
-      if (roughness) {
-        float roughness_value = 0.0f;
-        if (roughness.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            roughness.HasConnectedSource() || !roughness.Get(&roughness_value) ||
-            !std::isfinite(roughness_value))
-        {
-          set_error(error_message,
-                    string(lama_sheen_id) +
-                        " requires literal finite roughness because its reference graph remaps "
-                        "the value");
-          return finish(false);
-        }
-        closure_node.inputs["roughness"] = roughness_value;
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "color" && name != "roughness" && name != "normal") {
-          set_error(error_message,
-                    string(lama_sheen_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-    else if (closure_node.nodedef == lama_conductor_id) {
-      int fresnel_mode = 0;
-      const pxr::UsdShadeInput fresnel = closure.GetInput(pxr::TfToken("fresnelMode"));
-      if (fresnel) {
-        if (fresnel.GetTypeName() != pxr::SdfValueTypeNames->Int || fresnel.HasConnectedSource() ||
-            !fresnel.Get(&fresnel_mode) || (fresnel_mode != 0 && fresnel_mode != 1))
-        {
-          set_error(error_message,
-                    string(lama_conductor_id) + " requires literal fresnelMode 0 or 1");
-          return finish(false);
-        }
-      }
-      /* MaterialX's LAMA nodegraph implements fresnelMode as a switch: Artistic
-       * converts reflectivity/edgeColor through ND_artistic_ior, Scientific converts
-       * literal vector3 IOR/extinction to the same physical conductor closure. */
-      const pxr::UsdShadeInput tint = closure.GetInput(pxr::TfToken("tint"));
-      if (tint) {
-        pxr::GfVec3f value;
-        if (tint.GetTypeName() != pxr::SdfValueTypeNames->Color3f || tint.HasConnectedSource() ||
-            !tint.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]) || value[0] < 0.0f || value[1] < 0.0f || value[2] < 0.0f)
-        {
-          set_error(error_message,
-                    string(lama_conductor_id) + " requires literal finite nonnegative tint");
-          return finish(false);
-        }
-        closure_node.color3_inputs["tint"] = make_float3(value[0], value[1], value[2]);
-      }
-      float anisotropy = 0.0f;
-      const pxr::UsdShadeInput anisotropy_input = closure.GetInput(pxr::TfToken("anisotropy"));
-      if (anisotropy_input &&
-          (anisotropy_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-           anisotropy_input.HasConnectedSource() || !anisotropy_input.Get(&anisotropy) ||
-           !std::isfinite(anisotropy) || anisotropy < -1.0f || anisotropy > 1.0f))
-      {
-        set_error(error_message,
-                  string(lama_conductor_id) + " requires literal anisotropy in [-1, 1]");
-        return finish(false);
-      }
-      float rotation = 0.0f;
-      const pxr::UsdShadeInput rotation_input = closure.GetInput(
-          pxr::TfToken("anisotropyRotation"));
-      if (rotation_input && (rotation_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-                             rotation_input.HasConnectedSource() ||
-                             !rotation_input.Get(&rotation) || !std::isfinite(rotation)))
-      {
-        set_error(error_message,
-                  string(lama_conductor_id) + " requires literal finite anisotropyRotation");
-        return finish(false);
-      }
-      if (rotation_input) {
-        closure_node.inputs["anisotropyRotation"] = rotation;
-      }
-      if (!read_surface_vector3_input(
-              closure, lama_conductor_id, "normal", graph, &closure_node, error_message) ||
-          !read_surface_vector3_input(closure,
-                                      lama_conductor_id,
-                                      "anisotropyDirection",
-                                      graph,
-                                      &closure_node,
-                                      error_message))
-      {
-        return finish(false);
-      }
-      if (fresnel_mode == 0) {
-        Node artistic;
-        artistic.name = unique_node_name(*graph,
-                                         closure_node.name + ".artistic_ior",
-                                         closure.GetPath().GetString() + ".artistic_ior");
-        artistic.nodedef = artistic_ior_id;
-        artistic.outputs["ior"] = Type::Color3;
-        artistic.outputs["extinction"] = Type::Color3;
-        const auto read_artistic_color =
-            [&](const char *source_name, const char *artistic_name, const float3 default_value) {
-              const pxr::UsdShadeInput input = closure.GetInput(pxr::TfToken(source_name));
-              if (!input) {
-                artistic.color3_inputs[artistic_name] = default_value;
-                return true;
-              }
-              if (input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-                set_error(error_message,
-                          string(lama_conductor_id) + " input '" + source_name +
-                              "' must be a color3f");
-                return false;
-              }
-              if (input.HasConnectedSource()) {
-                Link source;
-                std::unordered_set<string> active_color_shaders;
-                if (!read_color_output(input,
-                                       graph,
-                                       &source,
-                                       &active_color_shaders,
-                                       emitted_color4_shaders,
-                                       0,
-                                       error_message,
-                                       emitted_float_shaders))
-                {
-                  return false;
-                }
-                artistic.links[artistic_name] = source;
-                return true;
-              }
-              pxr::GfVec3f value;
-              if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-                  !std::isfinite(value[2]))
-              {
-                set_error(error_message,
-                          string(lama_conductor_id) + " input '" + source_name +
-                              "' must be a finite color3f");
-                return false;
-              }
-              artistic.color3_inputs[artistic_name] = make_float3(value[0], value[1], value[2]);
-              return true;
-            };
-        if (!read_artistic_color(
-                "reflectivity", "reflectivity", make_float3(0.9450f, 0.7772f, 0.3737f)) ||
-            !read_artistic_color(
-                "edgeColor", "edge_color", make_float3(0.7137f, 0.7373f, 0.4550f)))
-        {
-          return finish(false);
-        }
-        closure_node.links["ior"] = {artistic.name, "ior", Type::Color3};
-        closure_node.links["extinction"] = {artistic.name, "extinction", Type::Color3};
-        graph->nodes.push_back(std::move(artistic));
-      }
-      else {
-        const pxr::UsdShadeInput ior = closure.GetInput(pxr::TfToken("IOR"));
-        if (ior) {
-          pxr::GfVec3f value;
-          if (!is_usd_vector3_type(ior.GetTypeName()) || ior.HasConnectedSource() ||
-              !ior.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-              !std::isfinite(value[2]))
-          {
-            set_error(error_message, string(lama_conductor_id) + " requires literal finite IOR");
-            return finish(false);
-          }
-          closure_node.color3_inputs["ior"] = make_float3(value[0], value[1], value[2]);
-        }
-        const pxr::UsdShadeInput extinction = closure.GetInput(pxr::TfToken("extinction"));
-        if (extinction) {
-          pxr::GfVec3f value;
-          if (!is_usd_vector3_type(extinction.GetTypeName()) || extinction.HasConnectedSource() ||
-              !extinction.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-              !std::isfinite(value[2]))
-          {
-            set_error(error_message,
-                      string(lama_conductor_id) + " requires literal finite extinction");
-            return finish(false);
-          }
-          closure_node.color3_inputs["extinction"] = make_float3(value[0], value[1], value[2]);
-        }
-      }
-      const pxr::UsdShadeInput roughness = closure.GetInput(pxr::TfToken("roughness"));
-      float roughness_value = 0.1f;
-      if (roughness &&
-          (roughness.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-           roughness.HasConnectedSource() || !roughness.Get(&roughness_value) ||
-           !std::isfinite(roughness_value) || roughness_value < 0.0f || roughness_value > 1.0f))
-      {
-        set_error(error_message,
-                  string(lama_conductor_id) + " requires literal roughness in [0, 1]");
-        return finish(false);
-      }
-      if (roughness || anisotropy_input) {
-        /* IMPL_lama_conductor's ifgreatereq compares value1=anisotropy
-         * against value2=0, returning in1=1-r or in2=r. It then clamps
-         * r + anisotropy*delta, squares both axes, and floors alpha at 1e-6. */
-        const float delta = anisotropy >= 0.0f ? 1.0f - roughness_value : roughness_value;
-        const float bitangent = std::clamp(roughness_value + anisotropy * delta, 0.0f, 1.0f);
-        closure_node.vector2_inputs["roughness"] = make_float2(
-            max(roughness_value * roughness_value, 1.0e-6f), max(bitangent * bitangent, 1.0e-6f));
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "tint" && name != "fresnelMode" && name != "IOR" && name != "extinction" &&
-            name != "reflectivity" && name != "edgeColor" && name != "roughness" &&
-            name != "normal" && name != "anisotropy" && name != "anisotropyDirection" &&
-            name != "anisotropyRotation")
-        {
-          set_error(error_message,
-                    string(lama_conductor_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-    else if (closure_node.nodedef == lama_iridescence_id) {
-      float anisotropy = 0.0f;
-      const pxr::UsdShadeInput anisotropy_input = closure.GetInput(pxr::TfToken("anisotropy"));
-      if (anisotropy_input &&
-          (anisotropy_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-           anisotropy_input.HasConnectedSource() || !anisotropy_input.Get(&anisotropy) ||
-           !std::isfinite(anisotropy) || anisotropy < -1.0f || anisotropy > 1.0f))
-      {
-        set_error(error_message,
-                  string(lama_iridescence_id) + " requires literal anisotropy in [-1, 1]");
-        return finish(false);
-      }
-      float rotation = 0.0f;
-      const pxr::UsdShadeInput rotation_input = closure.GetInput(
-          pxr::TfToken("anisotropyRotation"));
-      if (rotation_input && (rotation_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-                             rotation_input.HasConnectedSource() ||
-                             !rotation_input.Get(&rotation) || !std::isfinite(rotation)))
-      {
-        set_error(error_message,
-                  string(lama_iridescence_id) + " requires literal finite anisotropyRotation");
-        return finish(false);
-      }
-      if (rotation_input) {
-        closure_node.inputs["anisotropyRotation"] = rotation;
-      }
-      if (!read_surface_vector3_input(closure,
-                                      lama_iridescence_id,
-                                      "anisotropyDirection",
-                                      graph,
-                                      &closure_node,
-                                      error_message))
-      {
-        return finish(false);
-      }
-      float roughness_value = 0.01f;
-      const pxr::UsdShadeInput roughness = closure.GetInput(pxr::TfToken("roughness"));
-      if (roughness && (roughness.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-                        roughness.HasConnectedSource() || !roughness.Get(&roughness_value) ||
-                        !std::isfinite(roughness_value)))
-      {
-        set_error(error_message,
-                  string(lama_iridescence_id) + " requires literal finite roughness");
-        return finish(false);
-      }
-      if (roughness || anisotropy_input) {
-        /* The frozen Lama conditional compares anisotropy >= 0 and
-         * selects 1-r or r, respectively; in1/in2 are its result ports.
-         * Clamp the bitangent, square both axes, then floor alpha. */
-        const float delta = anisotropy >= 0.0f ? 1.0f - roughness_value : roughness_value;
-        const float bitangent = std::clamp(roughness_value + anisotropy * delta, 0.0f, 1.0f);
-        closure_node.vector2_inputs["roughness"] = make_float2(
-            max(roughness_value * roughness_value, 1.0e-6f), max(bitangent * bitangent, 1.0e-6f));
-      }
-      float relative = 0.5f;
-      float min_thickness = 400.0f;
-      float max_thickness = 800.0f;
-      /* Batch 11: connected film controls. IMPL_lama_iridescence computes
-       * thinfilm_thickness = mix(bg=minFilmThickness, fg=maxFilmThickness,
-       * mix=relativeFilmThickness) and passes filmIOR straight to the
-       * dielectric's thinfilm_ior; a connected operand lowers that ND_mix_float
-       * per pixel (Principled thin-film sockets are linkable). */
-      Node thickness_mix;
-      thickness_mix.nodedef = "ND_mix_float";
-      bool thickness_linked = false;
-      for (const auto [name, destination, port] :
-           {std::tuple{"relativeFilmThickness", &relative, "mix"},
-            std::tuple{"minFilmThickness", &min_thickness, "bg"},
-            std::tuple{"maxFilmThickness", &max_thickness, "fg"}})
-      {
-        const pxr::UsdShadeInput input = closure.GetInput(pxr::TfToken(name));
-        if (input && input.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-            input.HasConnectedSource())
-        {
-          Node carrier;
-          if (!read_surface_float_input(closure,
-                                        lama_iridescence_id,
-                                        name,
-                                        graph,
-                                        &carrier,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        error_message))
-          {
-            return finish(false);
-          }
-          thickness_mix.links[port] = carrier.links.at(name);
-          thickness_linked = true;
-          continue;
-        }
-        if (input &&
-            (input.GetTypeName() != pxr::SdfValueTypeNames->Float || input.HasConnectedSource() ||
-             !input.Get(destination) || !std::isfinite(*destination)))
-        {
-          set_error(error_message,
-                    string(lama_iridescence_id) + " requires literal finite " + name);
-          return finish(false);
-        }
-        thickness_mix.inputs[port] = *destination;
-      }
-      if (thickness_linked) {
-        thickness_mix.name = unique_node_name(
-            *graph,
-            closure.GetPrim().GetName().GetString() + ".thinfilm_thickness",
-            closure.GetPath().GetString() + ".thinfilm_thickness");
-        thickness_mix.outputs["out"] = Type::Float;
-        closure_node.links["thinfilm_thickness"] = {thickness_mix.name, "out", Type::Float};
-        graph->nodes.push_back(std::move(thickness_mix));
-      }
-      else {
-        closure_node.inputs["thinfilm_thickness"] = min_thickness +
-                                                    (max_thickness - min_thickness) * relative;
-      }
-      const pxr::UsdShadeInput film_ior = closure.GetInput(pxr::TfToken("filmIOR"));
-      if (film_ior && film_ior.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-          film_ior.HasConnectedSource())
-      {
-        Node carrier;
-        if (!read_surface_float_input(closure,
-                                      lama_iridescence_id,
-                                      "filmIOR",
-                                      graph,
-                                      &carrier,
-                                      emitted_float_shaders,
-                                      emitted_color4_shaders,
-                                      error_message))
-        {
-          return finish(false);
-        }
-        closure_node.links["thinfilm_ior"] = carrier.links.at("filmIOR");
-      }
-      else if (film_ior) {
-        float value = 0.0f;
-        if (film_ior.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            film_ior.HasConnectedSource() || !film_ior.Get(&value) || !std::isfinite(value))
-        {
-          set_error(error_message,
-                    string(lama_iridescence_id) + " requires literal finite filmIOR");
-          return finish(false);
-        }
-        closure_node.inputs["thinfilm_ior"] = value;
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "roughness" && name != "anisotropy" && name != "anisotropyDirection" &&
-            name != "anisotropyRotation" && name != "relativeFilmThickness" &&
-            name != "minFilmThickness" && name != "maxFilmThickness" && name != "filmIOR")
-        {
-          set_error(error_message,
-                    string(lama_iridescence_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-    else if (closure_node.nodedef == lama_sss_id) {
-      const pxr::UsdShadeInput radius_input = closure.GetInput(pxr::TfToken("sssRadius"));
-      if (radius_input) {
-        pxr::GfVec3f value;
-        if (radius_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-            radius_input.HasConnectedSource() || !radius_input.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    string(lama_sss_id) +
-                        " requires literal finite sssRadius because its reference graph scales "
-                        "the radius");
-          return finish(false);
-        }
-        closure_node.color3_inputs["sssRadius"] = make_float3(value[0], value[1], value[2]);
-      }
-      for (const char *scaled_input : {"sssScale", "sssUnitLength"}) {
-        const pxr::UsdShadeInput input = closure.GetInput(pxr::TfToken(scaled_input));
-        if (input) {
-          float value = 0.0f;
-          if (input.GetTypeName() != pxr::SdfValueTypeNames->Float || input.HasConnectedSource() ||
-              !input.Get(&value) || !std::isfinite(value))
-          {
-            set_error(error_message,
-                      string(lama_sss_id) + " requires literal finite " + scaled_input +
-                          " because its reference graph scales the radius");
-            return finish(false);
-          }
-          closure_node.inputs[scaled_input] = value;
-        }
-      }
-      if (!read_surface_color_input(closure,
-                                    lama_sss_id,
-                                    "color",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_float_input(closure,
-                                    lama_sss_id,
-                                    "sssAnisotropy",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message) ||
-          !read_surface_vector3_input(
-              closure, lama_sss_id, "normal", graph, &closure_node, error_message) ||
-          !require_lama_default_integer_input(closure, lama_sss_id, "sssMode", 0, error_message) ||
-          !require_lama_default_float_input(closure, lama_sss_id, "sssIOR", 1.0f, error_message) ||
-          !require_lama_default_float_input(
-              closure, lama_sss_id, "sssBleed", 0.0f, error_message) ||
-          !require_lama_default_float_input(
-              closure, lama_sss_id, "sssFollowTopology", 0.0f, error_message) ||
-          !require_lama_default_integer_input(
-              closure, lama_sss_id, "sssContinuationRays", 0, error_message) ||
-          !require_lama_default_integer_input(closure, lama_sss_id, "mode", 0, error_message) ||
-          !require_lama_default_integer_input(
-              closure, lama_sss_id, "albedoInversionMethod", 0, error_message))
-      {
-        return finish(false);
-      }
-      const pxr::UsdShadeInput subset = closure.GetInput(pxr::TfToken("sssSubset"));
-      if (subset) {
-        /* Batch 14 (b11x q8): the add-on transport declares the uniform
-         * string without a value ("uniform string inputs:sssSubset"); an
-         * unvalued input IS the nodedef default "", not a non-default value. */
-        string value;
-        if (subset.GetTypeName() != pxr::SdfValueTypeNames->String ||
-            subset.HasConnectedSource() ||
-            (subset.GetAttr().HasAuthoredValue() && (!subset.Get(&value) || !value.empty())))
-        {
-          set_error(
-              error_message,
-              string(lama_sss_id) +
-                  " input 'sssSubset' has no direct Cycles equivalent for a non-default value");
-          return finish(false);
-        }
-      }
-      for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-        const string name = closure_input.GetBaseName().GetString();
-        if (name != "color" && name != "normal" && name != "sssRadius" && name != "sssScale" &&
-            name != "sssUnitLength" && name != "sssAnisotropy" && name != "sssMode" &&
-            name != "sssIOR" && name != "sssBleed" && name != "sssFollowTopology" &&
-            name != "sssSubset" && name != "sssContinuationRays" && name != "mode" &&
-            name != "albedoInversionMethod")
-        {
-          set_error(error_message,
-                    string(lama_sss_id) + " has no direct Cycles equivalent: " + name);
-          return finish(false);
-        }
-      }
-    }
-  }
-  else if (closure_node.nodedef == uniform_edf_id || closure_node.nodedef == lama_emission_id) {
-    if (!read_surface_color_input(closure,
-                                  nodedef.c_str(),
-                                  "color",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "color") {
-        set_error(error_message, nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == mix_bsdf_id || closure_node.nodedef == mix_edf_id ||
-           closure_node.nodedef == lama_mix_bsdf_id || closure_node.nodedef == lama_mix_edf_id)
-  {
-    Link bg;
-    Link fg;
-    const pxr::TfToken bg_input(closure_node.nodedef == lama_mix_bsdf_id ||
-                                        closure_node.nodedef == lama_mix_edf_id ?
-                                    "material1" :
-                                    "bg");
-    const pxr::TfToken fg_input(closure_node.nodedef == lama_mix_bsdf_id ||
-                                        closure_node.nodedef == lama_mix_edf_id ?
-                                    "material2" :
-                                    "fg");
-    if (!read_connected_surface_closure(closure.GetInput(bg_input),
-                                        expected_kind,
-                                        graph,
-                                        &bg,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message) ||
-        !read_connected_surface_closure(closure.GetInput(fg_input),
-                                        expected_kind,
-                                        graph,
-                                        &fg,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message) ||
-        !read_surface_float_input(closure,
-                                  nodedef.c_str(),
-                                  "mix",
-                                  graph,
-                                  &closure_node,
-                                  emitted_float_shaders,
-                                  emitted_color4_shaders,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    closure_node.links["bg"] = bg;
-    closure_node.links["fg"] = fg;
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "fg" && name != "bg" && name != "material1" && name != "material2" &&
-          name != "mix")
-      {
-        set_error(error_message, nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == multiply_bsdff_id ||
-           closure_node.nodedef == multiply_bsdfc_id || closure_node.nodedef == multiply_edff_id ||
-           closure_node.nodedef == multiply_edfc_id)
-  {
-    /* Scale a BSDF or EDF (per `expected_kind`, already threaded generically
-     * through this function) by a literal weight -- 'in1' is the
-     * recursively-lowered closure subgraph, 'in2' is a literal-only float
-     * (bsdfF/edfF) or literal uniform-channel color3 (bsdfC/edfC): see
-     * graph.cpp's multiply_bsdff_id/multiply_bsdfc_id and multiply_edff_id/
-     * multiply_edfc_id validate() cases for exactly why 'in2' cannot be
-     * linked or, for the color3 flavor, non-uniform -- Cycles has no
-     * per-channel closure-weighting primitive (MixClosureNode.fac is a
-     * single scalar), matching the same real limitation already documented
-     * for ND_multiply_vdfC in read_vdf_coefficients() above. */
-    const bool color_weight = closure_node.nodedef == multiply_bsdfc_id ||
-                              closure_node.nodedef == multiply_edfc_id;
-    Link in1;
-    if (!read_connected_surface_closure(closure.GetInput(pxr::TfToken("in1")),
-                                        expected_kind,
-                                        graph,
-                                        &in1,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message))
-    {
-      return finish(false);
-    }
-    closure_node.links["in1"] = in1;
-
-    const pxr::UsdShadeInput in2 = closure.GetInput(pxr::TfToken("in2"));
-    if (color_weight && closure_node.nodedef == multiply_bsdfc_id && in2 &&
-        in2.GetTypeName() == pxr::SdfValueTypeNames->Color3f && in2.HasConnectedSource())
-    {
-      /* A connected (varying) ND_multiply_bsdfC tint: graph.cpp lowers it
-       * per channel over a diffuse leaf (multiply_bsdfc_is_per_channel())
-       * and rejects any other in1 in validate(). */
-      Link tint;
-      std::unordered_set<string> active_shaders;
-      if (!read_color_output(in2,
-                             graph,
-                             &tint,
-                             &active_shaders,
-                             emitted_color4_shaders,
-                             0,
-                             error_message,
-                             emitted_float_shaders))
-      {
-        return finish(false);
-      }
-      closure_node.links["in2"] = tint;
-    }
-    else if (color_weight) {
-      if (!in2 || in2.GetTypeName() != pxr::SdfValueTypeNames->Color3f || in2.HasConnectedSource())
-      {
-        set_error(error_message,
-                  nodedef +
-                      " weight ('in2') must be a literal color3f -- a "
-                      "dynamic/graph-driven or non-uniform-only-representable closure tint is an "
-                      "explicit, unsupported boundary this pass");
-        return finish(false);
-      }
-      pxr::GfVec3f value;
-      if (!in2.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message, nodedef + " requires a finite literal 'in2'");
-        return finish(false);
-      }
-      /* ND_multiply_bsdfC: a non-uniform literal is lowered per channel
-       * (graph.cpp multiply_bsdfc_is_per_channel()); EDF tints keep the
-       * uniform-only boundary. */
-      if (closure_node.nodedef != multiply_bsdfc_id &&
-          (value[0] != value[1] || value[1] != value[2]))
-      {
-        /* Cycles has no per-channel closure-weighting primitive -- only a
-         * uniform (R==G==B) tint degenerates exactly to MixClosureNode.fac
-         * with no loss. See graph.cpp's multiply_bsdfc_id/multiply_edfc_id
-         * validate() comments for the rejected non-uniform-folding
-         * alternative and why it was not implemented. */
-        set_error(error_message,
-                  nodedef +
-                      " 'in2' must be a uniform-channel (R==G==B) color3f -- "
-                      "Cycles has no per-channel closure-weighting primitive");
-        return finish(false);
-      }
-      closure_node.color3_inputs["in2"] = make_float3(value[0], value[1], value[2]);
-    }
-    else {
-      if (!in2 || in2.GetTypeName() != pxr::SdfValueTypeNames->Float || in2.HasConnectedSource()) {
-        set_error(error_message,
-                  nodedef +
-                      " weight ('in2') must be a literal float -- a "
-                      "dynamic/graph-driven closure scaling weight is an explicit, unsupported "
-                      "boundary this pass");
-        return finish(false);
-      }
-      float value;
-      if (!in2.Get(&value) || !std::isfinite(value)) {
-        set_error(error_message, nodedef + " requires a finite literal 'in2'");
-        return finish(false);
-      }
-      closure_node.inputs["in2"] = value;
-    }
-
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "in1" && name != "in2") {
-        set_error(error_message, nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
-  }
-  else if (closure_node.nodedef == generalized_schlick_edf_id) {
-    Link base;
-    if (!read_connected_surface_closure(closure.GetInput(pxr::TfToken("base")),
-                                        expected_kind,
-                                        graph,
-                                        &base,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message))
-    {
-      return finish(false);
-    }
-    closure_node.links["base"] = base;
-
-    const auto base_is_uniform_edf = [&]() {
-      const auto base_node = std::find_if(
-          graph->nodes.begin(), graph->nodes.end(), [&](const Node &candidate) {
-            return candidate.name == base.source_node;
-          });
-      return base_node != graph->nodes.end() && base_node->nodedef == uniform_edf_id;
-    };
-    for (const char *color_name : {"color0", "color90"}) {
-      const pxr::UsdShadeInput color = closure.GetInput(pxr::TfToken(color_name));
-      if (!color) {
-        closure_node.color3_inputs[color_name] = make_float3(1.0f, 1.0f, 1.0f);
-        continue;
-      }
-      if (color.GetTypeName() == pxr::SdfValueTypeNames->Color3f && color.HasConnectedSource() &&
-          base_is_uniform_edf())
-      {
-        /* Batch 11: connected color0/color90 feed the per-shading-point
-         * Schlick mix folded into the base ND_uniform_edf emission color. */
-        if (!read_surface_color_input(closure,
-                                      nodedef.c_str(),
-                                      color_name,
-                                      graph,
-                                      &closure_node,
-                                      emitted_float_shaders,
-                                      emitted_color4_shaders,
-                                      error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      if (color.GetTypeName() != pxr::SdfValueTypeNames->Color3f || color.HasConnectedSource()) {
-        set_error(error_message,
-                  string(generalized_schlick_edf_id) + " requires literal color input '" +
-                      color_name + "' in the constant-scalar subset");
-        return finish(false);
-      }
-      pxr::GfVec3f value;
-      if (!color.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  string(generalized_schlick_edf_id) + " requires finite color input '" +
-                      color_name + "'");
-        return finish(false);
-      }
-      closure_node.color3_inputs[color_name] = make_float3(value[0], value[1], value[2]);
-    }
-    const float3 color0 = closure_node.color3_inputs.contains("color0") ?
-                              closure_node.color3_inputs.at("color0") :
-                              make_float3(-1.0f, 0.0f, 0.0f);
-    const float3 color90 = closure_node.color3_inputs.contains("color90") ?
-                               closure_node.color3_inputs.at("color90") :
-                               make_float3(-1.0f, 0.0f, 0.0f);
-    if (color0 != color90 || color0.x != color0.y || color0.y != color0.z) {
-      /* Batch 11: a directional (color0 != color90) or chromatic factor is
-       * lowered exactly onto the base ND_uniform_edf's emission color (EDFs
-       * are linear in color); other base EDFs keep the scalar subset. */
-      const auto base_node = std::find_if(
-          graph->nodes.begin(), graph->nodes.end(), [&](const Node &candidate) {
-            return candidate.name == base.source_node;
-          });
-      if (base_node == graph->nodes.end() || base_node->nodedef != uniform_edf_id) {
-        set_error(error_message,
-                  string(generalized_schlick_edf_id) +
-                      " supports a directional or chromatic factor only over ND_uniform_edf "
-                      "(other bases: color0 == color90, R==G==B)");
-        return finish(false);
-      }
-    }
-
-    const pxr::UsdShadeInput exponent = closure.GetInput(pxr::TfToken("exponent"));
-    if (exponent && exponent.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-        exponent.HasConnectedSource() && base_is_uniform_edf())
-    {
-      /* Batch 11: a connected exponent drives the per-shading-point Schlick
-       * power on the ND_uniform_edf route. */
-      if (!read_surface_float_input(closure,
-                                    nodedef.c_str(),
-                                    "exponent",
-                                    graph,
-                                    &closure_node,
-                                    emitted_float_shaders,
-                                    emitted_color4_shaders,
-                                    error_message))
-      {
-        return finish(false);
-      }
-    }
-    else if (exponent) {
-      float value = 0.0f;
-      if (exponent.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          exponent.HasConnectedSource() || !exponent.Get(&value) || !std::isfinite(value))
-      {
-        set_error(error_message,
-                  string(generalized_schlick_edf_id) +
-                      " requires literal finite exponent in the constant-scalar subset");
-        return finish(false);
-      }
-      closure_node.inputs["exponent"] = value;
-    }
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "base" && name != "color0" && name != "color90" && name != "exponent") {
-        set_error(error_message,
-                  string(generalized_schlick_edf_id) +
-                      " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
     }
   }
   else {
-    Link in1;
-    Link in2;
-    const bool lama_add = closure_node.nodedef == lama_add_bsdf_id ||
-                          closure_node.nodedef == lama_add_edf_id;
-    const pxr::TfToken in1_input(lama_add ? "material1" : "in1");
-    const pxr::TfToken in2_input(lama_add ? "material2" : "in2");
-    if (lama_add) {
-      for (const char *weight_name : {"weight1", "weight2"}) {
-        const pxr::UsdShadeInput weight = closure.GetInput(pxr::TfToken(weight_name));
-        if (!weight) {
-          closure_node.inputs[weight_name] = string(weight_name) == "weight1" ? 1.0f : 0.0f;
-          continue;
-        }
-        float value = 0.0f;
-        if (weight.GetTypeName() == pxr::SdfValueTypeNames->Float && weight.HasConnectedSource()) {
-          /* Batch 11: a connected weight drives the MixClosureNode factor
-           * per shading point (Cycles saturates the factor to [0, 1], the
-           * LamaAdd weight UI range). */
-          if (!read_surface_float_input(closure,
-                                        nodedef.c_str(),
-                                        weight_name,
-                                        graph,
-                                        &closure_node,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        error_message))
-          {
-            return finish(false);
-          }
-          continue;
-        }
-        if (weight.GetTypeName() != pxr::SdfValueTypeNames->Float || weight.HasConnectedSource() ||
-            !weight.Get(&value) || !std::isfinite(value))
-        {
-          set_error(error_message, nodedef + " requires a finite float " + weight_name);
-          return finish(false);
-        }
-        closure_node.inputs[weight_name] = value;
-      }
-    }
-    if (!read_connected_surface_closure(closure.GetInput(in1_input),
-                                        expected_kind,
-                                        graph,
-                                        &in1,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message) ||
-        !read_connected_surface_closure(closure.GetInput(in2_input),
-                                        expected_kind,
-                                        graph,
-                                        &in2,
-                                        emitted_float_shaders,
-                                        emitted_color4_shaders,
-                                        emitted_closure_shaders,
-                                        active_closure_shaders,
-                                        error_message))
-    {
-      return finish(false);
-    }
-    closure_node.links["in1"] = in1;
-    closure_node.links["in2"] = in2;
-    for (const pxr::UsdShadeInput &closure_input : closure.GetInputs()) {
-      const string name = closure_input.GetBaseName().GetString();
-      if (name != "in1" && name != "in2" && name != "material1" && name != "material2" &&
-          name != "weight1" && name != "weight2")
-      {
-        set_error(error_message, nodedef + " has no direct Cycles equivalent: " + name);
-        return finish(false);
-      }
-    }
+    set_error(error_message,
+              "ND_surface closure input has no direct Cycles equivalent: " + nodedef +
+                  " has no registered surface-closure reader");
+    return finish(false);
   }
 
   *result = {closure_node.name, "out", Type::SurfaceShader};
@@ -20335,6 +18906,129 @@ bool core_read_float_output(const pxr::UsdShadeInput &input,
 {
   return read_float_output(
       input, graph, result, active_shaders, emitted_shaders, depth, error_message);
+}
+
+bool core_read_connected_surface_closure(
+    const pxr::UsdShadeInput &input,
+    const SurfaceClosureKind expected_kind,
+    Graph *graph,
+    Link *result,
+    std::unordered_map<string, string> *emitted_float_shaders,
+    std::unordered_map<string, string> *emitted_color4_shaders,
+    std::unordered_map<string, string> *emitted_closure_shaders,
+    std::unordered_set<string> *active_closure_shaders,
+    string *error_message)
+{
+  return read_connected_surface_closure(input,
+                                        expected_kind,
+                                        graph,
+                                        result,
+                                        emitted_float_shaders,
+                                        emitted_color4_shaders,
+                                        emitted_closure_shaders,
+                                        active_closure_shaders,
+                                        error_message);
+}
+
+bool core_read_surface_float_input(const pxr::UsdShadeShader &shader,
+                                   const char *nodedef,
+                                   const char *input_name,
+                                   Graph *graph,
+                                   Node *node,
+                                   std::unordered_map<string, string> *emitted_float_shaders,
+                                   std::unordered_map<string, string> *emitted_color4_shaders,
+                                   string *error_message)
+{
+  return read_surface_float_input(shader,
+                                  nodedef,
+                                  input_name,
+                                  graph,
+                                  node,
+                                  emitted_float_shaders,
+                                  emitted_color4_shaders,
+                                  error_message);
+}
+
+bool core_read_surface_color_input(const pxr::UsdShadeShader &shader,
+                                   const char *nodedef,
+                                   const char *input_name,
+                                   Graph *graph,
+                                   Node *node,
+                                   std::unordered_map<string, string> *emitted_float_shaders,
+                                   std::unordered_map<string, string> *emitted_color4_shaders,
+                                   string *error_message)
+{
+  return read_surface_color_input(shader,
+                                  nodedef,
+                                  input_name,
+                                  graph,
+                                  node,
+                                  emitted_float_shaders,
+                                  emitted_color4_shaders,
+                                  error_message);
+}
+
+bool core_read_surface_vector3_input(const pxr::UsdShadeShader &shader,
+                                     const char *nodedef,
+                                     const char *input_name,
+                                     Graph *graph,
+                                     Node *node,
+                                     string *error_message)
+{
+  return read_surface_vector3_input(shader, nodedef, input_name, graph, node, error_message);
+}
+
+bool core_read_surface_boolean_input(const pxr::UsdShadeShader &shader,
+                                     const char *nodedef,
+                                     const char *input_name,
+                                     Node *node,
+                                     string *error_message)
+{
+  return read_surface_boolean_input(shader, nodedef, input_name, node, error_message);
+}
+
+bool core_read_surface_string_literal_input(const pxr::UsdShadeShader &shader,
+                                            const char *nodedef,
+                                            const char *input_name,
+                                            Node *node,
+                                            string *error_message)
+{
+  return read_surface_string_literal_input(shader, nodedef, input_name, node, error_message);
+}
+
+bool core_read_surface_vector2_literal_input(const pxr::UsdShadeShader &shader,
+                                             const char *nodedef,
+                                             const char *input_name,
+                                             Node *node,
+                                             string *error_message)
+{
+  return read_surface_vector2_literal_input(shader, nodedef, input_name, node, error_message);
+}
+
+bool core_read_chiang_hair_linked_roughness(const pxr::UsdShadeShader &hair,
+                                            Node *node,
+                                            string *error_message)
+{
+  return read_chiang_hair_linked_roughness(hair, node, error_message);
+}
+
+bool core_read_color_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_color4_shaders,
+                            const int depth,
+                            string *error_message,
+                            std::unordered_map<string, string> *emitted_float_shaders)
+{
+  return read_color_output(input,
+                           graph,
+                           result,
+                           active_shaders,
+                           emitted_color4_shaders,
+                           depth,
+                           error_message,
+                           emitted_float_shaders);
 }
 
 bool core_read_color_output(const pxr::UsdShadeInput &input,

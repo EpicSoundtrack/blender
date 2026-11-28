@@ -61,6 +61,9 @@ set(LIB
 if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
+    read_closures_combine.cpp
+    read_closures_lama.cpp
+    read_closures_leaf.cpp
     read_color.cpp
     read_color4.cpp
     read_conditionals.cpp

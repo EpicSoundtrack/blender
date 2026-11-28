@@ -59,6 +59,29 @@ struct ReadContext {
   const string *float_emitted_key = nullptr;
 };
 
+/* The closure-graph walker's kind gate: the one category a surface-closure
+ * operand may lower as (read_connected_surface_closure() refuses the other).
+ * Moved here from usdshade_reader.cpp with the walker's per-NodeDef dispatch;
+ * the walker spine, its membership gate surface_closure_kind() and the typed
+ * closure-input readers stay there. */
+enum class SurfaceClosureKind {
+  BSDF,
+  EDF,
+};
+
+/* State the walker hands a per-NodeDef closure handler. The handler fills
+ * `closure_node` (already named, nodedef-stamped and SurfaceShader-typed by
+ * the walker prologue); the walker's shared tail records and appends it. */
+struct SurfaceClosureContext {
+  Graph *graph;
+  SurfaceClosureKind expected_kind;
+  std::unordered_map<string, string> *emitted_float_shaders;
+  std::unordered_map<string, string> *emitted_color4_shaders;
+  std::unordered_map<string, string> *emitted_closure_shaders;
+  std::unordered_set<string> *active_closure_shaders;
+  string *error_message;
+};
+
 struct ReaderHandlers {
   /* Every member defaults to nullptr so a default-initialized instance never
    * carries an indeterminate pointer past the `handlers->read` dispatch
@@ -75,6 +98,17 @@ struct ReaderHandlers {
                Type output_type,
                const ReadContext &ctx,
                Link *result) = nullptr;
+  /* Replaces one read_connected_surface_closure() arm: parse the closure
+   * shader prim's inputs into `closure_node` (recursing through
+   * core_read_connected_surface_closure() for closure operands). The walker
+   * keeps the prologue (admission, memo, cycle guard, kind gate, node
+   * construction) and the shared record/append tail; failure routes through
+   * ctx.error_message and the walker unwinds its cycle guard. The ten typed
+   * read_*_output() chains do not dispatch this member (closure ids register
+   * with `read` null, so the chains fall through for them unchanged). */
+  bool (*read_surface_closure)(const pxr::UsdShadeShader &closure,
+                               Node &closure_node,
+                               const SurfaceClosureContext &ctx) = nullptr;
 };
 
 class ReaderRegistry {
@@ -476,6 +510,70 @@ bool core_read_constant_vector4_output(const pxr::UsdShadeShader &source,
 bool core_scalar_math_nodedef_default(const string &nodedef,
                                       const char *input_name,
                                       float *value);
+/* Closure-walker shared services (the definitions stay in
+ * usdshade_reader.cpp with the walker spine: the generic-surface/terminal
+ * readers still call them there). core_read_connected_surface_closure is the
+ * walker itself, re-entered by the combinator handlers' recursion. */
+bool core_read_connected_surface_closure(const pxr::UsdShadeInput &input,
+                                         SurfaceClosureKind expected_kind,
+                                         Graph *graph,
+                                         Link *result,
+                                         std::unordered_map<string, string> *emitted_float_shaders,
+                                         std::unordered_map<string, string> *emitted_color4_shaders,
+                                         std::unordered_map<string, string> *emitted_closure_shaders,
+                                         std::unordered_set<string> *active_closure_shaders,
+                                         string *error_message);
+bool core_read_surface_float_input(const pxr::UsdShadeShader &shader,
+                                   const char *nodedef,
+                                   const char *input_name,
+                                   Graph *graph,
+                                   Node *node,
+                                   std::unordered_map<string, string> *emitted_float_shaders,
+                                   std::unordered_map<string, string> *emitted_color4_shaders,
+                                   string *error_message);
+bool core_read_surface_color_input(const pxr::UsdShadeShader &shader,
+                                   const char *nodedef,
+                                   const char *input_name,
+                                   Graph *graph,
+                                   Node *node,
+                                   std::unordered_map<string, string> *emitted_float_shaders,
+                                   std::unordered_map<string, string> *emitted_color4_shaders,
+                                   string *error_message);
+bool core_read_surface_vector3_input(const pxr::UsdShadeShader &shader,
+                                     const char *nodedef,
+                                     const char *input_name,
+                                     Graph *graph,
+                                     Node *node,
+                                     string *error_message);
+bool core_read_surface_boolean_input(const pxr::UsdShadeShader &shader,
+                                     const char *nodedef,
+                                     const char *input_name,
+                                     Node *node,
+                                     string *error_message);
+bool core_read_surface_string_literal_input(const pxr::UsdShadeShader &shader,
+                                            const char *nodedef,
+                                            const char *input_name,
+                                            Node *node,
+                                            string *error_message);
+bool core_read_surface_vector2_literal_input(const pxr::UsdShadeShader &shader,
+                                             const char *nodedef,
+                                             const char *input_name,
+                                             Node *node,
+                                             string *error_message);
+bool core_read_chiang_hair_linked_roughness(const pxr::UsdShadeShader &hair,
+                                            Node *node,
+                                            string *error_message);
+/* The full color-chain entry with the float-memo and selected-output
+ * parameters (the closure handlers' artistic-ior/varying-tint reads use the
+ * emitted_float_shaders form). */
+bool core_read_color_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_color4_shaders,
+                            int depth,
+                            string *error_message,
+                            std::unordered_map<string, string> *emitted_float_shaders);
 
 }  // namespace materialx
 

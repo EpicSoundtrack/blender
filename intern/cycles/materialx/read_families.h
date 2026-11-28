@@ -14,6 +14,9 @@ class ReaderRegistry;
  * the mirror of nodedef_families.h. read_registry.cpp calls each exactly
  * once, in declaration order. */
 
+void register_closures_combine_reader_nodedefs(ReaderRegistry &registry);
+void register_closures_lama_reader_nodedefs(ReaderRegistry &registry);
+void register_closures_leaf_reader_nodedefs(ReaderRegistry &registry);
 void register_color_reader_nodedefs(ReaderRegistry &registry);
 void register_color4_reader_nodedefs(ReaderRegistry &registry);
 void register_conditionals_reader_nodedefs(ReaderRegistry &registry);
