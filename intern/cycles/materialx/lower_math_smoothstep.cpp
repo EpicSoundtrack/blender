@@ -689,9 +689,7 @@ bool lower_connect_math_smoothstep(const Node &node, const LowerContext &ctx)
     }
     return part;
   };
-  const char *channels2[] = {"X", "Y"};
-  const char *channels3[] = {"X", "Y", "Z"};
-  for (const char *channel : vector2 ? channels2 : channels3) {
+  for (const char *channel : {"X", "Y", "Z"}) {
     if (vector2 && channel[0] == 'Z') {
       break;
     }

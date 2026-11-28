@@ -345,11 +345,24 @@ bool core_read_float_output(const pxr::UsdShadeInput &input,
                             std::unordered_map<string, string> *emitted_color4_shaders,
                             int depth,
                             string *error_message);
+bool core_read_float_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_shaders,
+                            int depth,
+                            string *error_message);
 bool core_read_color_output(const pxr::UsdShadeInput &input,
                             Graph *graph,
                             Link *result,
                             std::unordered_set<string> *active_shaders,
                             std::unordered_map<string, string> *emitted_color4_shaders,
+                            int depth,
+                            string *error_message);
+bool core_read_color_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
                             int depth,
                             string *error_message);
 bool core_read_color4_output(const pxr::UsdShadeInput &input,
@@ -446,6 +459,23 @@ bool core_inspect_vector2_math_combine_sdk_default(const pxr::UsdShadeShader &sh
                                                    bool *use_default,
                                                    float *default_value,
                                                    string *error_message);
+bool core_inspect_convert3_sdk_default(const pxr::UsdShadeShader &shader,
+                                       const string &nodedef,
+                                       bool *is_default,
+                                       string *error_message);
+bool core_inspect_convert_vector_sdk_default(const pxr::UsdShadeShader &shader,
+                                             const string &nodedef,
+                                             bool *is_default,
+                                             string *error_message);
+bool core_read_constant_vector4_output(const pxr::UsdShadeShader &source,
+                                       pxr::GfVec4f *value,
+                                       string *error_message);
+/* The shared stdlib-defaults service (modulo/trianglewave/smoothstep/contrast
+ * arms live together); the definition stays in usdshade_reader.cpp because
+ * the staying read_float_operand service consults it for every float read. */
+bool core_scalar_math_nodedef_default(const string &nodedef,
+                                      const char *input_name,
+                                      float *value);
 
 }  // namespace materialx
 

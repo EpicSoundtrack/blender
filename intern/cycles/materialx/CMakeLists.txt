@@ -62,7 +62,11 @@ if(WITH_USD)
     read_color.cpp
     read_color4.cpp
     read_conditionals.cpp
+    read_convert.cpp
     read_geometric.cpp
+    read_math.cpp
+    read_math_integer.cpp
+    read_math_vector.cpp
   read_matrix.cpp
     read_noise.cpp
     read_ramps.cpp

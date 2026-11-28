@@ -41,6 +41,10 @@ const ReaderRegistry &reader_registry()
     register_color_reader_nodedefs(built);
     register_color4_reader_nodedefs(built);
     register_conditionals_reader_nodedefs(built);
+    register_convert_reader_nodedefs(built);
+    register_math_reader_nodedefs(built);
+    register_math_integer_reader_nodedefs(built);
+    register_math_vector_reader_nodedefs(built);
     register_matrix_reader_nodedefs(built);
     register_geometric_reader_nodedefs(built);
     register_noise_reader_nodedefs(built);

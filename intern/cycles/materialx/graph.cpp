@@ -4925,6 +4925,7 @@ bool blur_type(const string &nodedef, Type *type = nullptr)
   return true;
 }
 
+enum class VisitState {
   Visiting,
   Visited,
 };
@@ -5763,62 +5764,6 @@ bool validate(const Graph &source,
       {
         return false;
       }
-      continue;
-    }
-    if (bool scalar_edges; vector2_smoothstep_type(node.nodedef, &scalar_edges)) {
-      const bool input_value = node.vector2_inputs.find("in") != node.vector2_inputs.end();
-      const bool input_link = node.links.find("in") != node.links.end();
-      bool valid_edges = false;
-      if (scalar_edges) {
-        const auto low = node.inputs.find("low"), high = node.inputs.find("high");
-        valid_edges = low != node.inputs.end() && high != node.inputs.end() &&
-                      std::isfinite(low->second) && std::isfinite(high->second) &&
-                      low->second < high->second;
-      }
-      else {
-        const auto low = node.vector2_inputs.find("low"), high = node.vector2_inputs.find("high");
-        valid_edges = low != node.vector2_inputs.end() && high != node.vector2_inputs.end() &&
-                      std::isfinite(low->second.x) && std::isfinite(low->second.y) &&
-                      std::isfinite(high->second.x) && std::isfinite(high->second.y) &&
-                      low->second.x < high->second.x && low->second.y < high->second.y;
-      }
-      if (input_value == input_link || !valid_edges ||
-          (input_link && !validate_link(node.links.at("in"), Type::Vector2, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector2 ||
-          node.links.size() + node.vector2_inputs.size() + node.inputs.size() != 3 ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
-      continue;
-    }
-    if (bool scalar_edges; vector3_smoothstep_type(node.nodedef, &scalar_edges)) {
-      const bool input_value = node.vector3_inputs.find("in") != node.vector3_inputs.end();
-      const bool input_link = node.links.find("in") != node.links.end();
-      bool valid_edges = false;
-      if (scalar_edges) {
-        const auto low = node.inputs.find("low"), high = node.inputs.find("high");
-        valid_edges = low != node.inputs.end() && high != node.inputs.end() &&
-                      std::isfinite(low->second) && std::isfinite(high->second) &&
-                      low->second < high->second;
-      }
-      else {
-        const auto low = node.vector3_inputs.find("low"), high = node.vector3_inputs.find("high");
-        valid_edges = low != node.vector3_inputs.end() && high != node.vector3_inputs.end() &&
-                      std::isfinite(low->second.x) && std::isfinite(low->second.y) &&
-                      std::isfinite(low->second.z) && std::isfinite(high->second.x) &&
-                      std::isfinite(high->second.y) && std::isfinite(high->second.z) &&
-                      low->second.x < high->second.x && low->second.y < high->second.y &&
-                      low->second.z < high->second.z;
-      }
-      if (input_value == input_link || !valid_edges ||
-          (input_link && !validate_link(node.links.at("in"), Type::Vector3, *nodes_by_name)) ||
-          node.outputs.size() != 1 || node.outputs.at("out") != Type::Vector3 ||
-          node.links.size() + node.vector3_inputs.size() + node.inputs.size() != 3 ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-        return false;
       continue;
     }
 

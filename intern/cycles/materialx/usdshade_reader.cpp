@@ -23957,6 +23957,36 @@ bool core_inspect_vector2_math_combine_sdk_default(const pxr::UsdShadeShader &sh
       shader, nodedef, input_name, use_default, default_value, error_message);
 }
 
+bool core_inspect_convert3_sdk_default(const pxr::UsdShadeShader &shader,
+                                       const string &nodedef,
+                                       bool *is_default,
+                                       string *error_message)
+{
+  return inspect_convert3_sdk_default(shader, nodedef, is_default, error_message);
+}
+
+bool core_inspect_convert_vector_sdk_default(const pxr::UsdShadeShader &shader,
+                                             const string &nodedef,
+                                             bool *is_default,
+                                             string *error_message)
+{
+  return inspect_convert_vector_sdk_default(shader, nodedef, is_default, error_message);
+}
+
+bool core_read_constant_vector4_output(const pxr::UsdShadeShader &source,
+                                       pxr::GfVec4f *value,
+                                       string *error_message)
+{
+  return read_constant_vector4_output(source, value, error_message);
+}
+
+bool core_scalar_math_nodedef_default(const string &nodedef,
+                                      const char *input_name,
+                                      float *value)
+{
+  return scalar_math_nodedef_default(nodedef, input_name, value);
+}
+
 bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,
                                      const std::initializer_list<const char *> expected_inputs,
                                      const std::initializer_list<const char *> expected_outputs,
@@ -24371,6 +24401,18 @@ bool core_read_float_output(const pxr::UsdShadeInput &input,
                            error_message);
 }
 
+bool core_read_float_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_shaders,
+                            const int depth,
+                            string *error_message)
+{
+  return read_float_output(
+      input, graph, result, active_shaders, emitted_shaders, depth, error_message);
+}
+
 bool core_read_color_output(const pxr::UsdShadeInput &input,
                             Graph *graph,
                             Link *result,
@@ -24381,6 +24423,16 @@ bool core_read_color_output(const pxr::UsdShadeInput &input,
 {
   return read_color_output(
       input, graph, result, active_shaders, emitted_color4_shaders, depth, error_message);
+}
+
+bool core_read_color_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            const int depth,
+                            string *error_message)
+{
+  return read_color_output(input, graph, result, active_shaders, depth, error_message);
 }
 
 bool core_read_color4_output(const pxr::UsdShadeInput &input,
