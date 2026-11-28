@@ -16320,15 +16320,30 @@ ShaderOutput *lowered_output(const Link &link,
                              const unordered_map<string, const Node *> &nodes_by_name,
                              const unordered_map<string, ShaderNode *> &lowered_nodes)
 {
-  const Node &source = *nodes_by_name.at(link.source_node);
-  ShaderNode *lowered = lowered_nodes.at(link.source_node);
-  /* Registered NodeDefs resolve their outputs through the registry;
-   * unregistered ids fall through to the chains below unchanged. */
+  /* Checked prologue: either lookup missing was an unguarded `.at()` throw
+   * out of the dispatch path into the renderer (the C-13 crash class). Both
+   * states are unreachable past validate()/lower_nodes() for conforming
+   * graphs and now fail closed through the chains' trailing-nullptr
+   * convention instead. */
+  const Node *const *source_entry = ResolveContext::find(nodes_by_name, link.source_node);
+  if (source_entry == nullptr) {
+    return nullptr;
+  }
+  const Node &source = **source_entry;
+  /* Registered NodeDefs resolve their outputs through the registry BEFORE
+   * the lowered_nodes lookup below, so a family's lower_create owes no bare
+   * `node.name` emplace unless its own resolver relies on one; unregistered
+   * ids fall through to the chains below unchanged. */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->resolve_output)
   {
     return handlers->resolve_output(link, source, ResolveContext{nodes_by_name, lowered_nodes});
   }
+  ShaderNode *const *lowered_entry = ResolveContext::find(lowered_nodes, link.source_node);
+  if (lowered_entry == nullptr) {
+    return nullptr;
+  }
+  ShaderNode *lowered = *lowered_entry;
   if (is_linked_attribute_fallback(source)) {
     return lowered_nodes.at(link.source_node + ".fallback_result")
         ->output(primary_output_type(source) == Type::Float ? "Value" : "Vector");
