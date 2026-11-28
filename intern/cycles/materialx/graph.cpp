@@ -265,10 +265,7 @@ constexpr const char *remap_color4_id = "ND_remap_color4";
 constexpr const char *remap_color4fa_id = "ND_remap_color4FA";
 constexpr const char *range_color4_id = "ND_range_color4";
 constexpr const char *range_color4fa_id = "ND_range_color4FA";
-constexpr const char *contrast_float_id = "ND_contrast_float";
-constexpr const char *contrast_color3_id = "ND_contrast_color3";
 constexpr const char *contrast_color3fa_id = "ND_contrast_color3FA";
-constexpr const char *contrast_vector2_id = "ND_contrast_vector2";
 constexpr const char *contrast_vector2fa_id = "ND_contrast_vector2FA";
 constexpr const char *contrast_vector3_id = "ND_contrast_vector3";
 constexpr const char *contrast_vector3fa_id = "ND_contrast_vector3FA";
@@ -328,34 +325,19 @@ constexpr const char *fractal3d_color4fa_id = "ND_fractal3d_color4FA";
  * nodegraphs in terms of max/power, transformmatrix, and the piecewise sRGB
  * EOTF. Color4 siblings convert RGB through the matching color3 transform
  * and pass alpha through unchanged. */
-constexpr const char *g18_rec709_to_lin_rec709_color3_id = "ND_g18_rec709_to_lin_rec709_color3";
 constexpr const char *g18_rec709_to_lin_rec709_color4_id = "ND_g18_rec709_to_lin_rec709_color4";
-constexpr const char *g22_rec709_to_lin_rec709_color3_id = "ND_g22_rec709_to_lin_rec709_color3";
 constexpr const char *g22_rec709_to_lin_rec709_color4_id = "ND_g22_rec709_to_lin_rec709_color4";
-constexpr const char *rec709_display_to_lin_rec709_color3_id =
-    "ND_rec709_display_to_lin_rec709_color3";
 constexpr const char *rec709_display_to_lin_rec709_color4_id =
     "ND_rec709_display_to_lin_rec709_color4";
-constexpr const char *acescg_to_lin_rec709_color3_id = "ND_acescg_to_lin_rec709_color3";
 constexpr const char *acescg_to_lin_rec709_color4_id = "ND_acescg_to_lin_rec709_color4";
-constexpr const char *g22_ap1_to_lin_rec709_color3_id = "ND_g22_ap1_to_lin_rec709_color3";
 constexpr const char *g22_ap1_to_lin_rec709_color4_id = "ND_g22_ap1_to_lin_rec709_color4";
-constexpr const char *srgb_texture_to_lin_rec709_color3_id =
-    "ND_srgb_texture_to_lin_rec709_color3";
 constexpr const char *srgb_texture_to_lin_rec709_color4_id =
     "ND_srgb_texture_to_lin_rec709_color4";
-constexpr const char *lin_adobergb_to_lin_rec709_color3_id =
-    "ND_lin_adobergb_to_lin_rec709_color3";
 constexpr const char *lin_adobergb_to_lin_rec709_color4_id =
     "ND_lin_adobergb_to_lin_rec709_color4";
-constexpr const char *adobergb_to_lin_rec709_color3_id = "ND_adobergb_to_lin_rec709_color3";
 constexpr const char *adobergb_to_lin_rec709_color4_id = "ND_adobergb_to_lin_rec709_color4";
-constexpr const char *srgb_displayp3_to_lin_rec709_color3_id =
-    "ND_srgb_displayp3_to_lin_rec709_color3";
 constexpr const char *srgb_displayp3_to_lin_rec709_color4_id =
     "ND_srgb_displayp3_to_lin_rec709_color4";
-constexpr const char *lin_displayp3_to_lin_rec709_color3_id =
-    "ND_lin_displayp3_to_lin_rec709_color3";
 constexpr const char *lin_displayp3_to_lin_rec709_color4_id =
     "ND_lin_displayp3_to_lin_rec709_color4";
 /* MaterialX application nodes expose host timeline values. Frame maps directly
@@ -371,9 +353,7 @@ constexpr const char *time_float_id = "ND_time_float";
  * and reuses the same graph. */
 constexpr const char *randomcolor_float_id = "ND_randomcolor_float";
 constexpr const char *randomcolor_integer_id = "ND_randomcolor_integer";
-constexpr const char *rgbtohsv_color3_id = "ND_rgbtohsv_color3";
 constexpr const char *rgbtohsv_color4_id = "ND_rgbtohsv_color4";
-constexpr const char *hsvtorgb_color3_id = "ND_hsvtorgb_color3";
 constexpr const char *hsvtorgb_color4_id = "ND_hsvtorgb_color4";
 constexpr const char *remap_vector2_id = "ND_remap_vector2";
 constexpr const char *range_vector2_id = "ND_range_vector2";
@@ -387,21 +367,17 @@ constexpr const char *clamp_vector2_id = "ND_clamp_vector2";
 constexpr const char *clamp_vector2fa_id = "ND_clamp_vector2FA";
 constexpr const char *clamp_vector3_id = "ND_clamp_vector3";
 constexpr const char *clamp_vector3fa_id = "ND_clamp_vector3FA";
-constexpr const char *luminance_color3_id = "ND_luminance_color3";
 /* MaterialX stdlib_defs.mtlx declares ND_luminance_color4 in nodegroup="adjustment";
  * genglsl/stdlib mx_luminance_color4 computes vec4(vec3(dot(in.rgb, coeffs)), in.a). */
 constexpr const char *luminance_color4_id = "ND_luminance_color4";
 /* MaterialX stdlib_defs.mtlx saturate nodes mix the grayscale luminance of
  * `in` toward the original color by scalar `amount`; color4 preserves alpha. */
-constexpr const char *saturate_color3_id = "ND_saturate_color3";
 constexpr const char *saturate_color4_id = "ND_saturate_color4";
 /* MaterialX hsvadjust converts RGB to HSV, adds amount.x to hue, multiplies
  * saturation/value by amount.yz, then converts back to RGB. */
-constexpr const char *hsvadjust_color3_id = "ND_hsvadjust_color3";
 constexpr const char *hsvadjust_color4_id = "ND_hsvadjust_color4";
 /* MaterialX colorcorrect is the stdlib adjustment macro: hue rotation,
  * saturation, gamma, lift/gain, contrast, and exposure. Color4 preserves alpha. */
-constexpr const char *colorcorrect_color3_id = "ND_colorcorrect_color3";
 constexpr const char *colorcorrect_color4_id = "ND_colorcorrect_color4";
 constexpr const char *convert_float_color3_id = "ND_convert_float_color3";
 constexpr const char *convert_color3_vector3_id = "ND_convert_color3_vector3";
@@ -5268,21 +5244,14 @@ bool smoothstep_uses_scalar_edges(const string &nodedef)
          nodedef == smoothstep_vector4_fa_id;
 }
 
-bool is_contrast_float(const string &nodedef)
-{
-  return nodedef == contrast_float_id;
-}
-
-bool is_contrast_color3(const string &nodedef)
-{
-  return nodedef == contrast_color3_id || nodedef == contrast_color3fa_id;
-}
-
-bool is_contrast_vector2(const string &nodedef)
-{
-  return nodedef == contrast_vector2_id || nodedef == contrast_vector2fa_id;
-}
-
+/* The contrast family lowers in lower_color_transform.cpp. These predicates
+ * stay behind (that file carries its own copies) because shared checks
+ * inspect NEIGHBOR nodes of any nodedef through them: the normalmap validate
+ * allowed-source list (is_contrast_vector3), the convert_color4_vector2/3 and
+ * extract_vector4 neighbor source checks and the vector4 literal-payload
+ * admission list (is_contrast_vector4), and the staying color4-sidecar
+ * contrast_color4 branches (is_contrast_color4,
+ * contrast_uses_scalar_parameters). */
 bool is_contrast_vector3(const string &nodedef)
 {
   return nodedef == contrast_vector3_id || nodedef == contrast_vector3fa_id;
@@ -5349,11 +5318,11 @@ bool is_linear_range_scalar_bounds(const string &nodedef)
          nodedef == remap_vector4fa_id || nodedef == range_vector4fa_id;
 }
 
-bool is_luminance_color3(const string &nodedef)
-{
-  return nodedef == luminance_color3_id;
-}
-
+/* The color-operation family lowers in lower_color.cpp and the colorspace
+ * transforms in lower_color_transform.cpp (each carries its own copies).
+ * These predicates stay behind because the float4 literal-payload admission
+ * allow-list inspects nodes of any nodedef through them before the registry
+ * hook. */
 bool is_color4_rgb_hsv_conversion(const string &nodedef)
 {
   return nodedef == rgbtohsv_color4_id || nodedef == hsvtorgb_color4_id;
@@ -5362,34 +5331,6 @@ bool is_color4_rgb_hsv_conversion(const string &nodedef)
 bool is_luminance_color4(const string &nodedef)
 {
   return nodedef == luminance_color4_id;
-}
-
-bool is_saturate(const string &nodedef)
-{
-  return nodedef == saturate_color3_id || nodedef == saturate_color4_id;
-}
-
-bool is_hsvadjust(const string &nodedef)
-{
-  return nodedef == hsvadjust_color3_id || nodedef == hsvadjust_color4_id;
-}
-
-bool is_colorcorrect(const string &nodedef)
-{
-  return nodedef == colorcorrect_color3_id || nodedef == colorcorrect_color4_id;
-}
-
-bool colortransform_is_color3(const string &nodedef)
-{
-  return nodedef == g18_rec709_to_lin_rec709_color3_id ||
-         nodedef == g22_rec709_to_lin_rec709_color3_id ||
-         nodedef == rec709_display_to_lin_rec709_color3_id ||
-         nodedef == acescg_to_lin_rec709_color3_id || nodedef == g22_ap1_to_lin_rec709_color3_id ||
-         nodedef == srgb_texture_to_lin_rec709_color3_id ||
-         nodedef == lin_adobergb_to_lin_rec709_color3_id ||
-         nodedef == adobergb_to_lin_rec709_color3_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color3_id ||
-         nodedef == lin_displayp3_to_lin_rec709_color3_id;
 }
 
 bool colortransform_is_color4(const string &nodedef)
@@ -5403,84 +5344,6 @@ bool colortransform_is_color4(const string &nodedef)
          nodedef == adobergb_to_lin_rec709_color4_id ||
          nodedef == srgb_displayp3_to_lin_rec709_color4_id ||
          nodedef == lin_displayp3_to_lin_rec709_color4_id;
-}
-
-bool colortransform_gamma(const string &nodedef, float *gamma)
-{
-  if (nodedef == g18_rec709_to_lin_rec709_color3_id ||
-      nodedef == g18_rec709_to_lin_rec709_color4_id)
-  {
-    *gamma = 1.8f;
-    return true;
-  }
-  if (nodedef == g22_rec709_to_lin_rec709_color3_id ||
-      nodedef == g22_rec709_to_lin_rec709_color4_id ||
-      nodedef == g22_ap1_to_lin_rec709_color3_id || nodedef == g22_ap1_to_lin_rec709_color4_id)
-  {
-    *gamma = 2.2f;
-    return true;
-  }
-  if (nodedef == rec709_display_to_lin_rec709_color3_id ||
-      nodedef == rec709_display_to_lin_rec709_color4_id)
-  {
-    *gamma = 2.4f;
-    return true;
-  }
-  if (nodedef == adobergb_to_lin_rec709_color3_id || nodedef == adobergb_to_lin_rec709_color4_id) {
-    *gamma = 563.0f / 256.0f;
-    return true;
-  }
-  return false;
-}
-
-bool colortransform_matrix(const string &nodedef, float3 *row0, float3 *row1, float3 *row2)
-{
-  if (nodedef == acescg_to_lin_rec709_color3_id || nodedef == acescg_to_lin_rec709_color4_id ||
-      nodedef == g22_ap1_to_lin_rec709_color3_id || nodedef == g22_ap1_to_lin_rec709_color4_id)
-  {
-    *row0 = make_float3(1.705050992658f, -0.130256417507f, -0.024003356805f);
-    *row1 = make_float3(-0.621792120657f, 1.140804736575f, -0.128968976065f);
-    *row2 = make_float3(-0.083258872001f, -0.010548319068f, 1.15297233287f);
-    return true;
-  }
-  if (nodedef == lin_adobergb_to_lin_rec709_color3_id ||
-      nodedef == lin_adobergb_to_lin_rec709_color4_id ||
-      nodedef == adobergb_to_lin_rec709_color3_id || nodedef == adobergb_to_lin_rec709_color4_id)
-  {
-    *row0 = make_float3(1.39835574e+00f, -2.50233861e-16f, 2.77555756e-17f);
-    *row1 = make_float3(-3.98355744e-01f, 1.00000000e+00f, -4.29289893e-02f);
-    *row2 = make_float3(0.00000000e+00f, 0.00000000e+00f, 1.04292899e+00f);
-    return true;
-  }
-  if (nodedef == srgb_displayp3_to_lin_rec709_color3_id ||
-      nodedef == srgb_displayp3_to_lin_rec709_color4_id ||
-      nodedef == lin_displayp3_to_lin_rec709_color3_id ||
-      nodedef == lin_displayp3_to_lin_rec709_color4_id)
-  {
-    *row0 = make_float3(1.22493029f, -0.04205868f, -0.01964128f);
-    *row1 = make_float3(-0.22492968f, 1.04205894f, -0.07864794f);
-    *row2 = make_float3(0.00000006f, -0.00000001f, 1.09828925f);
-    return true;
-  }
-  return false;
-}
-
-bool colortransform_uses_srgb_eotf(const string &nodedef)
-{
-  return nodedef == srgb_texture_to_lin_rec709_color3_id ||
-         nodedef == srgb_texture_to_lin_rec709_color4_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color3_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color4_id;
-}
-
-bool colortransform_applies_matrix_after_gamma_or_srgb(const string &nodedef)
-{
-  return nodedef == g22_ap1_to_lin_rec709_color3_id ||
-         nodedef == g22_ap1_to_lin_rec709_color4_id ||
-         nodedef == adobergb_to_lin_rec709_color3_id ||
-         nodedef == adobergb_to_lin_rec709_color4_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color3_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color4_id;
 }
 
 bool is_space_transform(const string &nodedef)
@@ -7103,27 +6966,6 @@ bool validate(const Graph &source,
       }
       continue;
     }
-    if (is_premult_unpremult_color4(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const auto input = node.links.find("in");
-      const auto literal = node.float4_inputs.find("in");
-      if ((input == node.links.end()) == (literal == node.float4_inputs.end()) ||
-          (input != node.links.end() &&
-           !validate_link(input->second, Type::Color4, *nodes_by_name)) ||
-          (literal != node.float4_inputs.end() && !finite_value(literal->second)) ||
-          node.links.size() != size_t(input != node.links.end()) ||
-          node.float4_inputs.size() != size_t(literal != node.float4_inputs.end()) ||
-          output == node.outputs.end() || output->second != Type::Color4 ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
     if (is_inside_outside(node.nodedef)) {
       const Type value_type = inside_outside_type(node.nodedef);
       const auto output = node.outputs.find("out");
@@ -7496,82 +7338,8 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == rgbtohsv_color3_id || node.nodedef == hsvtorgb_color3_id) {
-      const auto input = node.color3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      if ((input == node.color3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.color3_inputs.end() && !finite_float3(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color3, *nodes_by_name)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          node.color3_inputs.size() != (input == node.color3_inputs.end() ? 0 : 1) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Color3 ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_color4_rgb_hsv_conversion(node.nodedef)) {
-      const auto input = node.float4_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      if ((input == node.float4_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.float4_inputs.end() && !color4_has_finite_components(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color4, *nodes_by_name)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          node.float4_inputs.size() != (input == node.float4_inputs.end() ? 0 : 1) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Color4 || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (colortransform_is_color3(node.nodedef) || colortransform_is_color4(node.nodedef)) {
-      const bool color4 = colortransform_is_color4(node.nodedef);
-      const auto input_link = node.links.find("in");
-      const auto input_color3 = node.color3_inputs.find("in");
-      const auto input_color4 = node.float4_inputs.find("in");
-      const auto output = node.outputs.find("out");
-      if ((input_link == node.links.end()) == (color4 ?
-                                                   input_color4 == node.float4_inputs.end() :
-                                                   input_color3 == node.color3_inputs.end()) ||
-          (input_link != node.links.end() && !validate_link(input_link->second,
-                                                            color4 ? Type::Color4 : Type::Color3,
-                                                            *nodes_by_name)) ||
-          (!color4 && input_color3 != node.color3_inputs.end() &&
-           !finite_float3(input_color3->second)) ||
-          (color4 && input_color4 != node.float4_inputs.end() &&
-           !color4_has_finite_components(input_color4->second)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          node.color3_inputs.size() !=
-              size_t(!color4 && input_color3 != node.color3_inputs.end()) ||
-          node.float4_inputs.size() !=
-              size_t(color4 && input_color4 != node.float4_inputs.end()) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() ||
-          output->second != (color4 ? Type::Color4 : Type::Color3) || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
       const Type input_type = node.nodedef == randomcolor_float_id ? Type::Float : Type::Integer;
@@ -7693,27 +7461,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_contrast_float(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const auto valid_operand = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal == node.inputs.end() || std::isfinite(literal->second)) &&
-               (link == node.links.end() ||
-                validate_finite_float_link(link->second, *nodes_by_name));
-      };
-      if (!valid_operand("in") || !valid_operand("pivot") || !valid_operand("amount") ||
-          node.inputs.size() + node.links.size() != 3 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Float || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_linear_range_float(node.nodedef)) {
       const auto input = node.inputs.find("in");
@@ -7809,41 +7556,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_contrast_color3(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      const auto input = node.color3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const bool has_pivot = scalar_parameters ? node.inputs.contains("pivot") :
-                                                 node.color3_inputs.contains("pivot");
-      const bool has_amount = scalar_parameters ? node.inputs.contains("amount") :
-                                                  node.color3_inputs.contains("amount");
-      const auto finite_color = [](const float3 &value) {
-        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-      };
-      if ((input == node.color3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.color3_inputs.end() && !finite_color(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color3, *nodes_by_name)) ||
-          !has_pivot || !has_amount ||
-          (scalar_parameters && (!std::isfinite(node.inputs.at("pivot")) ||
-                                 !std::isfinite(node.inputs.at("amount")))) ||
-          (!scalar_parameters && (!finite_color(node.color3_inputs.at("pivot")) ||
-                                  !finite_color(node.color3_inputs.at("amount")))) ||
-          node.inputs.size() != (scalar_parameters ? 2 : 0) ||
-          node.color3_inputs.size() != (scalar_parameters ?
-                                            (input == node.color3_inputs.end() ? 0 : 1) :
-                                            (input == node.color3_inputs.end() ? 2 : 3)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Color3 || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_contrast_color4(node.nodedef)) {
       const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
@@ -7881,40 +7593,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_contrast_vector4(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      const auto input = node.vector4_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const bool has_pivot = scalar_parameters ? node.inputs.contains("pivot") :
-                                                 node.vector4_inputs.contains("pivot");
-      const bool has_amount = scalar_parameters ? node.inputs.contains("amount") :
-                                                  node.vector4_inputs.contains("amount");
-      if ((input == node.vector4_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector4_inputs.end() && !finite_value(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector4, *nodes_by_name)) ||
-          !has_pivot || !has_amount ||
-          (scalar_parameters && (!std::isfinite(node.inputs.at("pivot")) ||
-                                 !std::isfinite(node.inputs.at("amount")))) ||
-          (!scalar_parameters && (!finite_value(node.vector4_inputs.at("pivot")) ||
-                                  !finite_value(node.vector4_inputs.at("amount")))) ||
-          node.inputs.size() != (scalar_parameters ? 2 : 0) ||
-          node.vector4_inputs.size() != (scalar_parameters ?
-                                             (input == node.vector4_inputs.end() ? 0 : 1) :
-                                             (input == node.vector4_inputs.end() ? 2 : 3)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Vector4 ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (is_linear_range_color3(node.nodedef)) {
       const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
@@ -8029,97 +7707,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_luminance_color3(node.nodedef) || is_luminance_color4(node.nodedef) ||
-        is_saturate(node.nodedef) || is_hsvadjust(node.nodedef))
-    {
-      const bool color4 = is_luminance_color4(node.nodedef) ||
-                          node.nodedef == saturate_color4_id ||
-                          node.nodedef == hsvadjust_color4_id;
-      const bool saturate = is_saturate(node.nodedef);
-      const bool hsvadjust = is_hsvadjust(node.nodedef);
-      const bool input_literal = color4 ? node.float4_inputs.contains("in") :
-                                          node.color3_inputs.contains("in");
-      const auto input_link = node.links.find("in");
-      const auto coefficients = node.color3_inputs.find("lumacoeffs");
-      const auto amount = node.inputs.find("amount");
-      const auto amount_vector = node.vector3_inputs.find("amount");
-      /* Batch 38: hsvadjust 'amount' may be a connected vector3. */
-      const auto amount_link = node.links.find("amount");
-      const bool amount_linked = hsvadjust && amount_link != node.links.end();
-      const auto output = node.outputs.find("out");
-      if (input_literal == (input_link != node.links.end()) ||
-          (amount_linked &&
-           (amount_vector != node.vector3_inputs.end() ||
-            !validate_link(amount_link->second, Type::Vector3, *nodes_by_name))) ||
-          (input_link != node.links.end() && !validate_link(input_link->second,
-                                                            color4 ? Type::Color4 : Type::Color3,
-                                                            *nodes_by_name)) ||
-          (!hsvadjust &&
-           (coefficients == node.color3_inputs.end() || !std::isfinite(coefficients->second.x) ||
-            !std::isfinite(coefficients->second.y) || !std::isfinite(coefficients->second.z))) ||
-          (saturate && (amount == node.inputs.end() || !std::isfinite(amount->second))) ||
-          (hsvadjust && !amount_linked &&
-           (amount_vector == node.vector3_inputs.end() || !finite_value(amount_vector->second))) ||
-          (color4 && input_literal &&
-           !color4_has_finite_components(node.float4_inputs.at("in"))) ||
-          (!color4 && input_literal && !finite_value(node.color3_inputs.at("in"))) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) + size_t(amount_linked) ||
-          node.color3_inputs.size() != (hsvadjust ? size_t(!color4 && input_literal) :
-                                                    1 + size_t(!color4 && input_literal)) ||
-          node.float4_inputs.size() != size_t(color4 && input_literal) ||
-          node.inputs.size() != size_t(saturate) || !node.int_inputs.empty() ||
-          !node.vector2_inputs.empty() ||
-          node.vector3_inputs.size() != size_t(hsvadjust && !amount_linked) ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != (color4 ? Type::Color4 : Type::Color3) || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_colorcorrect(node.nodedef)) {
-      const bool color4 = node.nodedef == colorcorrect_color4_id;
-      const bool input_literal = color4 ? node.float4_inputs.contains("in") :
-                                          node.color3_inputs.contains("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      for (const char *name :
-           {"hue", "saturation", "gamma", "lift", "gain", "contrast", "contrastpivot", "exposure"})
-      {
-        const auto value = node.inputs.find(name);
-        if (value == node.inputs.end() || !std::isfinite(value->second)) {
-          return false;
-        }
-      }
-      /* gamma was pinned to 1 here as well as in the reader. lower() already
-       * builds GammaNode with set_gamma(1/gamma), so any finite non-zero value
-       * works; only zero is undefined. */
-      if (!std::isfinite(node.inputs.at("gamma")) || node.inputs.at("gamma") == 0.0f ||
-          input_literal == (input_link != node.links.end()) ||
-          (input_link != node.links.end() && !validate_link(input_link->second,
-                                                            color4 ? Type::Color4 : Type::Color3,
-                                                            *nodes_by_name)) ||
-          (color4 && input_literal &&
-           !color4_has_finite_components(node.float4_inputs.at("in"))) ||
-          (!color4 && input_literal && !finite_value(node.color3_inputs.at("in"))) ||
-          node.inputs.size() != 8 ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          node.color3_inputs.size() != size_t(!color4 && input_literal) ||
-          node.float4_inputs.size() != size_t(color4 && input_literal) ||
-          !node.int_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() ||
-          output->second != (color4 ? Type::Color4 : Type::Color3) || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == constant_float_id) {
       const auto value = node.inputs.find("value");
@@ -8714,40 +8302,6 @@ bool validate(const Graph &source,
         return false;
       continue;
     }
-    if (is_contrast_vector2(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      const auto input = node.vector2_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto finite_vector2 = [](const float2 &value) {
-        return std::isfinite(value.x) && std::isfinite(value.y);
-      };
-      if ((input == node.vector2_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector2_inputs.end() && !finite_vector2(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector2, *nodes_by_name)) ||
-          (scalar_parameters ?
-               (!node.inputs.contains("pivot") || !node.inputs.contains("amount") ||
-                !std::isfinite(node.inputs.at("pivot")) ||
-                !std::isfinite(node.inputs.at("amount"))) :
-               (!node.vector2_inputs.contains("pivot") ||
-                !node.vector2_inputs.contains("amount") ||
-                !finite_vector2(node.vector2_inputs.at("pivot")) ||
-                !finite_vector2(node.vector2_inputs.at("amount")))) ||
-          node.inputs.size() != (scalar_parameters ? 2 : 0) ||
-          node.vector2_inputs.size() != (scalar_parameters ?
-                                             (input == node.vector2_inputs.end() ? 0 : 1) :
-                                             (input == node.vector2_inputs.end() ? 2 : 3)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Vector2 || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == remap_vector2_id || node.nodedef == remap_vector2fa_id ||
         node.nodedef == remap_vector3_id || node.nodedef == remap_vector3fa_id)
@@ -8867,40 +8421,6 @@ bool validate(const Graph &source,
         }
       }
       else if (!node.int_inputs.empty()) {
-        return false;
-      }
-      continue;
-    }
-    if (is_contrast_vector3(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      const auto input = node.vector3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto finite_vector3 = [](const float3 &value) {
-        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-      };
-      if ((input == node.vector3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector3_inputs.end() && !finite_vector3(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector3, *nodes_by_name)) ||
-          (scalar_parameters ?
-               (!node.inputs.contains("pivot") || !node.inputs.contains("amount") ||
-                !std::isfinite(node.inputs.at("pivot")) ||
-                !std::isfinite(node.inputs.at("amount"))) :
-               (!node.vector3_inputs.contains("pivot") ||
-                !node.vector3_inputs.contains("amount") ||
-                !finite_vector3(node.vector3_inputs.at("pivot")) ||
-                !finite_vector3(node.vector3_inputs.at("amount")))) ||
-          node.inputs.size() != (scalar_parameters ? 2 : 0) ||
-          node.vector3_inputs.size() != (scalar_parameters ?
-                                             (input == node.vector3_inputs.end() ? 0 : 1) :
-                                             (input == node.vector3_inputs.end() ? 2 : 3)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Vector3 || node.outputs.size() != 1)
-      {
         return false;
       }
       continue;
@@ -13535,9 +13055,6 @@ ShaderOutput *lowered_output(const Link &link,
     return lowered->output(channels[source.int_inputs.at("index")]);
   }
   if (link.type == Type::Color3) {
-    if (source.nodedef == saturate_color3_id) {
-      return lowered->output("Result");
-    }
     if (source.nodedef == convert_color4_color3_id) {
       if (const auto input = source.links.find("in"); input != source.links.end()) {
         return lowered_output(input->second, nodes_by_name, lowered_nodes);
@@ -13617,9 +13134,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (vector2_smoothstep_type(source.nodedef, nullptr)) {
       return lowered->output("Vector");
     }
-    if (is_contrast_vector2(source.nodedef)) {
-      return lowered->output("Vector");
-    }
     return lowered->output("Vector");
   }
   if (link.type == Type::Vector3) {
@@ -13662,7 +13176,7 @@ ShaderOutput *lowered_output(const Link &link,
         vector3_invert_type(source.nodedef, nullptr) ||
         vector3_smoothstep_type(source.nodedef, nullptr) || is_smoothstep_color3(source.nodedef) ||
         source.nodedef == clamp_vector3_id || source.nodedef == clamp_vector3fa_id ||
-        source.nodedef == convert_color4_vector3_id || is_contrast_vector3(source.nodedef) ||
+        source.nodedef == convert_color4_vector3_id ||
         is_linear_range_vector3(source.nodedef) || is_transformmatrix_vector3(source.nodedef) ||
         source.nodedef == rotate3d_vector3_id)
     {
@@ -13688,7 +13202,7 @@ ShaderOutput *lowered_output(const Link &link,
     if (color4_blend_type(source.nodedef, nullptr)) {
       return lowered->output("Result");
     }
-    if (source.nodedef == constant_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
+    if (source.nodedef == constant_color4_id ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()) ||
         source.nodedef == convert_float_color4_id || source.nodedef == convert_boolean_color4_id ||
         source.nodedef == convert_integer_color4_id ||
@@ -13703,17 +13217,13 @@ ShaderOutput *lowered_output(const Link &link,
          boolean_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
         (is_integer_predicate_conditional(source.nodedef) &&
          integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
-        is_contrast_color4(source.nodedef) || is_luminance_color4(source.nodedef) ||
-        source.nodedef == hsvadjust_color4_id || source.nodedef == colorcorrect_color4_id ||
-        is_premult_unpremult_color4(source.nodedef) || source.nodedef == inside_color4_id ||
+        is_contrast_color4(source.nodedef) ||
+        source.nodedef == inside_color4_id ||
         source.nodedef == outside_color4_id || is_color4_alpha_composite(source.nodedef) ||
         color4_blend_type(source.nodedef, nullptr) || source.nodedef == mix_color4_id ||
-        source.nodedef == mix_color4_color4_id || colortransform_is_color4(source.nodedef))
+        source.nodedef == mix_color4_color4_id)
     {
       return lowered->output("Color");
-    }
-    if (source.nodedef == saturate_color4_id) {
-      return lowered->output("Result");
     }
   }
   if (link.type == Type::Vector4) {
@@ -13743,7 +13253,7 @@ ShaderOutput *lowered_output(const Link &link,
         source.nodedef == convert_float_vector4_id ||
         source.nodedef == convert_boolean_vector4_id ||
         source.nodedef == convert_integer_vector4_id || is_vector4_combine(source.nodedef) ||
-        is_contrast_vector4(source.nodedef) || is_vector4_math_or_clamp(source.nodedef) ||
+        is_vector4_math_or_clamp(source.nodedef) ||
         source.nodedef == normalize_vector4_id ||
         vector4_smoothstep_type(source.nodedef, nullptr) || is_mix(source.nodedef) ||
         is_linear_range_vector4(source.nodedef) || is_transformmatrix_vector4(source.nodedef) ||
@@ -13830,8 +13340,8 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
    * the registry; every other id falls through to the chain below
    * unchanged. A registering family must verify that no branch above its
    * old position in this chain can match its ids (verified for triplanar,
-   * the geometric family and the textures family: every earlier branch
-   * gates on explicit ids outside the registering family). */
+   * the geometric, textures and color families: every earlier branch gates
+   * on explicit ids or predicates outside the registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_color4_alpha)
   {
@@ -13923,11 +13433,7 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
        boolean_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
       (is_integer_predicate_conditional(source.nodedef) &&
        integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
-      source.nodedef == inside_color4_id || source.nodedef == outside_color4_id ||
-      is_premult_unpremult_color4(source.nodedef) || colortransform_is_color4(source.nodedef) ||
-      source.nodedef == saturate_color4_id || source.nodedef == hsvadjust_color4_id ||
-      source.nodedef == colorcorrect_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
-      is_luminance_color4(source.nodedef))
+      source.nodedef == inside_color4_id || source.nodedef == outside_color4_id)
   {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
@@ -13942,11 +13448,12 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   /* Registered NodeDefs with the sidecar hook resolve their W through the
    * registry; every other id falls through to the chain below unchanged.
    * A registering family must verify that no branch above its old position
- * in this chain can match its ids (verified for triplanar, the geometric
- * family and the textures family: every earlier branch gates on explicit
- * ids outside the registering family; the trailing noise-named "vector4"
- * substring catch-all below can also name the REGISTERED image/tiledimage
- * vector4 ids, which resolve through the hook above and never reach it). */
+ * in this chain can match its ids (verified for triplanar, the geometric,
+ * textures and color families: every earlier branch gates on explicit ids
+ * or predicates outside the registering family; the trailing noise-named
+ * "vector4" substring catch-all below can also name the REGISTERED
+ * image/tiledimage vector4 ids, which resolve through the hook above and
+ * never reach it). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_vector4_w)
   {
@@ -13989,7 +13496,6 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
        * the noise family moved: a literal ND_dot_vector4 resolves its W only
        * through this term. */
       native_noise_or_fractal_output_type(source.nodedef) == Type::Vector4 ||
-      is_contrast_vector4(source.nodedef) ||
       is_mix(source.nodedef) || is_transformmatrix_vector4(source.nodedef))
   {
     return lowered_nodes.at(link.source_node + ".W")->output("Value");
@@ -15915,163 +15421,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, mix);
       continue;
     }
-    if (colortransform_is_color3(node.nodedef) || colortransform_is_color4(node.nodedef)) {
-      const bool color4 = colortransform_is_color4(node.nodedef);
-      SeparateColorNode *input = graph->create_node<SeparateColorNode>();
-      input->name = node.name + ".input";
-      input->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (color4) {
-        if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-          input->set_color(make_float3(value->second.x, value->second.y, value->second.z));
-        }
-        MathNode *alpha = graph->create_node<MathNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_math_type(NODE_MATH_ADD);
-        alpha->set_value2(0.0f);
-        if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-          alpha->set_value1(value->second.w);
-        }
-        lowered_nodes.emplace(alpha->name, alpha);
-      }
-      else if (const auto value = node.color3_inputs.find("in"); value != node.color3_inputs.end())
-      {
-        input->set_color(value->second);
-      }
-      lowered_nodes.emplace(input->name, input);
-
-      const auto make_math = [&](const string &suffix, const NodeMathType type) {
-        MathNode *math = graph->create_node<MathNode>();
-        math->name = node.name + suffix;
-        math->set_math_type(type);
-        lowered_nodes.emplace(math->name, math);
-        return math;
-      };
-
-      float gamma = 1.0f;
-      const bool has_gamma = colortransform_gamma(node.nodedef, &gamma);
-      const bool has_srgb = colortransform_uses_srgb_eotf(node.nodedef);
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        const string prefix = string(".") + channel;
-        if (has_srgb) {
-          MathNode *condition = make_math(prefix + ".srgb.condition", NODE_MATH_GREATER_THAN);
-          condition->set_value2(0.04045f);
-          MathNode *lin = make_math(prefix + ".srgb.linear", NODE_MATH_DIVIDE);
-          lin->set_value2(12.92f);
-          MathNode *bias = make_math(prefix + ".srgb.bias", NODE_MATH_ADD);
-          bias->set_value2(0.055f);
-          MathNode *maximum = make_math(prefix + ".srgb.max", NODE_MATH_MAXIMUM);
-          maximum->set_value2(0.0f);
-          MathNode *scale = make_math(prefix + ".srgb.scale", NODE_MATH_DIVIDE);
-          scale->set_value2(1.055f);
-          MathNode *power = make_math(prefix + ".srgb.power", NODE_MATH_POWER);
-          power->set_value2(2.4f);
-          MathNode *delta = make_math(prefix + ".srgb.delta", NODE_MATH_SUBTRACT);
-          MathNode *product = make_math(prefix + ".srgb.product", NODE_MATH_MULTIPLY);
-          make_math(prefix + ".srgb", NODE_MATH_ADD);
-          (void)condition;
-          (void)lin;
-          (void)bias;
-          (void)maximum;
-          (void)scale;
-          (void)power;
-          (void)delta;
-          (void)product;
-        }
-        else if (has_gamma) {
-          MathNode *maximum = make_math(prefix + ".gamma.max", NODE_MATH_MAXIMUM);
-          maximum->set_value2(0.0f);
-          MathNode *power = make_math(prefix + ".gamma", NODE_MATH_POWER);
-          power->set_value2(gamma);
-          (void)maximum;
-          (void)power;
-        }
-      }
-
-      float3 row0, row1, row2;
-      if (colortransform_matrix(node.nodedef, &row0, &row1, &row2)) {
-        const auto row_component = [](const float3 &row, const char *channel) {
-          return channel[0] == 'R' ? row.x : channel[0] == 'G' ? row.y : row.z;
-        };
-        /* MaterialX transforms a ROW vector by a row-major matrix:
-         *     out[col] = sum over row of v[row] * M[row][col]
-         * so the coefficient pairing output channel c with input channel i is
-         * M[i][c] -- a COLUMN of the stored triples -- not M[c][i]. Pairing it
-         * with the row computed M*v, the transpose.
-         *
-         * Proven against the fixtures, not inferred. ND_lin_adobergb_to_lin_rec709_color3
-         * sample 0 recovers input v = [-0.25, 0.04045, 0.5], and
-         *   M*v = [-0.34959, 0.11857, 0.52146]   <- what we measured
-         *   v*M = [-0.36570, 0.04045, 0.51972]   <- what MaterialX expects
-         * matching expected on all three components.
-         *
-         * Same root cause as the transformmatrix family (12ad465a2b22) and the
-         * affine gate (8e6adcc40892): one convention, three places. */
-        const float3 matrix_rows[3] = {row0, row1, row2};
-        const auto channel_index = [](const char *channel) {
-          return channel[0] == 'R' ? 0 : channel[0] == 'G' ? 1 : 2;
-        };
-        for (const char *output_channel : {"Red", "Green", "Blue"}) {
-          const string prefix = string(".matrix.") + output_channel;
-          for (const char *input_channel : {"Red", "Green", "Blue"}) {
-            MathNode *multiply = make_math(prefix + "." + input_channel, NODE_MATH_MULTIPLY);
-            multiply->set_value2(
-                row_component(matrix_rows[channel_index(input_channel)], output_channel));
-          }
-          make_math(prefix + ".add_rg", NODE_MATH_ADD);
-          make_math(prefix, NODE_MATH_ADD);
-        }
-      }
-
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (is_contrast_vector4(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      SeparateXYZNode *input = graph->create_node<SeparateXYZNode>();
-      input->name = node.name + ".input";
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        input->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-      lowered_nodes.emplace(input->name, input);
-      for (const char *channel : {"X", "Y", "Z", "W"}) {
-        const float literal_in = node.vector4_inputs.contains("in") ?
-                                     vector4_channel_value(node.vector4_inputs.at("in"), channel) :
-                                     0.0f;
-        const float literal_pivot = scalar_parameters ?
-                                        node.inputs.at("pivot") :
-                                        vector4_channel_value(node.vector4_inputs.at("pivot"),
-                                                              channel);
-        const float literal_amount = scalar_parameters ?
-                                         node.inputs.at("amount") :
-                                         vector4_channel_value(node.vector4_inputs.at("amount"),
-                                                               channel);
-        MathNode *subtract = graph->create_node<MathNode>();
-        subtract->name = node.name + "." + channel + ".subtract";
-        subtract->set_math_type(NODE_MATH_SUBTRACT);
-        subtract->set_value1(literal_in);
-        subtract->set_value2(literal_pivot);
-        MathNode *multiply = graph->create_node<MathNode>();
-        multiply->name = node.name + "." + channel + ".multiply";
-        multiply->set_math_type(NODE_MATH_MULTIPLY);
-        multiply->set_value2(literal_amount);
-        MathNode *add = graph->create_node<MathNode>();
-        add->name = node.name + (channel[0] == 'W' ? ".W" : "." + string(channel));
-        add->set_math_type(NODE_MATH_ADD);
-        add->set_value2(literal_pivot);
-        lowered_nodes.emplace(subtract->name, subtract);
-        lowered_nodes.emplace(multiply->name, multiply);
-        lowered_nodes.emplace(add->name, add);
-      }
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
       MathNode *scale_input = graph->create_node<MathNode>();
       scale_input->name = node.name + ".input.scale";
@@ -16242,78 +15591,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_premult_unpremult_color4(node.nodedef)) {
-      const bool unpremult = node.nodedef == unpremult_color4_id;
-      SeparateColorNode *input = graph->create_node<SeparateColorNode>();
-      input->name = node.name + ".input";
-      input->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(input->name, input);
-
-      const float4 value = node.float4_inputs.contains("in") ? node.float4_inputs.at("in") :
-                                                               zero_float4();
-      if (unpremult) {
-        MathNode *absolute_alpha = graph->create_node<MathNode>();
-        absolute_alpha->name = node.name + ".Alpha.absolute";
-        absolute_alpha->set_math_type(NODE_MATH_ABSOLUTE);
-        absolute_alpha->set_value1(value.w);
-        MathNode *nonzero_alpha = graph->create_node<MathNode>();
-        nonzero_alpha->name = node.name + ".Alpha.nonzero";
-        nonzero_alpha->set_math_type(NODE_MATH_GREATER_THAN);
-        nonzero_alpha->set_value2(0.0f);
-        lowered_nodes.emplace(absolute_alpha->name, absolute_alpha);
-        lowered_nodes.emplace(nonzero_alpha->name, nonzero_alpha);
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        const float channel_value = color4_channel_value(value, channel);
-        if (!unpremult) {
-          MathNode *multiply = graph->create_node<MathNode>();
-          multiply->name = node.name + "." + channel;
-          multiply->set_math_type(NODE_MATH_MULTIPLY);
-          multiply->set_value1(channel_value);
-          multiply->set_value2(value.w);
-          lowered_nodes.emplace(multiply->name, multiply);
-          continue;
-        }
-        for (const auto &[suffix, type] : {std::pair{"is_zero", NODE_MATH_SUBTRACT},
-                                           std::pair{"safe_alpha", NODE_MATH_ADD},
-                                           std::pair{"divide", NODE_MATH_DIVIDE},
-                                           std::pair{"inverse_condition", NODE_MATH_SUBTRACT},
-                                           std::pair{"unpremultiplied", NODE_MATH_MULTIPLY},
-                                           std::pair{"original", NODE_MATH_MULTIPLY},
-                                           std::pair{"result", NODE_MATH_ADD}})
-        {
-          MathNode *math = graph->create_node<MathNode>();
-          math->name = node.name + "." + channel + "." + suffix;
-          math->set_math_type(type);
-          lowered_nodes.emplace(math->name, math);
-        }
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".is_zero"))
-            ->set_value1(1.0f);
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".safe_alpha"))
-            ->set_value1(value.w);
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".divide"))
-            ->set_value1(channel_value);
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".inverse_condition"))
-            ->set_value1(1.0f);
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".unpremultiplied"))
-            ->set_value1(channel_value / (value.w == 0.0f ? 1.0f : value.w));
-        static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".original"))
-            ->set_value1(channel_value);
-      }
-
-      MathNode *alpha = graph->create_node<MathNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_math_type(NODE_MATH_ADD);
-      alpha->set_value1(value.w);
-      alpha->set_value2(0.0f);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
 
     if (is_randomfloat(node.nodedef)) {
       CombineXYZNode *coordinate = graph->create_node<CombineXYZNode>();
@@ -16548,49 +15825,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_contrast_color3(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      SeparateColorNode *input = graph->create_node<SeparateColorNode>();
-      input->name = node.name + ".input";
-      input->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto value = node.color3_inputs.find("in"); value != node.color3_inputs.end()) {
-        input->set_color(value->second);
-      }
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(input->name, input);
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        const auto component = [channel](const float3 &value) {
-          return channel[0] == 'R' ? value.x : channel[0] == 'G' ? value.y : value.z;
-        };
-        const float pivot = scalar_parameters ? node.inputs.at("pivot") :
-                                                component(node.color3_inputs.at("pivot"));
-        const float amount = scalar_parameters ? node.inputs.at("amount") :
-                                                 component(node.color3_inputs.at("amount"));
-        MathNode *subtract = graph->create_node<MathNode>();
-        subtract->name = node.name + "." + channel + ".subtract";
-        subtract->set_math_type(NODE_MATH_SUBTRACT);
-        subtract->set_value2(pivot);
-        if (const auto value = node.color3_inputs.find("in"); value != node.color3_inputs.end()) {
-          subtract->set_value1(component(value->second));
-        }
-        MathNode *multiply = graph->create_node<MathNode>();
-        multiply->name = node.name + "." + channel + ".multiply";
-        multiply->set_math_type(NODE_MATH_MULTIPLY);
-        multiply->set_value2(amount);
-        MathNode *add = graph->create_node<MathNode>();
-        add->name = node.name + "." + channel;
-        add->set_math_type(NODE_MATH_ADD);
-        add->set_value2(pivot);
-        lowered_nodes.emplace(subtract->name, subtract);
-        lowered_nodes.emplace(multiply->name, multiply);
-        lowered_nodes.emplace(add->name, add);
-      }
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (node.nodedef == chiang_hair_absorption_from_color_id) {
       SeparateColorNode *color = graph->create_node<SeparateColorNode>();
       color->name = node.name + ".color";
@@ -17015,76 +16249,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, mix);
       continue;
     }
-    if (is_contrast_vector2(node.nodedef) || is_contrast_vector3(node.nodedef)) {
-      const bool vector2 = is_contrast_vector2(node.nodedef);
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      SeparateXYZNode *input = graph->create_node<SeparateXYZNode>();
-      input->name = node.name + ".input";
-      if (vector2) {
-        if (const auto value = node.vector2_inputs.find("in"); value != node.vector2_inputs.end())
-        {
-          input->set_vector(make_float3(value->second.x, value->second.y, 0.0f));
-        }
-      }
-      else if (const auto value = node.vector3_inputs.find("in");
-               value != node.vector3_inputs.end())
-      {
-        input->set_vector(value->second);
-      }
-      CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-      if (vector2) {
-        combine->set_z(0.0f);
-      }
-      lowered_nodes.emplace(input->name, input);
-      for (const char *channel : {"X", "Y", "Z"}) {
-        if (vector2 && channel[0] == 'Z') {
-          continue;
-        }
-        const auto component = [channel](const float3 &value) {
-          return channel[0] == 'X' ? value.x : channel[0] == 'Y' ? value.y : value.z;
-        };
-        const auto component2 = [channel](const float2 &value) {
-          return channel[0] == 'X' ? value.x : value.y;
-        };
-        const float pivot = scalar_parameters ? node.inputs.at("pivot") :
-                            vector2           ? component2(node.vector2_inputs.at("pivot")) :
-                                                component(node.vector3_inputs.at("pivot"));
-        const float amount = scalar_parameters ? node.inputs.at("amount") :
-                             vector2           ? component2(node.vector2_inputs.at("amount")) :
-                                                 component(node.vector3_inputs.at("amount"));
-        MathNode *subtract = graph->create_node<MathNode>();
-        subtract->name = node.name + "." + channel + ".subtract";
-        subtract->set_math_type(NODE_MATH_SUBTRACT);
-        subtract->set_value2(pivot);
-        if (vector2) {
-          if (const auto value = node.vector2_inputs.find("in");
-              value != node.vector2_inputs.end())
-          {
-            subtract->set_value1(component2(value->second));
-          }
-        }
-        else if (const auto value = node.vector3_inputs.find("in");
-                 value != node.vector3_inputs.end())
-        {
-          subtract->set_value1(component(value->second));
-        }
-        MathNode *multiply = graph->create_node<MathNode>();
-        multiply->name = node.name + "." + channel + ".multiply";
-        multiply->set_math_type(NODE_MATH_MULTIPLY);
-        multiply->set_value2(amount);
-        MathNode *add = graph->create_node<MathNode>();
-        add->name = node.name + "." + channel;
-        add->set_math_type(NODE_MATH_ADD);
-        add->set_value2(pivot);
-        lowered_nodes.emplace(subtract->name, subtract);
-        lowered_nodes.emplace(multiply->name, multiply);
-        lowered_nodes.emplace(add->name, add);
-      }
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (node.nodedef == convert_vector3_vector4_id) {
       /* stdlib_ng.mtlx NG_convert_vector3_vector4 copies XYZ and fixes W to 1.0. */
       ValueNode *w = graph->create_node<ValueNode>();
@@ -17103,32 +16267,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered = lowered_nodes.at(node.links.at("in").source_node);
         preserve_lowered_name = true;
       }
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (is_contrast_float(node.nodedef)) {
-      MathNode *subtract = graph->create_node<MathNode>();
-      subtract->name = node.name + ".subtract";
-      subtract->set_math_type(NODE_MATH_SUBTRACT);
-      MathNode *multiply = graph->create_node<MathNode>();
-      multiply->name = node.name + ".multiply";
-      multiply->set_math_type(NODE_MATH_MULTIPLY);
-      if (const auto amount = node.inputs.find("amount"); amount != node.inputs.end()) {
-        multiply->set_value2(amount->second);
-      }
-      MathNode *add = graph->create_node<MathNode>();
-      add->set_math_type(NODE_MATH_ADD);
-      if (const auto pivot = node.inputs.find("pivot"); pivot != node.inputs.end()) {
-        add->set_value2(pivot->second);
-        subtract->set_value2(pivot->second);
-      }
-      if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-        subtract->set_value1(input->second);
-      }
-      lowered_nodes.emplace(subtract->name, subtract);
-      lowered_nodes.emplace(multiply->name, multiply);
-      lowered = add;
-      lowered->name = node.name;
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
@@ -18034,35 +17172,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_luminance_color4(node.nodedef)) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      vector->name = node.name + ".vector";
-      VectorMathNode *dot = graph->create_node<VectorMathNode>();
-      dot->name = node.name + ".luminance";
-      dot->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-      dot->set_vector2(node.color3_inputs.at("lumacoeffs"));
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      MathNode *alpha = graph->create_node<MathNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_math_type(NODE_MATH_ADD);
-      alpha->set_value2(0.0f);
-      if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-        separate->set_color(make_float3(value->second.x, value->second.y, value->second.z));
-        alpha->set_value1(value->second.w);
-      }
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(vector->name, vector);
-      lowered_nodes.emplace(dot->name, dot);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
 
     if (node.nodedef == dot_surfaceshader_id) {
       lowered = lowered_nodes.at(node.links.at("in").source_node);
@@ -19346,171 +18455,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       lowered = combine;
     }
-    else if (is_saturate(node.nodedef)) {
-      const bool color4 = node.nodedef == saturate_color4_id;
-      ShaderNode *separate =
-          color4 ? static_cast<ShaderNode *>(graph->create_node<SeparateColorNode>()) :
-                   static_cast<ShaderNode *>(graph->create_node<SeparateColorNode>());
-      separate->name = node.name + ".separate";
-      static_cast<SeparateColorNode *>(separate)->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      vector->name = node.name + ".vector";
-      if (const auto input = node.color3_inputs.find("in"); input != node.color3_inputs.end()) {
-        static_cast<SeparateColorNode *>(separate)->set_color(input->second);
-      }
-      else if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end())
-      {
-        static_cast<SeparateColorNode *>(separate)->set_color(
-            make_float3(input->second.x, input->second.y, input->second.z));
-      }
-      VectorMathNode *coefficients = graph->create_node<VectorMathNode>();
-      coefficients->name = node.name + ".luminance";
-      coefficients->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-      coefficients->set_vector2(node.color3_inputs.at("lumacoeffs"));
-      CombineColorNode *gray = graph->create_node<CombineColorNode>();
-      gray->name = node.name + ".gray";
-      gray->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      MixColorNode *mix = graph->create_node<MixColorNode>();
-      mix->set_blend_type(NODE_MIX_BLEND);
-      mix->set_use_clamp(false);
-      mix->set_use_clamp_result(false);
-      mix->set_fac(node.inputs.at("amount"));
-      if (const auto input = node.color3_inputs.find("in"); input != node.color3_inputs.end()) {
-        mix->set_b(input->second);
-      }
-      else if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end())
-      {
-        mix->set_b(make_float3(input->second.x, input->second.y, input->second.z));
-      }
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(vector->name, vector);
-      lowered_nodes.emplace(coefficients->name, coefficients);
-      lowered_nodes.emplace(gray->name, gray);
-      if (color4) {
-        MathNode *alpha = graph->create_node<MathNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_math_type(NODE_MATH_ADD);
-        /* MaterialX saturate_color4 preserves the input alpha. Keep the add
-         * node as an explicit sidecar carrier, but make it a true passthrough:
-         * Cycles MathNode's Value2 default is 0.5, which measured as alpha +
-         * 0.5 for every linked-input sample. */
-        alpha->set_value2(0.0f);
-        if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end()) {
-          alpha->set_value1(input->second.w);
-        }
-        lowered_nodes.emplace(alpha->name, alpha);
-      }
-      lowered = mix;
-    }
-    else if (node.nodedef == rgbtohsv_color3_id || node.nodedef == hsvtorgb_color3_id ||
-             is_color4_rgb_hsv_conversion(node.nodedef))
-    {
-      const bool color4 = is_color4_rgb_hsv_conversion(node.nodedef);
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(node.nodedef == rgbtohsv_color3_id ||
-                                       node.nodedef == rgbtohsv_color4_id ?
-                                   NODE_COMBSEP_COLOR_HSV :
-                                   NODE_COMBSEP_COLOR_RGB);
-      if (!color4) {
-        CombineColorNode *combine = graph->create_node<CombineColorNode>();
-        combine->set_color_type(node.nodedef == rgbtohsv_color3_id ? NODE_COMBSEP_COLOR_RGB :
-                                                                     NODE_COMBSEP_COLOR_HSV);
-        if (const auto value = node.color3_inputs.find("in"); value != node.color3_inputs.end()) {
-          separate->set_color(value->second);
-        }
-        lowered = combine;
-      }
-      else {
-        CombineColorNode *combine = graph->create_node<CombineColorNode>();
-        combine->set_color_type(node.nodedef == rgbtohsv_color4_id ? NODE_COMBSEP_COLOR_RGB :
-                                                                     NODE_COMBSEP_COLOR_HSV);
-        MathNode *alpha = graph->create_node<MathNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_math_type(NODE_MATH_ADD);
-        alpha->set_value1(1.0f);
-        alpha->set_value2(0.0f);
-        /* validate() admits `in` as EITHER a float4 literal or a link (it is an
-         * exclusive-or check), but only the link case was ever handled -- the
-         * literal was accepted and then dropped, and the connect pass went on
-         * to do an unconditional node.links.at("in"), which threw
-         * std::out_of_range and CRASHED Blender. Reproduced on
-         * ND_hsvtorgb_color4. Same shape as the sibling color4 branch above. */
-        if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-          separate->set_color(make_float3(value->second.x, value->second.y, value->second.z));
-          /* Alpha is deliberately NOT taken from the input here. MaterialX
-           * specifies a CONSTANT 1.0 for these two:
-           *   mx_hsvtorgb_color4:  result = vec4(mx_hsvtorgb(_in.rgb), 1.0)
-           *   mx_rgbtohsv_color4:  result = vec4(mx_rgbtohsv(_in.rgb), 1.0)
-           * whereas the luminance_color4 sibling this literal fold was copied
-           * from passes it through:
-           *   mx_luminance_color4: result = vec4(vec3(dot(...)), _in.a)
-           * Copying the passthrough to here made the output alpha track the
-           * input (measured 0.2 / 0.4 / 0.7 against an expected 1.0 on all
-           * three samples of both nodes). The .Alpha MathNode above is already
-           * 1.0 + 0.0 and must stay that way. */
-        }
-        lowered_nodes.emplace(alpha->name, alpha);
-        lowered = combine;
-      }
-      lowered_nodes.emplace(separate->name, separate);
-    }
-    else if (is_hsvadjust(node.nodedef)) {
-      const bool color4 = node.nodedef == hsvadjust_color4_id;
-      SeparateColorNode *rgb_to_hsv = graph->create_node<SeparateColorNode>();
-      rgb_to_hsv->name = node.name + ".rgb_to_hsv";
-      rgb_to_hsv->set_color_type(NODE_COMBSEP_COLOR_HSV);
-      MathNode *hue = graph->create_node<MathNode>();
-      hue->name = node.name + ".hue";
-      hue->set_math_type(NODE_MATH_ADD);
-      MathNode *hue_fract = graph->create_node<MathNode>();
-      hue_fract->name = node.name + ".hue.fract";
-      hue_fract->set_math_type(NODE_MATH_FRACTION);
-      MathNode *saturation = graph->create_node<MathNode>();
-      saturation->name = node.name + ".saturation";
-      saturation->set_math_type(NODE_MATH_MULTIPLY);
-      MathNode *value = graph->create_node<MathNode>();
-      value->name = node.name + ".value";
-      value->set_math_type(NODE_MATH_MULTIPLY);
-      CombineColorNode *rgb = graph->create_node<CombineColorNode>();
-      rgb->set_color_type(NODE_COMBSEP_COLOR_HSV);
-      if (!color4 && node.color3_inputs.contains("in")) {
-        rgb_to_hsv->set_color(node.color3_inputs.at("in"));
-      }
-      else if (color4 && node.float4_inputs.contains("in")) {
-        const float4 input = node.float4_inputs.at("in");
-        rgb_to_hsv->set_color(make_float3(input.x, input.y, input.z));
-      }
-      if (node.links.contains("amount")) {
-        SeparateXYZNode *amount = graph->create_node<SeparateXYZNode>();
-        amount->name = node.name + ".amount";
-        lowered_nodes.emplace(amount->name, amount);
-      }
-      else {
-        const float3 amount = node.vector3_inputs.at("amount");
-        hue->set_value2(amount.x);
-        saturation->set_value2(amount.y);
-        value->set_value2(amount.z);
-      }
-      lowered_nodes.emplace(rgb_to_hsv->name, rgb_to_hsv);
-      lowered_nodes.emplace(hue->name, hue);
-      lowered_nodes.emplace(hue_fract->name, hue_fract);
-      lowered_nodes.emplace(saturation->name, saturation);
-      lowered_nodes.emplace(value->name, value);
-      if (color4) {
-        MathNode *alpha = graph->create_node<MathNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_math_type(NODE_MATH_ADD);
-        /* NG_hsvadjust_color4 flows through rgbtohsv_color4 and
-         * hsvtorgb_color4, whose reference implementations return alpha 1.0
-         * rather than preserving the incoming alpha. This is the same alpha
-         * contract as the explicit rgbtohsv/hsvtorgb color4 lowerers above. */
-        alpha->set_value1(1.0f);
-        alpha->set_value2(0.0f);
-        lowered_nodes.emplace(alpha->name, alpha);
-      }
-      lowered = rgb;
-    }
     else if (is_smoothstep_color3(node.nodedef) || is_smoothstep_color4(node.nodedef) ||
              vector4_smoothstep_type(node.nodedef, nullptr))
     {
@@ -19926,32 +18870,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(maximum->name, maximum);
       lowered = minimum;
     }
-    else if (is_luminance_color3(node.nodedef)) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      /* validate() admits `in` as a color3 LITERAL or a link, but this branch
-       * only ever handled the link -- the literal was accepted and dropped, so
-       * SeparateColorNode kept its zero_float3() default and luminance came out
-       * as dot(0, lumacoeffs) = 0. That used to crash loudly in the connect
-       * pass instead; guarding the lookup there turned it into a silent black.
-       * Fold it here, exactly as the color4 sibling above does. */
-      if (const auto value = node.color3_inputs.find("in"); value != node.color3_inputs.end()) {
-        separate->set_color(value->second);
-      }
-      CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-      combine->name = node.name + ".vector";
-      VectorMathNode *dot = graph->create_node<VectorMathNode>();
-      dot->name = node.name + ".luminance";
-      dot->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-      dot->set_vector2(node.color3_inputs.at("lumacoeffs"));
-      CombineColorNode *color = graph->create_node<CombineColorNode>();
-      color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(combine->name, combine);
-      lowered_nodes.emplace(dot->name, dot);
-      lowered = color;
-    }
     else if (node.nodedef == clamp_float_id) {
       ClampNode *clamp = graph->create_node<ClampNode>();
       clamp->set_clamp_type(NODE_CLAMP_MINMAX);
@@ -20315,157 +19233,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         color->set_value(node.color3_inputs.contains("value") ? node.color3_inputs.at("value") :
                                                                 zero_float3());
         lowered = color;
-      }
-      else if (is_colorcorrect(node.nodedef)) {
-        const bool color4 = node.nodedef == colorcorrect_color4_id;
-        SeparateColorNode *hsv_input = graph->create_node<SeparateColorNode>();
-        hsv_input->name = node.name + ".hsv.input";
-        hsv_input->set_color_type(NODE_COMBSEP_COLOR_HSV);
-        MathNode *hsv_hue = graph->create_node<MathNode>();
-        hsv_hue->name = node.name + ".hsv.hue";
-        hsv_hue->set_math_type(NODE_MATH_ADD);
-        hsv_hue->set_value2(node.inputs.at("hue"));
-        MathNode *hsv_hue_fract = graph->create_node<MathNode>();
-        hsv_hue_fract->name = node.name + ".hsv.hue.fract";
-        hsv_hue_fract->set_math_type(NODE_MATH_FRACTION);
-        CombineColorNode *hsv = graph->create_node<CombineColorNode>();
-        hsv->name = node.name + ".hsv";
-        hsv->set_color_type(NODE_COMBSEP_COLOR_HSV);
-        SeparateColorNode *saturate_separate = graph->create_node<SeparateColorNode>();
-        saturate_separate->name = node.name + ".saturate.separate";
-        saturate_separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        CombineXYZNode *saturate_vector = graph->create_node<CombineXYZNode>();
-        saturate_vector->name = node.name + ".saturate.vector";
-        VectorMathNode *saturate_luminance = graph->create_node<VectorMathNode>();
-        saturate_luminance->name = node.name + ".saturate.luminance";
-        saturate_luminance->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-        saturate_luminance->set_vector2(make_float3(0.2722287f, 0.6740818f, 0.0536895f));
-        CombineColorNode *saturate_gray = graph->create_node<CombineColorNode>();
-        saturate_gray->name = node.name + ".saturate.gray";
-        saturate_gray->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        MixColorNode *saturate = graph->create_node<MixColorNode>();
-        saturate->name = node.name + ".saturate";
-        saturate->set_blend_type(NODE_MIX_BLEND);
-        saturate->set_use_clamp(false);
-        saturate->set_use_clamp_result(false);
-        saturate->set_fac(node.inputs.at("saturation"));
-        ShaderNode *gamma = nullptr;
-        const float gamma_value = node.inputs.at("gamma");
-        if (gamma_value == 1.0f) {
-          GammaNode *identity_gamma = graph->create_node<GammaNode>();
-          identity_gamma->name = node.name + ".gamma";
-          identity_gamma->set_gamma(1.0f);
-          gamma = identity_gamma;
-        }
-        else {
-          /* MaterialX colorcorrect routes gamma through ND_range_color3FA with
-           * doclamp=false, not through a display Gamma node.  The exact range
-           * stage is sign(t) * pow(abs(t), 1/gamma), so out-of-[0,1] and negative
-           * intermediate values remain finite instead of being clamped to black. */
-          SeparateColorNode *gamma_separate = graph->create_node<SeparateColorNode>();
-          gamma_separate->name = node.name + ".gamma.separate";
-          gamma_separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-          CombineColorNode *gamma_combine = graph->create_node<CombineColorNode>();
-          gamma_combine->name = node.name + ".gamma";
-          gamma_combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-          lowered_nodes.emplace(gamma_separate->name, gamma_separate);
-          for (const char *channel : {"Red", "Green", "Blue"}) {
-            const string prefix = node.name + ".gamma." + channel;
-            MathNode *absolute = graph->create_node<MathNode>();
-            absolute->name = prefix + ".abs";
-            absolute->set_math_type(NODE_MATH_ABSOLUTE);
-            MathNode *power = graph->create_node<MathNode>();
-            power->name = prefix + ".power";
-            power->set_math_type(NODE_MATH_POWER);
-            power->set_value2(1.0f / gamma_value);
-            MathNode *sign = graph->create_node<MathNode>();
-            sign->name = prefix + ".sign";
-            sign->set_math_type(NODE_MATH_SIGN);
-            MathNode *result = graph->create_node<MathNode>();
-            result->name = prefix;
-            result->set_math_type(NODE_MATH_MULTIPLY);
-            lowered_nodes.emplace(absolute->name, absolute);
-            lowered_nodes.emplace(power->name, power);
-            lowered_nodes.emplace(sign->name, sign);
-            lowered_nodes.emplace(result->name, result);
-          }
-          gamma = gamma_combine;
-        }
-        MixNode *lift_mult = graph->create_node<MixNode>();
-        lift_mult->name = node.name + ".lift_mult";
-        lift_mult->set_mix_type(NODE_MIX_MUL);
-        lift_mult->set_fac(1.0f);
-        lift_mult->set_color2(make_float3(1.0f - node.inputs.at("lift")));
-        MixNode *lift_add = graph->create_node<MixNode>();
-        lift_add->name = node.name + ".lift_add";
-        lift_add->set_mix_type(NODE_MIX_ADD);
-        lift_add->set_fac(1.0f);
-        lift_add->set_color2(make_float3(node.inputs.at("lift")));
-        MixNode *gain = graph->create_node<MixNode>();
-        gain->name = node.name + ".gain";
-        gain->set_mix_type(NODE_MIX_MUL);
-        gain->set_fac(1.0f);
-        gain->set_color2(make_float3(node.inputs.at("gain")));
-        SeparateColorNode *contrast_input = graph->create_node<SeparateColorNode>();
-        contrast_input->name = node.name + ".contrast.input";
-        contrast_input->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        CombineColorNode *contrast = graph->create_node<CombineColorNode>();
-        contrast->name = node.name + ".contrast";
-        contrast->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        for (const char *channel : {"Red", "Green", "Blue"}) {
-          const string prefix = node.name + ".contrast." + channel;
-          MathNode *subtract = graph->create_node<MathNode>();
-          subtract->name = prefix + ".subtract";
-          subtract->set_math_type(NODE_MATH_SUBTRACT);
-          subtract->set_value2(node.inputs.at("contrastpivot"));
-          MathNode *multiply = graph->create_node<MathNode>();
-          multiply->name = prefix + ".multiply";
-          multiply->set_math_type(NODE_MATH_MULTIPLY);
-          multiply->set_value2(node.inputs.at("contrast"));
-          MathNode *add = graph->create_node<MathNode>();
-          add->name = prefix;
-          add->set_math_type(NODE_MATH_ADD);
-          add->set_value2(node.inputs.at("contrastpivot"));
-          lowered_nodes.emplace(subtract->name, subtract);
-          lowered_nodes.emplace(multiply->name, multiply);
-          lowered_nodes.emplace(add->name, add);
-        }
-        MixNode *exposure = graph->create_node<MixNode>();
-        exposure->set_mix_type(NODE_MIX_MUL);
-        exposure->set_fac(1.0f);
-        exposure->set_color2(make_float3(powf(2.0f, node.inputs.at("exposure"))));
-        lowered_nodes.emplace(hsv_input->name, hsv_input);
-        lowered_nodes.emplace(hsv_hue->name, hsv_hue);
-        lowered_nodes.emplace(hsv_hue_fract->name, hsv_hue_fract);
-        lowered_nodes.emplace(hsv->name, hsv);
-        lowered_nodes.emplace(saturate_separate->name, saturate_separate);
-        lowered_nodes.emplace(saturate_vector->name, saturate_vector);
-        lowered_nodes.emplace(saturate_luminance->name, saturate_luminance);
-        lowered_nodes.emplace(saturate_gray->name, saturate_gray);
-        lowered_nodes.emplace(saturate->name, saturate);
-        lowered_nodes.emplace(gamma->name, gamma);
-        lowered_nodes.emplace(lift_mult->name, lift_mult);
-        lowered_nodes.emplace(lift_add->name, lift_add);
-        lowered_nodes.emplace(gain->name, gain);
-        lowered_nodes.emplace(contrast_input->name, contrast_input);
-        lowered_nodes.emplace(contrast->name, contrast);
-        if (color4) {
-          MathNode *alpha = graph->create_node<MathNode>();
-          alpha->name = node.name + ".Alpha";
-          alpha->set_math_type(NODE_MATH_ADD);
-          /* MaterialX NG_colorcorrect_color4 recombines the ORIGINAL alpha -- the
-           * correction applies to RGB only, so this node is a pass-through. But
-           * Cycles MathNode defaults BOTH value sockets to 0.5, so leaving value2
-           * unset made it compute alpha + 0.5. Measured as exactly that across all
-           * three samples: 0.2 -> 0.7, 0.4 -> 0.9, 0.7 -> 1.2. */
-          alpha->set_value2(0.0f);
-          if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end())
-          {
-            alpha->set_value1(input->second.w);
-          }
-          lowered_nodes.emplace(alpha->name, alpha);
-        }
-        lowered = exposure;
       }
       else if (NodeMix mix_type; color_mix_type(node.nodedef, &mix_type)) {
         MixNode *mix = graph->create_node<MixNode>();
@@ -24044,70 +22811,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (is_premult_unpremult_color4(node.nodedef)) {
-      const bool unpremult = node.nodedef == unpremult_color4_id;
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      ShaderOutput *alpha_source = nullptr;
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       input->input("Color"));
-        alpha_source = lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes);
-      }
-      if (unpremult) {
-        ShaderNode *absolute_alpha = lowered_nodes.at(node.name + ".Alpha.absolute");
-        ShaderNode *nonzero_alpha = lowered_nodes.at(node.name + ".Alpha.nonzero");
-        if (alpha_source) {
-          graph->connect(alpha_source, absolute_alpha->input("Value1"));
-        }
-        graph->connect(absolute_alpha->output("Value"), nonzero_alpha->input("Value1"));
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        ShaderOutput *color_source = node.links.contains("in") ? input->output(channel) : nullptr;
-        if (!unpremult) {
-          ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel);
-          if (color_source) {
-            graph->connect(color_source, multiply->input("Value1"));
-          }
-          if (alpha_source) {
-            graph->connect(alpha_source, multiply->input("Value2"));
-          }
-          graph->connect(multiply->output("Value"), combine->input(channel));
-          continue;
-        }
-        ShaderNode *condition = lowered_nodes.at(node.name + "." + channel + ".is_zero");
-        ShaderNode *safe_alpha = lowered_nodes.at(node.name + "." + channel + ".safe_alpha");
-        ShaderNode *divide = lowered_nodes.at(node.name + "." + channel + ".divide");
-        ShaderNode *inverse_condition = lowered_nodes.at(node.name + "." + channel +
-                                                         ".inverse_condition");
-        ShaderNode *unpremultiplied = lowered_nodes.at(node.name + "." + channel +
-                                                       ".unpremultiplied");
-        ShaderNode *original = lowered_nodes.at(node.name + "." + channel + ".original");
-        ShaderNode *result = lowered_nodes.at(node.name + "." + channel + ".result");
-        if (alpha_source) {
-          graph->connect(alpha_source, safe_alpha->input("Value1"));
-        }
-        if (color_source) {
-          graph->connect(color_source, divide->input("Value1"));
-          graph->connect(color_source, original->input("Value1"));
-        }
-        graph->connect(lowered_nodes.at(node.name + ".Alpha.nonzero")->output("Value"),
-                       condition->input("Value2"));
-        graph->connect(condition->output("Value"), safe_alpha->input("Value2"));
-        graph->connect(safe_alpha->output("Value"), divide->input("Value2"));
-        graph->connect(condition->output("Value"), inverse_condition->input("Value2"));
-        graph->connect(divide->output("Value"), unpremultiplied->input("Value1"));
-        graph->connect(inverse_condition->output("Value"), unpremultiplied->input("Value2"));
-        graph->connect(condition->output("Value"), original->input("Value2"));
-        graph->connect(unpremultiplied->output("Value"), result->input("Value1"));
-        graph->connect(original->output("Value"), result->input("Value2"));
-        graph->connect(result->output("Value"), combine->input(channel));
-      }
-      if (alpha_source) {
-        graph->connect(alpha_source, lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-      }
-      continue;
-    }
     NodeMathType unused_math_type;
     if (is_safepower_float(node.nodedef)) {
       ShaderNode *absolute = lowered_nodes.at(node.name + ".abs");
@@ -24595,51 +23298,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_contrast_float(node.nodedef)) {
-      ShaderNode *subtract = lowered_nodes.at(node.name + ".subtract");
-      ShaderNode *multiply = lowered_nodes.at(node.name + ".multiply");
-      ShaderNode *add = lowered_nodes.at(node.name);
-      for (const char *input_name : {"in", "pivot", "amount"}) {
-        if (const auto input = node.links.find(input_name); input != node.links.end()) {
-          ShaderOutput *source = lowered_output(input->second, nodes_by_name, lowered_nodes);
-          if (input_name == string("in")) {
-            graph->connect(source, subtract->input("Value1"));
-          }
-          else if (input_name == string("pivot")) {
-            graph->connect(source, subtract->input("Value2"));
-            graph->connect(source, add->input("Value2"));
-          }
-          else {
-            graph->connect(source, multiply->input("Value2"));
-          }
-        }
-      }
-      graph->connect(subtract->output("Value"), multiply->input("Value1"));
-      graph->connect(multiply->output("Value"), add->input("Value1"));
-      continue;
-    }
-
-    if (is_contrast_color3(node.nodedef)) {
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      const bool has_input_link = node.links.contains("in");
-      if (const auto source = node.links.find("in"); source != node.links.end()) {
-        graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                       input->input("Color"));
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        ShaderNode *subtract = lowered_nodes.at(node.name + "." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name + "." + channel);
-        if (has_input_link) {
-          graph->connect(input->output(channel), subtract->input("Value1"));
-        }
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        graph->connect(add->output("Value"), combine->input(channel));
-      }
-      continue;
-    }
 
     if (node.nodedef == chiang_hair_absorption_from_color_id) {
       ShaderNode *color = lowered_nodes.at(node.name + ".color");
@@ -24850,273 +23508,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (colortransform_is_color3(node.nodedef) || colortransform_is_color4(node.nodedef)) {
-      const bool color4 = colortransform_is_color4(node.nodedef);
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       input->input("Color"));
-        if (color4) {
-          graph->connect(lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-        }
-      }
-
-      const auto channel_source = [&](const char *channel) -> ShaderOutput * {
-        ShaderOutput *source = input->output(channel);
-        if (colortransform_uses_srgb_eotf(node.nodedef)) {
-          const string prefix = node.name + "." + channel + ".srgb";
-          ShaderNode *condition = lowered_nodes.at(prefix + ".condition");
-          ShaderNode *linear = lowered_nodes.at(prefix + ".linear");
-          ShaderNode *bias = lowered_nodes.at(prefix + ".bias");
-          ShaderNode *maximum = lowered_nodes.at(prefix + ".max");
-          ShaderNode *scale = lowered_nodes.at(prefix + ".scale");
-          ShaderNode *power = lowered_nodes.at(prefix + ".power");
-          ShaderNode *delta = lowered_nodes.at(prefix + ".delta");
-          ShaderNode *product = lowered_nodes.at(prefix + ".product");
-          ShaderNode *sum = lowered_nodes.at(prefix);
-          graph->connect(source, condition->input("Value1"));
-          graph->connect(source, linear->input("Value1"));
-          graph->connect(source, bias->input("Value1"));
-          graph->connect(bias->output("Value"), maximum->input("Value1"));
-          graph->connect(maximum->output("Value"), scale->input("Value1"));
-          graph->connect(scale->output("Value"), power->input("Value1"));
-          graph->connect(power->output("Value"), delta->input("Value1"));
-          graph->connect(linear->output("Value"), delta->input("Value2"));
-          graph->connect(delta->output("Value"), product->input("Value1"));
-          graph->connect(condition->output("Value"), product->input("Value2"));
-          graph->connect(linear->output("Value"), sum->input("Value1"));
-          graph->connect(product->output("Value"), sum->input("Value2"));
-          return sum->output("Value");
-        }
-        float gamma;
-        if (colortransform_gamma(node.nodedef, &gamma)) {
-          const string prefix = node.name + "." + channel + ".gamma";
-          ShaderNode *maximum = lowered_nodes.at(prefix + ".max");
-          ShaderNode *power = lowered_nodes.at(prefix);
-          graph->connect(source, maximum->input("Value1"));
-          graph->connect(maximum->output("Value"), power->input("Value1"));
-          return power->output("Value");
-        }
-        return source;
-      };
-
-      float3 row0, row1, row2;
-      ShaderOutput *transformed_red = nullptr;
-      ShaderOutput *transformed_green = nullptr;
-      ShaderOutput *transformed_blue = nullptr;
-      if (colortransform_applies_matrix_after_gamma_or_srgb(node.nodedef) ||
-          !colortransform_matrix(node.nodedef, &row0, &row1, &row2))
-      {
-        transformed_red = channel_source("Red");
-        transformed_green = channel_source("Green");
-        transformed_blue = channel_source("Blue");
-      }
-      const auto transformed = [&](const char *channel) {
-        return channel[0] == 'R' ? transformed_red :
-               channel[0] == 'G' ? transformed_green :
-                                   transformed_blue;
-      };
-
-      if (colortransform_matrix(node.nodedef, &row0, &row1, &row2)) {
-        for (const auto &[output_channel, combine_input] :
-             {std::pair{"Red", "Red"}, std::pair{"Green", "Green"}, std::pair{"Blue", "Blue"}})
-        {
-          const string prefix = node.name + ".matrix." + output_channel;
-          for (const char *input_channel : {"Red", "Green", "Blue"}) {
-            graph->connect(colortransform_applies_matrix_after_gamma_or_srgb(node.nodedef) ?
-                               transformed(input_channel) :
-                               input->output(input_channel),
-                           lowered_nodes.at(prefix + "." + input_channel)->input("Value1"));
-          }
-          ShaderNode *add_rg = lowered_nodes.at(prefix + ".add_rg");
-          ShaderNode *sum = lowered_nodes.at(prefix);
-          graph->connect(lowered_nodes.at(prefix + ".Red")->output("Value"),
-                         add_rg->input("Value1"));
-          graph->connect(lowered_nodes.at(prefix + ".Green")->output("Value"),
-                         add_rg->input("Value2"));
-          graph->connect(add_rg->output("Value"), sum->input("Value1"));
-          graph->connect(lowered_nodes.at(prefix + ".Blue")->output("Value"),
-                         sum->input("Value2"));
-          graph->connect(sum->output("Value"), combine->input(combine_input));
-        }
-      }
-      else {
-        graph->connect(transformed_red, combine->input("Red"));
-        graph->connect(transformed_green, combine->input("Green"));
-        graph->connect(transformed_blue, combine->input("Blue"));
-      }
-      continue;
-    }
-
-    if (is_saturate(node.nodedef)) {
-      const bool color4 = node.nodedef == saturate_color4_id;
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *luminance = lowered_nodes.at(node.name + ".luminance");
-      ShaderNode *gray = lowered_nodes.at(node.name + ".gray");
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-        if (color4) {
-          graph->connect(lowered_color4_alpha_output(input->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-        }
-      }
-      graph->connect(separate->output("Red"), lowered_nodes.at(node.name + ".vector")->input("X"));
-      graph->connect(separate->output("Green"),
-                     lowered_nodes.at(node.name + ".vector")->input("Y"));
-      graph->connect(separate->output("Blue"),
-                     lowered_nodes.at(node.name + ".vector")->input("Z"));
-      graph->connect(lowered_nodes.at(node.name + ".vector")->output("Vector"),
-                     luminance->input("Vector1"));
-      graph->connect(luminance->output("Value"), gray->input("Red"));
-      graph->connect(luminance->output("Value"), gray->input("Green"));
-      graph->connect(luminance->output("Value"), gray->input("Blue"));
-      graph->connect(gray->output("Color"), mix->input("A"));
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       mix->input("B"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == rgbtohsv_color3_id || node.nodedef == hsvtorgb_color3_id ||
-        is_color4_rgb_hsv_conversion(node.nodedef))
-    {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      /* Guarded: color3 and color4 forms legitimately accept literals, which
-       * lowering folds straight onto the separate node. An unconditional
-       * node.links.at("in") here throws std::out_of_range in that case and
-       * crashes Blender mid-render. */
-      if (const auto link = node.links.find("in"); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        graph->connect(separate->output(channel), combine->input(channel));
-      }
-      continue;
-    }
-
-    if (is_hsvadjust(node.nodedef)) {
-      ShaderNode *rgb_to_hsv = lowered_nodes.at(node.name + ".rgb_to_hsv");
-      ShaderNode *hue = lowered_nodes.at(node.name + ".hue");
-      ShaderNode *saturation = lowered_nodes.at(node.name + ".saturation");
-      ShaderNode *value = lowered_nodes.at(node.name + ".value");
-      ShaderNode *rgb = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       rgb_to_hsv->input("Color"));
-      }
-      graph->connect(rgb_to_hsv->output("Red"), hue->input("Value1"));
-      graph->connect(rgb_to_hsv->output("Green"), saturation->input("Value1"));
-      graph->connect(rgb_to_hsv->output("Blue"), value->input("Value1"));
-      if (const auto amount = node.links.find("amount"); amount != node.links.end()) {
-        ShaderNode *components = lowered_nodes.at(node.name + ".amount");
-        graph->connect(lowered_output(amount->second, nodes_by_name, lowered_nodes),
-                       components->input("Vector"));
-        graph->connect(components->output("X"), hue->input("Value2"));
-        graph->connect(components->output("Y"), saturation->input("Value2"));
-        graph->connect(components->output("Z"), value->input("Value2"));
-      }
-      graph->connect(hue->output("Value"),
-                     lowered_nodes.at(node.name + ".hue.fract")->input("Value1"));
-      graph->connect(lowered_nodes.at(node.name + ".hue.fract")->output("Value"),
-                     rgb->input("Red"));
-      graph->connect(saturation->output("Value"), rgb->input("Green"));
-      graph->connect(value->output("Value"), rgb->input("Blue"));
-      continue;
-    }
-
-    if (is_colorcorrect(node.nodedef)) {
-      const bool color4 = node.nodedef == colorcorrect_color4_id;
-      ShaderNode *hsv_input = lowered_nodes.at(node.name + ".hsv.input");
-      ShaderNode *hsv_hue = lowered_nodes.at(node.name + ".hsv.hue");
-      ShaderNode *hsv_hue_fract = lowered_nodes.at(node.name + ".hsv.hue.fract");
-      ShaderNode *hsv = lowered_nodes.at(node.name + ".hsv");
-      ShaderNode *gamma = lowered_nodes.at(node.name + ".gamma");
-      ShaderNode *lift_mult = lowered_nodes.at(node.name + ".lift_mult");
-      ShaderNode *lift_add = lowered_nodes.at(node.name + ".lift_add");
-      ShaderNode *gain = lowered_nodes.at(node.name + ".gain");
-      ShaderNode *contrast_input = lowered_nodes.at(node.name + ".contrast.input");
-      ShaderNode *contrast = lowered_nodes.at(node.name + ".contrast");
-      ShaderNode *exposure = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       hsv_input->input("Color"));
-        if (color4) {
-          graph->connect(lowered_color4_alpha_output(input->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-        }
-      }
-      else if (color4) {
-        const float4 input = node.float4_inputs.at("in");
-        static_cast<SeparateColorNode *>(hsv_input)->set_color(
-            make_float3(input.x, input.y, input.z));
-      }
-      else {
-        static_cast<SeparateColorNode *>(hsv_input)->set_color(node.color3_inputs.at("in"));
-      }
-      graph->connect(hsv_input->output("Red"), hsv_hue->input("Value1"));
-      graph->connect(hsv_hue->output("Value"), hsv_hue_fract->input("Value1"));
-      graph->connect(hsv_hue_fract->output("Value"), hsv->input("Red"));
-      graph->connect(hsv_input->output("Green"), hsv->input("Green"));
-      graph->connect(hsv_input->output("Blue"), hsv->input("Blue"));
-      ShaderNode *saturate_separate = lowered_nodes.at(node.name + ".saturate.separate");
-      ShaderNode *saturate_vector = lowered_nodes.at(node.name + ".saturate.vector");
-      ShaderNode *saturate_luminance = lowered_nodes.at(node.name + ".saturate.luminance");
-      ShaderNode *saturate_gray = lowered_nodes.at(node.name + ".saturate.gray");
-      ShaderNode *saturate = lowered_nodes.at(node.name + ".saturate");
-      graph->connect(hsv->output("Color"), saturate_separate->input("Color"));
-      graph->connect(saturate_separate->output("Red"), saturate_vector->input("X"));
-      graph->connect(saturate_separate->output("Green"), saturate_vector->input("Y"));
-      graph->connect(saturate_separate->output("Blue"), saturate_vector->input("Z"));
-      graph->connect(saturate_vector->output("Vector"), saturate_luminance->input("Vector1"));
-      graph->connect(saturate_luminance->output("Value"), saturate_gray->input("Red"));
-      graph->connect(saturate_luminance->output("Value"), saturate_gray->input("Green"));
-      graph->connect(saturate_luminance->output("Value"), saturate_gray->input("Blue"));
-      graph->connect(saturate_gray->output("Color"), saturate->input("A"));
-      graph->connect(hsv->output("Color"), saturate->input("B"));
-      if (node.inputs.at("gamma") == 1.0f) {
-        graph->connect(saturate->output("Result"), gamma->input("Color"));
-        graph->connect(gamma->output("Color"), lift_mult->input("Color1"));
-      }
-      else {
-        ShaderNode *gamma_separate = lowered_nodes.at(node.name + ".gamma.separate");
-        graph->connect(saturate->output("Result"), gamma_separate->input("Color"));
-        for (const char *channel : {"Red", "Green", "Blue"}) {
-          const string prefix = node.name + ".gamma." + channel;
-          ShaderNode *absolute = lowered_nodes.at(prefix + ".abs");
-          ShaderNode *power = lowered_nodes.at(prefix + ".power");
-          ShaderNode *sign = lowered_nodes.at(prefix + ".sign");
-          ShaderNode *result = lowered_nodes.at(prefix);
-          graph->connect(gamma_separate->output(channel), absolute->input("Value1"));
-          graph->connect(gamma_separate->output(channel), sign->input("Value1"));
-          graph->connect(absolute->output("Value"), power->input("Value1"));
-          graph->connect(sign->output("Value"), result->input("Value1"));
-          graph->connect(power->output("Value"), result->input("Value2"));
-          graph->connect(result->output("Value"), gamma->input(channel));
-        }
-        graph->connect(gamma->output("Color"), lift_mult->input("Color1"));
-      }
-      graph->connect(lift_mult->output("Color"), lift_add->input("Color1"));
-      graph->connect(lift_add->output("Color"), gain->input("Color1"));
-      graph->connect(gain->output("Color"), contrast_input->input("Color"));
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        ShaderNode *subtract = lowered_nodes.at(node.name + ".contrast." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + ".contrast." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name + ".contrast." + channel);
-        graph->connect(contrast_input->output(channel), subtract->input("Value1"));
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        graph->connect(add->output("Value"), contrast->input(channel));
-      }
-      graph->connect(contrast->output("Color"), exposure->input("Color1"));
-      continue;
-    }
 
     if (node.nodedef == latlongimage_id) {
       ShaderNode *viewdir = lowered_nodes.at(node.name + ".viewdir");
@@ -25336,28 +23727,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_contrast_vector2(node.nodedef) || is_contrast_vector3(node.nodedef)) {
-      const bool vector2 = is_contrast_vector2(node.nodedef);
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto source = node.links.find("in"); source != node.links.end()) {
-        graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                       input->input("Vector"));
-      }
-      for (const char *channel : {"X", "Y", "Z"}) {
-        if (vector2 && channel[0] == 'Z') {
-          continue;
-        }
-        ShaderNode *subtract = lowered_nodes.at(node.name + "." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name + "." + channel);
-        graph->connect(input->output(channel), subtract->input("Value1"));
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        graph->connect(add->output("Value"), combine->input(channel));
-      }
-      continue;
-    }
 
     if (is_linear_range_vector2(node.nodedef) || is_linear_range_vector3(node.nodedef)) {
       if (const auto input = node.links.find("in"); input != node.links.end()) {
@@ -25468,38 +23837,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_luminance_color3(node.nodedef) || is_luminance_color4(node.nodedef)) {
-      const bool color4 = is_luminance_color4(node.nodedef);
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name + ".vector");
-      /* `in` is legitimately a float4 LITERAL or a link -- lowering already
-       * folds the literal onto the separate node and the alpha. Both lookups
-       * below were unconditional node.links.at("in"), which throws
-       * std::out_of_range on the literal case and crashes Blender mid-render
-       * (reproduced on ND_luminance_color4). */
-      const auto in_link = node.links.find("in");
-      if (in_link != node.links.end()) {
-        graph->connect(lowered_output(in_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-      }
-      graph->connect(separate->output("Red"), combine->input("X"));
-      graph->connect(separate->output("Green"), combine->input("Y"));
-      graph->connect(separate->output("Blue"), combine->input("Z"));
-      ShaderNode *dot = lowered_nodes.at(node.name + ".luminance");
-      graph->connect(combine->output("Vector"), dot->input("Vector1"));
-      ShaderNode *color = lowered_nodes.at(node.name);
-      graph->connect(dot->output("Value"), color->input("Red"));
-      graph->connect(dot->output("Value"), color->input("Green"));
-      graph->connect(dot->output("Value"), color->input("Blue"));
-      if (color4) {
-        if (in_link != node.links.end()) {
-          graph->connect(
-              lowered_color4_alpha_output(in_link->second, nodes_by_name, lowered_nodes),
-              lowered_nodes.at(node.name + ".Alpha")->input("Value1"));
-        }
-      }
-      continue;
-    }
 
     if (value_dot_type(node.nodedef, nullptr)) {
       continue;
@@ -26365,36 +24702,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (is_contrast_vector4(node.nodedef)) {
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      ShaderOutput *linked_w = nullptr;
-      if (const auto source = node.links.find("in"); source != node.links.end()) {
-        graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                       input->input("Vector"));
-        linked_w = lowered_vector4_w_output(source->second, nodes_by_name, lowered_nodes);
-      }
-      for (const char *channel : {"X", "Y", "Z", "W"}) {
-        ShaderNode *subtract = lowered_nodes.at(node.name + "." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name +
-                                           (channel[0] == 'W' ? ".W" : "." + string(channel)));
-        if (channel[0] == 'W') {
-          if (linked_w) {
-            graph->connect(linked_w, subtract->input("Value1"));
-          }
-        }
-        else if (node.links.contains("in")) {
-          graph->connect(input->output(channel), subtract->input("Value1"));
-        }
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        if (channel[0] != 'W') {
-          graph->connect(add->output("Value"), combine->input(channel));
-        }
-      }
-      continue;
-    }
 
     if (node.nodedef == separate4_vector4_id) {
       /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
@@ -26796,24 +25103,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_contrast_color3(node.nodedef)) {
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto source = node.links.find("in"); source != node.links.end()) {
-        graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                       input->input("Color"));
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        ShaderNode *subtract = lowered_nodes.at(node.name + "." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name + "." + channel);
-        graph->connect(input->output(channel), subtract->input("Value1"));
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        graph->connect(add->output("Value"), combine->input(channel));
-      }
-      continue;
-    }
 
     if (node.nodedef == combine3_color3_id) {
       ShaderNode *combine = lowered_nodes.at(node.name);

@@ -221,8 +221,6 @@ constexpr const char *mix_vector4_vector4_id = "ND_mix_vector4_vector4";
 /* MaterialX stdlib_defs.mtlx compositing premult/unpremult color4 nodes:
  * premult multiplies RGB by alpha; unpremult divides RGB by alpha and passes
  * alpha through (genosl/stdlib_genosl_impl.mtlx delegates to mx_*_color4). */
-constexpr const char *premult_color4_id = "ND_premult_color4";
-constexpr const char *unpremult_color4_id = "ND_unpremult_color4";
 /* MaterialX stdlib_defs.mtlx compositing mask nodes: inside = in * mask,
  * outside = in * (1 - mask), for float/color3/color4. */
 constexpr const char *inside_float_id = "ND_inside_float";
@@ -295,11 +293,8 @@ constexpr const char *remap_color4fa_id = "ND_remap_color4FA";
 constexpr const char *range_color4_id = "ND_range_color4";
 constexpr const char *range_color4fa_id = "ND_range_color4FA";
 constexpr const char *contrast_float_id = "ND_contrast_float";
-constexpr const char *contrast_color3_id = "ND_contrast_color3";
 constexpr const char *contrast_color3fa_id = "ND_contrast_color3FA";
-constexpr const char *contrast_vector2_id = "ND_contrast_vector2";
 constexpr const char *contrast_vector2fa_id = "ND_contrast_vector2FA";
-constexpr const char *contrast_vector3_id = "ND_contrast_vector3";
 constexpr const char *contrast_vector3fa_id = "ND_contrast_vector3FA";
 /* MaterialX stdlib_defs.mtlx declares ND_contrast_color4 / Color4FA in the
  * adjustment group; stdlib_ng.mtlx NG_contrast_color4/Color4FA and genosl
@@ -310,7 +305,6 @@ constexpr const char *contrast_color4fa_id = "ND_contrast_color4FA";
 /* MaterialX stdlib_defs.mtlx declares ND_contrast_vector4 / Vector4FA in the
  * adjustment group; graph.cpp lowers them with the same real per-component
  * stdlib_ng.mtlx formula as the existing contrast family. */
-constexpr const char *contrast_vector4_id = "ND_contrast_vector4";
 constexpr const char *contrast_vector4fa_id = "ND_contrast_vector4FA";
 constexpr const char *checkerboard_color3_id = "ND_checkerboard_color3";
 /* MaterialX stdlib_ng.mtlx NG_grid_color3 is an exact procedural2d graph over
@@ -332,36 +326,6 @@ constexpr const char *hexagon_float_id = "ND_hexagon_float";
 constexpr const char *line_float_id = "ND_line_float";
 /* MaterialX cmlib_defs.mtlx/cmlib_ng.mtlx define the default colortransform
  * family; graph.cpp lowers each exact nodegraph and Color4 alpha passthrough. */
-constexpr const char *g18_rec709_to_lin_rec709_color3_id = "ND_g18_rec709_to_lin_rec709_color3";
-constexpr const char *g18_rec709_to_lin_rec709_color4_id = "ND_g18_rec709_to_lin_rec709_color4";
-constexpr const char *g22_rec709_to_lin_rec709_color3_id = "ND_g22_rec709_to_lin_rec709_color3";
-constexpr const char *g22_rec709_to_lin_rec709_color4_id = "ND_g22_rec709_to_lin_rec709_color4";
-constexpr const char *rec709_display_to_lin_rec709_color3_id =
-    "ND_rec709_display_to_lin_rec709_color3";
-constexpr const char *rec709_display_to_lin_rec709_color4_id =
-    "ND_rec709_display_to_lin_rec709_color4";
-constexpr const char *acescg_to_lin_rec709_color3_id = "ND_acescg_to_lin_rec709_color3";
-constexpr const char *acescg_to_lin_rec709_color4_id = "ND_acescg_to_lin_rec709_color4";
-constexpr const char *g22_ap1_to_lin_rec709_color3_id = "ND_g22_ap1_to_lin_rec709_color3";
-constexpr const char *g22_ap1_to_lin_rec709_color4_id = "ND_g22_ap1_to_lin_rec709_color4";
-constexpr const char *srgb_texture_to_lin_rec709_color3_id =
-    "ND_srgb_texture_to_lin_rec709_color3";
-constexpr const char *srgb_texture_to_lin_rec709_color4_id =
-    "ND_srgb_texture_to_lin_rec709_color4";
-constexpr const char *lin_adobergb_to_lin_rec709_color3_id =
-    "ND_lin_adobergb_to_lin_rec709_color3";
-constexpr const char *lin_adobergb_to_lin_rec709_color4_id =
-    "ND_lin_adobergb_to_lin_rec709_color4";
-constexpr const char *adobergb_to_lin_rec709_color3_id = "ND_adobergb_to_lin_rec709_color3";
-constexpr const char *adobergb_to_lin_rec709_color4_id = "ND_adobergb_to_lin_rec709_color4";
-constexpr const char *srgb_displayp3_to_lin_rec709_color3_id =
-    "ND_srgb_displayp3_to_lin_rec709_color3";
-constexpr const char *srgb_displayp3_to_lin_rec709_color4_id =
-    "ND_srgb_displayp3_to_lin_rec709_color4";
-constexpr const char *lin_displayp3_to_lin_rec709_color3_id =
-    "ND_lin_displayp3_to_lin_rec709_color3";
-constexpr const char *lin_displayp3_to_lin_rec709_color4_id =
-    "ND_lin_displayp3_to_lin_rec709_color4";
 /* Real application nodedefs from stdlib_defs.mtlx. Cycles has native scene-time
  * shader outputs for both values, so the reader only authenticates the exact
  * MaterialX signatures and the unused literal fps input on ND_time_float. */
@@ -372,10 +336,6 @@ constexpr const char *time_float_id = "ND_time_float";
  * lanes and hsvtorgb, and graph.cpp mirrors that nodegraph. */
 constexpr const char *randomcolor_float_id = "ND_randomcolor_float";
 constexpr const char *randomcolor_integer_id = "ND_randomcolor_integer";
-constexpr const char *rgbtohsv_color3_id = "ND_rgbtohsv_color3";
-constexpr const char *rgbtohsv_color4_id = "ND_rgbtohsv_color4";
-constexpr const char *hsvtorgb_color3_id = "ND_hsvtorgb_color3";
-constexpr const char *hsvtorgb_color4_id = "ND_hsvtorgb_color4";
 constexpr const char *remap_vector2_id = "ND_remap_vector2";
 constexpr const char *range_vector2_id = "ND_range_vector2";
 constexpr const char *remap_vector2fa_id = "ND_remap_vector2FA";
@@ -392,22 +352,14 @@ constexpr const char *clamp_vector2_id = "ND_clamp_vector2";
 constexpr const char *clamp_vector2fa_id = "ND_clamp_vector2FA";
 constexpr const char *clamp_vector3_id = "ND_clamp_vector3";
 constexpr const char *clamp_vector3fa_id = "ND_clamp_vector3FA";
-constexpr const char *luminance_color3_id = "ND_luminance_color3";
 /* MaterialX stdlib_defs.mtlx declares ND_luminance_color4 in the adjustment group;
  * graph.cpp lowers its real genglsl formula by dotting RGB and preserving alpha. */
-constexpr const char *luminance_color4_id = "ND_luminance_color4";
 /* MaterialX stdlib_defs.mtlx saturate nodes mix luminance(in) toward in by a
  * literal float amount, with color4 preserving alpha. */
-constexpr const char *saturate_color3_id = "ND_saturate_color3";
-constexpr const char *saturate_color4_id = "ND_saturate_color4";
 /* MaterialX stdlib_ng.mtlx expands hsvadjust as RGB->HSV, hue add,
  * saturation/value multiply, then HSV->RGB; graph.cpp lowers the same graph. */
-constexpr const char *hsvadjust_color3_id = "ND_hsvadjust_color3";
-constexpr const char *hsvadjust_color4_id = "ND_hsvadjust_color4";
 /* MaterialX colorcorrect lowers to explicit adjustment arithmetic in graph.cpp;
  * reader admits literal scalar controls only, with Color4 alpha pass-through. */
-constexpr const char *colorcorrect_color3_id = "ND_colorcorrect_color3";
-constexpr const char *colorcorrect_color4_id = "ND_colorcorrect_color4";
 constexpr const char *convert_float_color3_id = "ND_convert_float_color3";
 constexpr const char *convert_color3_vector3_id = "ND_convert_color3_vector3";
 constexpr const char *convert_vector3_color3_id = "ND_convert_vector3_color3";
@@ -1144,34 +1096,12 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
                          string *error_message,
                          const pxr::UsdShadeOutput *selected = nullptr);
 
-bool is_contrast_float(const string &nodedef)
-{
-  return nodedef == contrast_float_id;
-}
-
-bool is_contrast_color3(const string &nodedef)
-{
-  return nodedef == contrast_color3_id || nodedef == contrast_color3fa_id;
-}
-
-bool is_contrast_vector2(const string &nodedef)
-{
-  return nodedef == contrast_vector2_id || nodedef == contrast_vector2fa_id;
-}
-
-bool is_contrast_vector3(const string &nodedef)
-{
-  return nodedef == contrast_vector3_id || nodedef == contrast_vector3fa_id;
-}
-
+/* The contrast family reads in read_color.cpp (which carries its own copies
+ * of these). They stay behind for the color4-sidecar contrast_color4 branch
+ * of the Color4 chain, which is not part of the color family. */
 bool is_contrast_color4(const string &nodedef)
 {
   return nodedef == contrast_color4_id || nodedef == contrast_color4fa_id;
-}
-
-bool is_contrast_vector4(const string &nodedef)
-{
-  return nodedef == contrast_vector4_id || nodedef == contrast_vector4fa_id;
 }
 
 bool contrast_uses_scalar_parameters(const string &nodedef)
@@ -3092,11 +3022,6 @@ bool is_inside_outside_color4(const string &nodedef)
   return nodedef == inside_color4_id || nodedef == outside_color4_id;
 }
 
-bool is_premult_unpremult_color4(const string &nodedef)
-{
-  return nodedef == premult_color4_id || nodedef == unpremult_color4_id;
-}
-
 bool is_color4_blend(const string &nodedef)
 {
   return nodedef == plus_color4_id || nodedef == minus_color4_id ||
@@ -3109,32 +3034,6 @@ bool is_color4_alpha_composite(const string &nodedef)
   return nodedef == disjointover_color4_id || nodedef == in_color4_id ||
          nodedef == mask_color4_id || nodedef == matte_color4_id || nodedef == out_color4_id ||
          nodedef == over_color4_id;
-}
-
-bool colortransform_is_color3(const string &nodedef)
-{
-  return nodedef == g18_rec709_to_lin_rec709_color3_id ||
-         nodedef == g22_rec709_to_lin_rec709_color3_id ||
-         nodedef == rec709_display_to_lin_rec709_color3_id ||
-         nodedef == acescg_to_lin_rec709_color3_id || nodedef == g22_ap1_to_lin_rec709_color3_id ||
-         nodedef == srgb_texture_to_lin_rec709_color3_id ||
-         nodedef == lin_adobergb_to_lin_rec709_color3_id ||
-         nodedef == adobergb_to_lin_rec709_color3_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color3_id ||
-         nodedef == lin_displayp3_to_lin_rec709_color3_id;
-}
-
-bool colortransform_is_color4(const string &nodedef)
-{
-  return nodedef == g18_rec709_to_lin_rec709_color4_id ||
-         nodedef == g22_rec709_to_lin_rec709_color4_id ||
-         nodedef == rec709_display_to_lin_rec709_color4_id ||
-         nodedef == acescg_to_lin_rec709_color4_id || nodedef == g22_ap1_to_lin_rec709_color4_id ||
-         nodedef == srgb_texture_to_lin_rec709_color4_id ||
-         nodedef == lin_adobergb_to_lin_rec709_color4_id ||
-         nodedef == adobergb_to_lin_rec709_color4_id ||
-         nodedef == srgb_displayp3_to_lin_rec709_color4_id ||
-         nodedef == lin_displayp3_to_lin_rec709_color4_id;
 }
 
 bool is_color_math(const string &nodedef)
@@ -6127,89 +6026,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_contrast_vector4(nodedef)) {
-    const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
-    Node contrast;
-    contrast.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    contrast.nodedef = nodedef;
-    for (const char *input_name : {"pivot", "amount"}) {
-      const pxr::UsdShadeInput parameter = source_shader.GetInput(pxr::TfToken(input_name));
-      if (!parameter) {
-        if (scalar_parameters) {
-          contrast.inputs[input_name] = input_name[0] == 'p' ? 0.5f : 1.0f;
-        }
-        else {
-          contrast.vector4_inputs[input_name] = make_float4(input_name[0] == 'p' ? 0.5f : 1.0f);
-        }
-        continue;
-      }
-      if (parameter.HasConnectedSource()) {
-        set_error(error_message, nodedef + " requires literal parameter inputs");
-        return finish(false);
-      }
-      if (scalar_parameters) {
-        float value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float || !parameter.Get(&value) ||
-            !std::isfinite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + input_name + "'");
-          return finish(false);
-        }
-        contrast.inputs[input_name] = value;
-      }
-      else {
-        pxr::GfVec4f value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float4 || !parameter.Get(&value) ||
-            !color4_is_finite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector4 input '" + input_name + "'");
-          return finish(false);
-        }
-        contrast.vector4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
-      }
-    }
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      contrast.vector4_inputs["in"] = zero_float4();
-    }
-    else if (input.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-      set_error(error_message, nodedef + " requires vector4 input 'in'");
-      return finish(false);
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_vector4_output(
-              input, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      contrast.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected vector4 input 'in'");
-        return finish(false);
-      }
-      contrast.vector4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Float4)
-    {
-      set_error(error_message, nodedef + " requires Float4 output 'out'");
-      return finish(false);
-    }
-    contrast.outputs["out"] = Type::Vector4;
-    *result = {contrast.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, contrast.name);
-    graph->nodes.push_back(std::move(contrast));
-    return finish(true);
-  }
 
   /* Registered NodeDefs read through the registry; unregistered ids fall
    * through to the chain below unchanged. */
@@ -7069,33 +6885,6 @@ bool read_range4_linked_operand(const pxr::UsdShadeInput &input,
  * hue offset / saturation / value multipliers are read at shader evaluation
  * (lineage: certified private host 8191182a norm2-bf4-v2). Leaves the node
  * untouched when 'amount' is not connected. */
-bool read_hsvadjust_linked_amount(const pxr::UsdShadeShader &source_shader,
-                                  const string &nodedef,
-                                  Graph *graph,
-                                  Node *node,
-                                  const int depth,
-                                  string *error_message)
-{
-  const pxr::UsdShadeInput amount = source_shader.GetInput(pxr::TfToken("amount"));
-  if (!amount || !amount.HasConnectedSource()) {
-    return true;
-  }
-  if (!is_usd_vector3_type(amount.GetTypeName()) || amount.GetAttr().GetNumTimeSamples() != 0 ||
-      composed_connection_count(amount.GetAttr()) != 1)
-  {
-    set_error(error_message, nodedef + " requires a single connected vector3 'amount'");
-    return false;
-  }
-  Link link;
-  std::unordered_set<string> active_vector3_shaders;
-  if (!read_vector3_output(
-          amount, graph, &link, &active_vector3_shaders, depth + 1, error_message))
-  {
-    return false;
-  }
-  node->links["amount"] = link;
-  return true;
-}
 
 
 /**
@@ -9031,52 +8820,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_premult_unpremult_color4(nodedef)) {
-    Node node;
-    node.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    node.nodedef = nodedef;
-    const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!value_input) {
-      /* stdlib_defs.mtlx gives premult/unpremult a typed color4 default of
-       * (0, 0, 0, 1). Canonical USD may omit the default-valued input entirely;
-       * fold that literal here instead of rejecting an otherwise valid graph as
-       * missing a connected source. */
-      node.float4_inputs["in"] = make_float4(0.0f, 0.0f, 0.0f, 1.0f);
-    }
-    else if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-      set_error(error_message, nodedef + " requires color4 input 'in'");
-      return finish(false);
-    }
-    else if (value_input.HasConnectedSource()) {
-      Link link;
-      if (!read_color4_output(value_input,
-                              graph,
-                              &link,
-                              active_shaders,
-                              emitted_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-      node.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!value_input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      node.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    node.outputs["out"] = Type::Color4;
-    *result = {node.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, node.name);
-    graph->nodes.push_back(std::move(node));
-    return finish(true);
-  }
 
   if (is_inside_outside_color4(nodedef)) {
     Node mask_node;
@@ -9683,273 +9426,9 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == saturate_color4_id) {
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    Node saturate;
-    saturate.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    saturate.nodedef = nodedef;
-    if (!input) {
-      saturate.float4_inputs["in"] = zero_float4();
-    }
-    else if (input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-      set_error(error_message, nodedef + " requires color4 input 'in'");
-      return finish(false);
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_color4_output(
-              input, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      saturate.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      saturate.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    const pxr::UsdShadeInput amount = source_shader.GetInput(pxr::TfToken("amount"));
-    float amount_value = 1.0f;
-    if (amount &&
-        (amount.GetTypeName() != pxr::SdfValueTypeNames->Float || amount.HasConnectedSource() ||
-         !amount.Get(&amount_value) || !std::isfinite(amount_value)))
-    {
-      set_error(error_message, nodedef + " requires literal finite float input 'amount'");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput coefficients_input = source_shader.GetInput(
-        pxr::TfToken("lumacoeffs"));
-    pxr::GfVec3f coefficients(0.2722287f, 0.6740818f, 0.0536895f);
-    if (coefficients_input &&
-        (coefficients_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-         coefficients_input.HasConnectedSource() || !coefficients_input.Get(&coefficients) ||
-         !std::isfinite(coefficients[0]) || !std::isfinite(coefficients[1]) ||
-         !std::isfinite(coefficients[2]) ||
-         !coefficients_input.GetAttr().GetColorSpace().IsEmpty()))
-    {
-      set_error(error_message,
-                nodedef + " requires literal finite color-space-independent color3 'lumacoeffs'");
-      return finish(false);
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color4f)
-    {
-      set_error(error_message, nodedef + " requires Color4f output 'out'");
-      return finish(false);
-    }
-    saturate.inputs["amount"] = amount_value;
-    saturate.color3_inputs["lumacoeffs"] = make_float3(
-        coefficients[0], coefficients[1], coefficients[2]);
-    saturate.outputs["out"] = Type::Color4;
-    *result = {saturate.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, saturate.name);
-    graph->nodes.push_back(std::move(saturate));
-    return finish(true);
-  }
 
-  if (nodedef == rgbtohsv_color4_id || nodedef == hsvtorgb_color4_id ||
-      nodedef == hsvadjust_color4_id)
-  {
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if ((!input && nodedef != hsvadjust_color4_id) ||
-        (input && input.GetTypeName() != pxr::SdfValueTypeNames->Color4f))
-    {
-      set_error(error_message, nodedef + " requires color4 input 'in'");
-      return finish(false);
-    }
-    Node conversion;
-    conversion.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conversion.nodedef = nodedef;
-    if (!input) {
-      conversion.float4_inputs["in"] = zero_float4();
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_color4_output(
-              input, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      conversion.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      conversion.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    if (nodedef == hsvadjust_color4_id &&
-        !read_hsvadjust_linked_amount(
-            source_shader, nodedef, graph, &conversion, depth, error_message))
-    {
-      return finish(false);
-    }
-    if (nodedef == hsvadjust_color4_id && !conversion.links.contains("amount")) {
-      const pxr::UsdShadeInput amount = source_shader.GetInput(pxr::TfToken("amount"));
-      pxr::GfVec3f value(0.0f, 1.0f, 1.0f);
-      if (amount && (!is_usd_vector3_type(amount.GetTypeName()) || amount.HasConnectedSource() ||
-                     !amount.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-                     !std::isfinite(value[2])))
-      {
-        set_error(error_message, nodedef + " requires literal finite vector3 input 'amount'");
-        return finish(false);
-      }
-      conversion.vector3_inputs["amount"] = make_float3(value[0], value[1], value[2]);
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color4f)
-    {
-      set_error(error_message, nodedef + " requires Color4f output 'out'");
-      return finish(false);
-    }
-    conversion.outputs["out"] = Type::Color4;
-    *result = {conversion.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, conversion.name);
-    graph->nodes.push_back(std::move(conversion));
-    return finish(true);
-  }
 
-  if (nodedef == colorcorrect_color4_id) {
-    Node colorcorrect;
-    colorcorrect.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    colorcorrect.nodedef = nodedef;
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      colorcorrect.float4_inputs["in"] = make_float4(1.0f, 1.0f, 1.0f, 0.0f);
-    }
-    else if (input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-      set_error(error_message, nodedef + " requires color4 input 'in'");
-      return finish(false);
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_color4_output(
-              input, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      colorcorrect.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      colorcorrect.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    const auto parameter_default = [](const char *name) {
-      return string(name) == "saturation" || string(name) == "gamma" || string(name) == "gain" ||
-                     string(name) == "contrast" ?
-                 1.0f :
-             string(name) == "contrastpivot" ? 0.5f :
-                                               0.0f;
-    };
-    for (const char *name :
-         {"hue", "saturation", "gamma", "lift", "gain", "contrast", "contrastpivot", "exposure"})
-    {
-      const pxr::UsdShadeInput parameter = source_shader.GetInput(pxr::TfToken(name));
-      float value = parameter_default(name);
-      if (parameter &&
-          (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-           parameter.HasConnectedSource() || !parameter.Get(&value) || !std::isfinite(value)))
-      {
-        set_error(error_message, nodedef + " requires literal finite float input '" + name + "'");
-        return finish(false);
-      }
-      /* lower() already builds Cycles' GammaNode with set_gamma(1/gamma), the
-       * reciprocal MaterialX's colorcorrect uses (its NG_colorcorrect_* graph
-       * routes gamma through an internal `range` node). Arbitrary gamma has
-       * therefore been supported all along and only this gate refused it.
-       * Zero stays rejected -- the exponent is its reciprocal. */
-      if (string(name) == "gamma" && (!std::isfinite(value) || value == 0.0f)) {
-        set_error(error_message, nodedef + " requires a literal finite non-zero gamma");
-        return finish(false);
-      }
-      colorcorrect.inputs[name] = value;
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color4f)
-    {
-      set_error(error_message, nodedef + " requires Color4f output 'out'");
-      return finish(false);
-    }
-    colorcorrect.outputs["out"] = Type::Color4;
-    *result = {colorcorrect.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, colorcorrect.name);
-    graph->nodes.push_back(std::move(colorcorrect));
-    return finish(true);
-  }
 
-  if (nodedef == luminance_color4_id) {
-    const pxr::UsdShadeInput coefficients_input = source_shader.GetInput(
-        pxr::TfToken("lumacoeffs"));
-    pxr::GfVec3f coefficients(0.2722287f, 0.6740818f, 0.0536895f);
-    if (coefficients_input &&
-        (coefficients_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-         coefficients_input.HasConnectedSource() || !coefficients_input.Get(&coefficients) ||
-         !std::isfinite(coefficients[0]) || !std::isfinite(coefficients[1]) ||
-         !std::isfinite(coefficients[2]) ||
-         !coefficients_input.GetAttr().GetColorSpace().IsEmpty()))
-    {
-      set_error(error_message,
-                "ND_luminance_color4 requires literal finite color-space-independent color3 "
-                "'lumacoeffs'");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (input && input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-      set_error(error_message, "ND_luminance_color4 requires color4 input 'in'");
-      return finish(false);
-    }
-    Node luminance;
-    luminance.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    luminance.nodedef = nodedef;
-    if (!input) {
-      luminance.float4_inputs["in"] = zero_float4();
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_color4_output(
-              input, graph, &link, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      luminance.links["in"] = link;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      luminance.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    luminance.color3_inputs["lumacoeffs"] = make_float3(
-        coefficients[0], coefficients[1], coefficients[2]);
-    luminance.outputs["out"] = Type::Color4;
-    *result = {luminance.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, luminance.name);
-    graph->nodes.push_back(std::move(luminance));
-    return finish(true);
-  }
 
   if (nodedef == convert_float_color4_id || nodedef == convert_boolean_color4_id ||
       nodedef == convert_integer_color4_id)
@@ -10294,43 +9773,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     }
   }
 
-  if (colortransform_is_color4(nodedef)) {
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-      set_error(error_message, nodedef + " requires color4 input 'in'");
-      return finish(false);
-    }
-    Link color;
-    if (input.HasConnectedSource()) {
-      if (!read_color4_output(
-              input, graph, result, active_shaders, emitted_shaders, depth + 1, error_message))
-      {
-        return finish(false);
-      }
-      color = *result;
-    }
-    Node transform;
-    transform.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    transform.nodedef = nodedef;
-    if (input.HasConnectedSource()) {
-      transform.links["in"] = color;
-    }
-    else {
-      pxr::GfVec4f value;
-      if (!input.Get(&value) || !color4_is_finite(value)) {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color4 input 'in'");
-        return finish(false);
-      }
-      transform.float4_inputs["in"] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    transform.outputs["out"] = Type::Color4;
-    *result = {transform.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, transform.name);
-    graph->nodes.push_back(std::move(transform));
-    return finish(true);
-  }
 
   /* Registered NodeDefs read through the registry; unregistered ids fall
    * through to the chain below unchanged. */
@@ -12553,48 +11995,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == luminance_color3_id) {
-    const pxr::UsdShadeInput coefficients_input = source_shader.GetInput(
-        pxr::TfToken("lumacoeffs"));
-    pxr::GfVec3f coefficients(0.2722287f, 0.6740818f, 0.0536895f);
-    if (coefficients_input &&
-        (coefficients_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-         coefficients_input.HasConnectedSource() || !coefficients_input.Get(&coefficients) ||
-         !std::isfinite(coefficients[0]) || !std::isfinite(coefficients[1]) ||
-         !std::isfinite(coefficients[2]) ||
-         !coefficients_input.GetAttr().GetColorSpace().IsEmpty()))
-    {
-      set_error(error_message,
-                "ND_luminance_color3 requires literal finite color-space-independent color3 "
-                "'lumacoeffs'");
-      return finish(false);
-    }
-    Node luminance;
-    luminance.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    luminance.nodedef = nodedef;
-    if (!source_shader.GetInput(pxr::TfToken("in"))) {
-      luminance.color3_inputs["in"] = zero_float3();
-    }
-    else if (!read_color3_operand(source_shader,
-                                  nodedef,
-                                  "in",
-                                  graph,
-                                  &luminance,
-                                  active_shaders,
-                                  emitted_color4_shaders,
-                                  depth + 1,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    luminance.color3_inputs["lumacoeffs"] = make_float3(
-        coefficients[0], coefficients[1], coefficients[2]);
-    luminance.outputs["out"] = Type::Color3;
-    *result = {luminance.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(luminance));
-    return finish(true);
-  }
 
   if (nodedef == artistic_ior_id) {
     if (source_output != "ior" && source_output != "extinction") {
@@ -13448,216 +12848,9 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == saturate_color3_id) {
-    Node saturate;
-    saturate.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    saturate.nodedef = nodedef;
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      saturate.color3_inputs["in"] = zero_float3();
-    }
-    else if (!read_color3_operand(source_shader,
-                                  nodedef,
-                                  "in",
-                                  graph,
-                                  &saturate,
-                                  active_shaders,
-                                  emitted_color4_shaders,
-                                  depth + 1,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput amount = source_shader.GetInput(pxr::TfToken("amount"));
-    float amount_value = 1.0f;
-    if (amount &&
-        (amount.GetTypeName() != pxr::SdfValueTypeNames->Float || amount.HasConnectedSource() ||
-         !amount.Get(&amount_value) || !std::isfinite(amount_value)))
-    {
-      set_error(error_message, nodedef + " requires literal finite float input 'amount'");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput coefficients_input = source_shader.GetInput(
-        pxr::TfToken("lumacoeffs"));
-    pxr::GfVec3f coefficients(0.2722287f, 0.6740818f, 0.0536895f);
-    if (coefficients_input &&
-        (coefficients_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-         coefficients_input.HasConnectedSource() || !coefficients_input.Get(&coefficients) ||
-         !std::isfinite(coefficients[0]) || !std::isfinite(coefficients[1]) ||
-         !std::isfinite(coefficients[2]) ||
-         !coefficients_input.GetAttr().GetColorSpace().IsEmpty()))
-    {
-      set_error(error_message,
-                nodedef + " requires literal finite color-space-independent color3 'lumacoeffs'");
-      return finish(false);
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color3f)
-    {
-      set_error(error_message, nodedef + " requires Color3f output 'out'");
-      return finish(false);
-    }
-    saturate.inputs["amount"] = amount_value;
-    saturate.color3_inputs["lumacoeffs"] = make_float3(
-        coefficients[0], coefficients[1], coefficients[2]);
-    saturate.outputs["out"] = Type::Color3;
-    *result = {saturate.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(saturate));
-    return finish(true);
-  }
 
-  if (nodedef == rgbtohsv_color3_id || nodedef == hsvtorgb_color3_id ||
-      nodedef == hsvadjust_color3_id)
-  {
-    Node conversion;
-    conversion.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    conversion.nodedef = nodedef;
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input && nodedef == hsvadjust_color3_id) {
-      conversion.color3_inputs["in"] = zero_float3();
-    }
-    else if (!read_color3_operand(source_shader,
-                                  nodedef,
-                                  "in",
-                                  graph,
-                                  &conversion,
-                                  active_shaders,
-                                  emitted_color4_shaders,
-                                  depth + 1,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    if (nodedef == hsvadjust_color3_id &&
-        !read_hsvadjust_linked_amount(
-            source_shader, nodedef, graph, &conversion, depth, error_message))
-    {
-      return finish(false);
-    }
-    if (nodedef == hsvadjust_color3_id && !conversion.links.contains("amount")) {
-      const pxr::UsdShadeInput amount = source_shader.GetInput(pxr::TfToken("amount"));
-      pxr::GfVec3f value(0.0f, 1.0f, 1.0f);
-      if (amount && (!is_usd_vector3_type(amount.GetTypeName()) || amount.HasConnectedSource() ||
-                     !amount.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-                     !std::isfinite(value[2])))
-      {
-        set_error(error_message, nodedef + " requires literal finite vector3 input 'amount'");
-        return finish(false);
-      }
-      conversion.vector3_inputs["amount"] = make_float3(value[0], value[1], value[2]);
-    }
-    conversion.outputs["out"] = Type::Color3;
-    *result = {conversion.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(conversion));
-    return finish(true);
-  }
 
-  if (nodedef == colorcorrect_color3_id) {
-    Node colorcorrect;
-    colorcorrect.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    colorcorrect.nodedef = nodedef;
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      colorcorrect.color3_inputs["in"] = make_float3(1.0f, 1.0f, 1.0f);
-    }
-    else if (input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-      set_error(error_message, nodedef + " requires color3 input 'in'");
-      return finish(false);
-    }
-    else if (input.HasConnectedSource()) {
-      Link link;
-      if (!read_color_output(input,
-                             graph,
-                             &link,
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      colorcorrect.links["in"] = link;
-    }
-    else {
-      pxr::GfVec3f value;
-      if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-          !std::isfinite(value[2]))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite or connected color3 input 'in'");
-        return finish(false);
-      }
-      colorcorrect.color3_inputs["in"] = make_float3(value[0], value[1], value[2]);
-    }
-    const auto parameter_default = [](const char *name) {
-      return string(name) == "saturation" || string(name) == "gamma" || string(name) == "gain" ||
-                     string(name) == "contrast" ?
-                 1.0f :
-             string(name) == "contrastpivot" ? 0.5f :
-                                               0.0f;
-    };
-    for (const char *name :
-         {"hue", "saturation", "gamma", "lift", "gain", "contrast", "contrastpivot", "exposure"})
-    {
-      const pxr::UsdShadeInput parameter = source_shader.GetInput(pxr::TfToken(name));
-      float value = parameter_default(name);
-      if (parameter &&
-          (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-           parameter.HasConnectedSource() || !parameter.Get(&value) || !std::isfinite(value)))
-      {
-        set_error(error_message, nodedef + " requires literal finite float input '" + name + "'");
-        return finish(false);
-      }
-      /* lower() already builds Cycles' GammaNode with set_gamma(1/gamma), the
-       * reciprocal MaterialX's colorcorrect uses (its NG_colorcorrect_* graph
-       * routes gamma through an internal `range` node). Arbitrary gamma has
-       * therefore been supported all along and only this gate refused it.
-       * Zero stays rejected -- the exponent is its reciprocal. */
-      if (string(name) == "gamma" && (!std::isfinite(value) || value == 0.0f)) {
-        set_error(error_message, nodedef + " requires a literal finite non-zero gamma");
-        return finish(false);
-      }
-      colorcorrect.inputs[name] = value;
-    }
-    if (!source_shader.GetOutput(pxr::TfToken("out")) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color3f)
-    {
-      set_error(error_message, nodedef + " requires Color3f output 'out'");
-      return finish(false);
-    }
-    colorcorrect.outputs["out"] = Type::Color3;
-    *result = {colorcorrect.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(colorcorrect));
-    return finish(true);
-  }
 
-  if (colortransform_is_color3(nodedef)) {
-    Node transform;
-    transform.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    transform.nodedef = nodedef;
-    if (!read_color3_operand(source_shader,
-                             nodedef,
-                             "in",
-                             graph,
-                             &transform,
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-    {
-      return finish(false);
-    }
-    transform.outputs["out"] = Type::Color3;
-    *result = {transform.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(transform));
-    return finish(true);
-  }
 
   if (nodedef == randomcolor_float_id || nodedef == randomcolor_integer_id) {
     const bool integer_input = nodedef == randomcolor_integer_id;
@@ -13787,71 +12980,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_contrast_color3(nodedef)) {
-    const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
-    Node contrast;
-    contrast.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    contrast.nodedef = nodedef;
-    for (const char *input_name : {"pivot", "amount"}) {
-      const pxr::UsdShadeInput parameter = source_shader.GetInput(pxr::TfToken(input_name));
-      if (!parameter) {
-        if (scalar_parameters) {
-          contrast.inputs[input_name] = input_name[0] == 'p' ? 0.5f : 1.0f;
-        }
-        else {
-          contrast.color3_inputs[input_name] = make_float3(input_name[0] == 'p' ? 0.5f : 1.0f);
-        }
-        continue;
-      }
-      if (parameter.HasConnectedSource()) {
-        set_error(error_message, nodedef + " requires literal parameter inputs");
-        return finish(false);
-      }
-      if (scalar_parameters) {
-        float value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float || !parameter.Get(&value) ||
-            !std::isfinite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + input_name + "'");
-          return finish(false);
-        }
-        contrast.inputs[input_name] = value;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Color3f || !parameter.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite color3 input '" + input_name + "'");
-          return finish(false);
-        }
-        contrast.color3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      contrast.color3_inputs["in"] = zero_float3();
-    }
-    else if (!read_color3_operand(source_shader,
-                                  nodedef,
-                                  "in",
-                                  graph,
-                                  &contrast,
-                                  active_shaders,
-                                  emitted_color4_shaders,
-                                  depth + 1,
-                                  error_message))
-    {
-      return finish(false);
-    }
-    contrast.outputs["out"] = Type::Color3;
-    *result = {contrast.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(contrast));
-    return finish(true);
-  }
 
   if (is_smoothstep_color3(nodedef)) {
     const bool scalar_edges = nodedef == smoothstep_color3fa_id;
@@ -14595,6 +13723,10 @@ bool scalar_math_nodedef_default(const string &nodedef, const char *input_name, 
     *value = 0.0f;
     return true;
   }
+  /* NOT family-owned despite the family id: scalar_math_nodedef_default is a
+   * shared stdlib-defaults service (modulo/trianglewave/smoothstep arms beside
+   * this one) reachable from the moved contrast_float reader through
+   * core_read_float_operand; the arm stays with the service. */
   else if (nodedef == contrast_float_id) {
     if (string(input_name) == "in") {
       *value = 0.0f;
@@ -18322,56 +17454,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
       }
     }
   }
-  else if (is_contrast_vector2(nodedef)) {
-    const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
-    for (const char *name : {"pivot", "amount"}) {
-      const pxr::UsdShadeInput parameter = source.GetInput(pxr::TfToken(name));
-      if (!parameter) {
-        if (scalar_parameters) {
-          node.inputs[name] = name[0] == 'p' ? 0.5f : 1.0f;
-        }
-        else {
-          node.vector2_inputs[name] = make_float2(name[0] == 'p' ? 0.5f : 1.0f);
-        }
-        continue;
-      }
-      if (parameter.HasConnectedSource()) {
-        set_error(error_message, nodedef + " requires literal parameter inputs");
-        return finish(false);
-      }
-      if (scalar_parameters) {
-        float value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float || !parameter.Get(&value) ||
-            !std::isfinite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + name + "'");
-          return finish(false);
-        }
-        node.inputs[name] = value;
-      }
-      else {
-        pxr::GfVec2f value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float2 || !parameter.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector2 input '" + name + "'");
-          return finish(false);
-        }
-        node.vector2_inputs[name] = make_float2(value[0], value[1]);
-      }
-    }
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      node.vector2_inputs["in"] = make_float2(0.0f);
-    }
-    else if (!read_vector2_operand(
-                 source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-  }
   else if (nodedef == remap_vector2_id || nodedef == remap_vector2fa_id) {
     const bool scalar_bounds = nodedef == remap_vector2fa_id;
     std::unordered_set<string> active_float_shaders;
@@ -19866,45 +18948,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
     if (!source.GetInput(pxr::TfToken("in"))) {
-      node.inputs["in"] = 0.0f;
-    }
-    else if (!read_float_operand(source,
-                                 nodedef,
-                                 "in",
-                                 graph,
-                                 &node,
-                                 active_shaders,
-                                 emitted_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_contrast_float(nodedef)) {
-    for (const char *input_name : {"pivot", "amount"}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      if (!value_input) {
-        node.inputs[input_name] = input_name[0] == 'p' ? 0.5f : 1.0f;
-        continue;
-      }
-      if (!read_float_operand(source,
-                              nodedef,
-                              input_name,
-                              graph,
-                              &node,
-                              active_shaders,
-                              emitted_shaders,
-                              emitted_color4_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-    }
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-    if (!input) {
       node.inputs["in"] = 0.0f;
     }
     else if (!read_float_operand(source,
@@ -21519,56 +20562,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
   {
     if (!read_vector3_operand(
             source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_contrast_vector3(nodedef)) {
-    const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
-    for (const char *name : {"pivot", "amount"}) {
-      const pxr::UsdShadeInput parameter = source.GetInput(pxr::TfToken(name));
-      if (!parameter) {
-        if (scalar_parameters) {
-          node.inputs[name] = name[0] == 'p' ? 0.5f : 1.0f;
-        }
-        else {
-          node.vector3_inputs[name] = make_float3(name[0] == 'p' ? 0.5f : 1.0f);
-        }
-        continue;
-      }
-      if (parameter.HasConnectedSource()) {
-        set_error(error_message, nodedef + " requires literal parameter inputs");
-        return finish(false);
-      }
-      if (scalar_parameters) {
-        float value;
-        if (parameter.GetTypeName() != pxr::SdfValueTypeNames->Float || !parameter.Get(&value) ||
-            !std::isfinite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + name + "'");
-          return finish(false);
-        }
-        node.inputs[name] = value;
-      }
-      else {
-        pxr::GfVec3f value;
-        if (!is_usd_vector3_type(parameter.GetTypeName()) || !parameter.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector3 input '" + name + "'");
-          return finish(false);
-        }
-        node.vector3_inputs[name] = make_float3(value[0], value[1], value[2]);
-      }
-    }
-    const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-    if (!input) {
-      node.vector3_inputs["in"] = zero_float3();
-    }
-    else if (!read_vector3_operand(
-                 source, nodedef, "in", graph, &node, active_shaders, depth + 1, error_message))
     {
       return finish(false);
     }
