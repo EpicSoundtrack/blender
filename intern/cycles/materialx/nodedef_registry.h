@@ -67,6 +67,9 @@ struct ValidateContext {
 
   /* Forward to graph.cpp's validate_link(). */
   bool valid_link(const Link &link, Type expected_type) const;
+  /* Forward to graph.cpp's validate_finite_float_link() (it stays there: it
+   * inspects a linked constant-float NEIGHBOR of any nodedef). */
+  bool valid_finite_float_link(const Link &link) const;
   /* Forward to graph.cpp's finite_value() overloads. */
   bool finite(const float2 &value) const;
   bool finite(const float3 &value) const;

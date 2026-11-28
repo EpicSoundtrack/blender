@@ -5074,6 +5074,13 @@ bool is_contrast_vector4(const string &nodedef)
   return nodedef == contrast_vector4_id || nodedef == contrast_vector4fa_id;
 }
 
+/* The remap/range family lowers in lower_math_range.cpp (which carries its
+ * own copies of these predicates). The originals below STAY because shared
+ * admission surfaces inspect nodes of any nodedef through them: the
+ * Color4/Vector4 literal-payload admission allow-lists run before the
+ * validate hook for every node, and the staying extract_vector4 /
+ * separate4_vector4 / convert_vector4_color4 branches read the vector4
+ * member through their has_native_w neighbor checks. */
 bool is_linear_range_float(const string &nodedef)
 {
   return nodedef == remap_float_id || nodedef == range_float_id;
@@ -5649,99 +5656,6 @@ bool validate_smoothstep(const Node &node,
          node.vector3_inputs.size() == (type == Type::Vector3 ? expected_typed_literals : 0) &&
          node.vector4_inputs.size() == (type == Type::Vector4 ? expected_typed_literals : 0);
 }
-bool validate_linear_range4(const Node &node,
-                            const Type type,
-                            const bool scalar_bounds,
-                            const unordered_map<string, const Node *> &nodes_by_name)
-{
-  const auto output = node.outputs.find("out");
-  const auto input_link = node.links.find("in");
-  const bool has_link = input_link != node.links.end();
-  const bool has_literal = type == Type::Color4 ? node.float4_inputs.contains("in") &&
-                                                      finite_value(node.float4_inputs.at("in")) :
-                                                  node.vector4_inputs.contains("in") &&
-                                                      finite_value(node.vector4_inputs.at("in"));
-  const auto finite_bound = [&](const char *name) {
-    if (scalar_bounds) {
-      const auto value = node.inputs.find(name);
-      return value != node.inputs.end() && std::isfinite(value->second);
-    }
-    if (type == Type::Color4) {
-      const auto value = node.float4_inputs.find(name);
-      return value != node.float4_inputs.end() && finite_value(value->second);
-    }
-    const auto value = node.vector4_inputs.find(name);
-    return value != node.vector4_inputs.end() && finite_value(value->second);
-  };
-  if (output == node.outputs.end() || output->second != type || node.outputs.size() != 1 ||
-      has_link == has_literal ||
-      (has_link && !validate_link(input_link->second, type, nodes_by_name)) ||
-      !finite_bound("inlow") || !finite_bound("inhigh") || !finite_bound("outlow") ||
-      !finite_bound("outhigh") || !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-      !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty())
-  {
-    return false;
-  }
-  const float4 inlow = scalar_bounds        ? make_float4(node.inputs.at("inlow")) :
-                       type == Type::Color4 ? node.float4_inputs.at("inlow") :
-                                              node.vector4_inputs.at("inlow");
-  const float4 inhigh = scalar_bounds        ? make_float4(node.inputs.at("inhigh")) :
-                        type == Type::Color4 ? node.float4_inputs.at("inhigh") :
-                                               node.vector4_inputs.at("inhigh");
-  if (inlow.x == inhigh.x || inlow.y == inhigh.y || inlow.z == inhigh.z || inlow.w == inhigh.w) {
-    return false;
-  }
-  const bool is_range = node.nodedef == range_color4_id || node.nodedef == range_color4fa_id ||
-                        node.nodedef == range_vector4_id || node.nodedef == range_vector4fa_id;
-  if (is_range) {
-    const auto doclamp = node.int_inputs.find("doclamp");
-    const bool gamma_ok = scalar_bounds ?
-                              (!node.inputs.contains("gamma") ||
-                               (std::isfinite(node.inputs.at("gamma")) &&
-                                node.inputs.at("gamma") != 0.0f)) :
-                              (type == Type::Color4 ?
-                                   !node.float4_inputs.contains("gamma") ||
-                                       (finite_value(node.float4_inputs.at("gamma")) &&
-                                        node.float4_inputs.at("gamma").x != 0.0f &&
-                                        node.float4_inputs.at("gamma").y != 0.0f &&
-                                        node.float4_inputs.at("gamma").z != 0.0f &&
-                                        node.float4_inputs.at("gamma").w != 0.0f) :
-                                   !node.vector4_inputs.contains("gamma") ||
-                                       (finite_value(node.vector4_inputs.at("gamma")) &&
-                                        node.vector4_inputs.at("gamma").x != 0.0f &&
-                                        node.vector4_inputs.at("gamma").y != 0.0f &&
-                                        node.vector4_inputs.at("gamma").z != 0.0f &&
-                                        node.vector4_inputs.at("gamma").w != 0.0f));
-    const float4 outlow = scalar_bounds        ? make_float4(node.inputs.at("outlow")) :
-                          type == Type::Color4 ? node.float4_inputs.at("outlow") :
-                                                 node.vector4_inputs.at("outlow");
-    const float4 outhigh = scalar_bounds        ? make_float4(node.inputs.at("outhigh")) :
-                           type == Type::Color4 ? node.float4_inputs.at("outhigh") :
-                                                  node.vector4_inputs.at("outhigh");
-    if (!gamma_ok || doclamp == node.int_inputs.end() ||
-        (doclamp->second != 0 && doclamp->second != 1) || node.int_inputs.size() != 1 ||
-        (doclamp->second && (outlow.x > outhigh.x || outlow.y > outhigh.y ||
-                             outlow.z > outhigh.z || outlow.w > outhigh.w)))
-    {
-      return false;
-    }
-  }
-  else if (!node.int_inputs.empty()) {
-    return false;
-  }
-  const bool has_typed_gamma = type == Type::Color4 ? node.float4_inputs.contains("gamma") :
-                                                      node.vector4_inputs.contains("gamma");
-  const size_t expected_typed_literals = scalar_bounds ? size_t(has_literal) :
-                                                         (has_literal ? 5 : 4) +
-                                                             size_t(is_range && has_typed_gamma);
-  return node.links.size() == size_t(has_link) &&
-         node.inputs.size() ==
-             (scalar_bounds ? 4 + size_t(is_range && node.inputs.contains("gamma")) : 0) &&
-         node.float4_inputs.size() == (type == Type::Color4 ? expected_typed_literals : 0) &&
-         node.vector4_inputs.size() == (type == Type::Vector4 ? expected_typed_literals : 0) &&
-         node.color3_inputs.empty() && node.vector2_inputs.empty() && node.vector3_inputs.empty();
-}
-
 enum class VisitState {
   Visiting,
   Visited,
@@ -6450,163 +6364,11 @@ bool validate(const Graph &source,
     }
 
 
-    if (is_linear_range_float(node.nodedef)) {
-      const auto input = node.inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto valid_finite_input = [&](const char *name) {
-        const auto value = node.inputs.find(name);
-        return value != node.inputs.end() && std::isfinite(value->second);
-      };
-      const auto valid_bound = [&](const char *name) {
-        const auto value = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if (node.nodedef != remap_float_id) {
-          return value != node.inputs.end() && std::isfinite(value->second) &&
-                 link == node.links.end();
-        }
-        return (value != node.inputs.end()) != (link != node.links.end()) &&
-               (value != node.inputs.end() ?
-                    std::isfinite(value->second) :
-                    validate_link(link->second, Type::Float, *nodes_by_name));
-      };
-      size_t linked_bounds = 0;
-      for (const char *name : {"inlow", "inhigh", "outlow", "outhigh"}) {
-        linked_bounds += size_t(node.links.contains(name));
-      }
-      /* Identical source sockets guarantee a zero input width. Distinct dynamic
-       * bounds may still coincide at runtime; that cannot be proven here. */
-      const bool identical_dynamic_edges = node.nodedef == remap_float_id &&
-                                           node.links.contains("inlow") &&
-                                           node.links.contains("inhigh") &&
-                                           node.links.at("inlow").source_node ==
-                                               node.links.at("inhigh").source_node &&
-                                           node.links.at("inlow").source_output ==
-                                               node.links.at("inhigh").source_output;
-      if ((input == node.inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.inputs.end() && !std::isfinite(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Float, *nodes_by_name)) ||
-          !valid_bound("inlow") || !valid_bound("inhigh") || !valid_bound("outlow") ||
-          !valid_bound("outhigh") || identical_dynamic_edges ||
-          (node.inputs.contains("inlow") && node.inputs.contains("inhigh") &&
-           node.inputs.at("inlow") == node.inputs.at("inhigh")) ||
-          /* range may carry a gamma literal; omitted gamma is the MaterialX
-           * default 1.0, which lower() already installs. */
-          (node.nodedef == range_float_id && node.inputs.contains("gamma") &&
-           (!valid_finite_input("gamma") || node.inputs.at("gamma") == 0.0f)) ||
-          (node.nodedef != range_float_id && node.inputs.contains("gamma")) ||
-          node.inputs.size() !=
-              size_t(input == node.inputs.end() ? 4 : 5) +
-                  size_t(node.nodedef == range_float_id && node.inputs.contains("gamma")) -
-                  linked_bounds ||
-          node.links.size() != size_t(input_link != node.links.end()) + linked_bounds ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Float || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      if (node.nodedef == remap_float_id) {
-        if (!node.int_inputs.empty())
-          return false;
-      }
-      else {
-        const auto doclamp = node.int_inputs.find("doclamp");
-        if (doclamp == node.int_inputs.end() || (doclamp->second != 0 && doclamp->second != 1) ||
-            node.int_inputs.size() != 1 ||
-            (doclamp->second && node.inputs.at("outlow") > node.inputs.at("outhigh")))
-        {
-          return false;
-        }
-      }
-      continue;
-    }
-
-    if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
-      if (!validate_linear_range4(node,
-                                  is_linear_range_color4(node.nodedef) ? Type::Color4 :
-                                                                         Type::Vector4,
-                                  is_linear_range_scalar_bounds(node.nodedef),
-                                  *nodes_by_name))
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
 
-    if (is_linear_range_color3(node.nodedef)) {
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const bool is_range = node.nodedef == range_color3_id || node.nodedef == range_color3fa_id;
-      const auto input = node.color3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto valid_finite_input = [&](const char *name) {
-        if (scalar_bounds) {
-          const auto value = node.inputs.find(name);
-          return value != node.inputs.end() && std::isfinite(value->second);
-        }
-        const auto value = node.color3_inputs.find(name);
-        return value != node.color3_inputs.end() && std::isfinite(value->second.x) &&
-               std::isfinite(value->second.y) && std::isfinite(value->second.z);
-      };
-      if ((input == node.color3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.color3_inputs.end() &&
-           (!std::isfinite(input->second.x) || !std::isfinite(input->second.y) ||
-            !std::isfinite(input->second.z))) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color3, *nodes_by_name)) ||
-          !valid_finite_input("inlow") || !valid_finite_input("inhigh") ||
-          !valid_finite_input("outlow") || !valid_finite_input("outhigh") ||
-          (scalar_bounds ?
-               node.inputs.at("inlow") == node.inputs.at("inhigh") :
-               (node.color3_inputs.at("inlow").x == node.color3_inputs.at("inhigh").x ||
-                node.color3_inputs.at("inlow").y == node.color3_inputs.at("inhigh").y ||
-                node.color3_inputs.at("inlow").z == node.color3_inputs.at("inhigh").z)) ||
-          /* range may carry per-channel gamma in color3_inputs; omitted gamma
-           * is the MaterialX default 1.0, which lower() already installs. */
-          (is_range && node.color3_inputs.contains("gamma") &&
-           (!finite_value(node.color3_inputs.at("gamma")) ||
-            node.color3_inputs.at("gamma").x == 0.0f || node.color3_inputs.at("gamma").y == 0.0f ||
-            node.color3_inputs.at("gamma").z == 0.0f)) ||
-          (!is_range && node.color3_inputs.contains("gamma")) ||
-          node.color3_inputs.size() != size_t(is_range && node.color3_inputs.contains("gamma")) +
-                                           (scalar_bounds ?
-                                                (input == node.color3_inputs.end() ? 0 : 1) :
-                                                (input == node.color3_inputs.end() ? 4 : 5)) ||
-          node.inputs.size() != (scalar_bounds ? 4 : 0) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Color3 ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      if (node.nodedef == remap_color3_id || node.nodedef == remap_color3fa_id) {
-        if (!node.int_inputs.empty())
-          return false;
-      }
-      else {
-        const auto doclamp = node.int_inputs.find("doclamp");
-        const float3 outlow = scalar_bounds ? make_float3(node.inputs.at("outlow")) :
-                                              node.color3_inputs.at("outlow");
-        const float3 outhigh = scalar_bounds ? make_float3(node.inputs.at("outhigh")) :
-                                               node.color3_inputs.at("outhigh");
-        if (doclamp == node.int_inputs.end() || (doclamp->second != 0 && doclamp->second != 1) ||
-            node.int_inputs.size() != 1 ||
-            (doclamp->second &&
-             (outlow.x > outhigh.x || outlow.y > outhigh.y || outlow.z > outhigh.z)))
-        {
-          return false;
-        }
-      }
-      continue;
-    }
+
 
     if (is_randomfloat(node.nodedef)) {
       const auto input = node.inputs.find("in");
@@ -7022,197 +6784,7 @@ bool validate(const Graph &source,
     }
 
 
-    if (node.nodedef == remap_vector2_id || node.nodedef == remap_vector2fa_id ||
-        node.nodedef == remap_vector3_id || node.nodedef == remap_vector3fa_id)
-    {
-      const bool vector2 = node.nodedef == remap_vector2_id || node.nodedef == remap_vector2fa_id;
-      const bool scalar_bounds = node.nodedef == remap_vector2fa_id ||
-                                 node.nodedef == remap_vector3fa_id;
-      const Type vector_type = vector2 ? Type::Vector2 : Type::Vector3;
-      size_t scalar_literals = 0, vector_literals = 0, links = 0;
-      for (const char *role : {"in", "inlow", "inhigh", "outlow", "outhigh"}) {
-        const bool scalar = scalar_bounds && string(role) != "in";
-        const bool literal = scalar  ? node.inputs.contains(role) :
-                             vector2 ? node.vector2_inputs.contains(role) :
-                                       node.vector3_inputs.contains(role);
-        const bool linked = node.links.contains(role);
-        if (literal == linked)
-          return false;
-        if (literal) {
-          const bool finite = scalar  ? std::isfinite(node.inputs.at(role)) :
-                              vector2 ? finite_value(node.vector2_inputs.at(role)) :
-                                        finite_value(node.vector3_inputs.at(role));
-          if (!finite)
-            return false;
-          if (scalar)
-            ++scalar_literals;
-          else
-            ++vector_literals;
-        }
-        else {
-          if (scalar ? !validate_finite_float_link(node.links.at(role), *nodes_by_name) :
-                       !validate_link(node.links.at(role), vector_type, *nodes_by_name))
-            return false;
-          ++links;
-        }
-      }
-      if (node.inputs.size() != scalar_literals || node.links.size() != links ||
-          node.vector2_inputs.size() != (vector2 ? vector_literals : 0) ||
-          node.vector3_inputs.size() != (vector2 ? 0 : vector_literals) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || !fallback_maps_are_empty(node) ||
-          node.outputs.size() != 1 || !node.outputs.contains("out") ||
-          node.outputs.at("out") != vector_type)
-        return false;
-      if (!node.links.contains("inlow") && !node.links.contains("inhigh")) {
-        const bool equal =
-            scalar_bounds ? node.inputs.at("inlow") == node.inputs.at("inhigh") :
-            vector2 ? (node.vector2_inputs.at("inlow").x == node.vector2_inputs.at("inhigh").x ||
-                       node.vector2_inputs.at("inlow").y == node.vector2_inputs.at("inhigh").y) :
-                      (node.vector3_inputs.at("inlow").x == node.vector3_inputs.at("inhigh").x ||
-                       node.vector3_inputs.at("inlow").y == node.vector3_inputs.at("inhigh").y ||
-                       node.vector3_inputs.at("inlow").z == node.vector3_inputs.at("inhigh").z);
-        if (equal)
-          return false;
-      }
-      continue;
-    }
-    if (is_linear_range_vector2(node.nodedef)) {
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const bool is_range = node.nodedef == range_vector2_id || node.nodedef == range_vector2fa_id;
-      const auto input = node.vector2_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto valid_finite_input = [&](const char *name) {
-        if (scalar_bounds) {
-          const auto value = node.inputs.find(name);
-          return value != node.inputs.end() && std::isfinite(value->second);
-        }
-        const auto value = node.vector2_inputs.find(name);
-        return value != node.vector2_inputs.end() && std::isfinite(value->second.x) &&
-               std::isfinite(value->second.y);
-      };
-      if ((input == node.vector2_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector2_inputs.end() &&
-           (!std::isfinite(input->second.x) || !std::isfinite(input->second.y))) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector2, *nodes_by_name)) ||
-          !valid_finite_input("inlow") || !valid_finite_input("inhigh") ||
-          !valid_finite_input("outlow") || !valid_finite_input("outhigh") ||
-          (!scalar_bounds &&
-           (node.vector2_inputs.at("inlow").x == node.vector2_inputs.at("inhigh").x ||
-            node.vector2_inputs.at("inlow").y == node.vector2_inputs.at("inhigh").y)) ||
-          (scalar_bounds && node.inputs.at("inlow") == node.inputs.at("inhigh")) ||
-          /* range may carry per-component gamma; omitted gamma is the
-           * MaterialX default 1.0, which lower() already installs. */
-          (is_range && node.vector2_inputs.contains("gamma") &&
-           (!std::isfinite(node.vector2_inputs.at("gamma").x) ||
-            !std::isfinite(node.vector2_inputs.at("gamma").y) ||
-            node.vector2_inputs.at("gamma").x == 0.0f ||
-            node.vector2_inputs.at("gamma").y == 0.0f)) ||
-          (!is_range && node.vector2_inputs.contains("gamma")) ||
-          node.vector2_inputs.size() != size_t(is_range && node.vector2_inputs.contains("gamma")) +
-                                            (scalar_bounds ?
-                                                 (input == node.vector2_inputs.end() ? 0 : 1) :
-                                                 (input == node.vector2_inputs.end() ? 4 : 5)) ||
-          node.inputs.size() != (scalar_bounds ? 4 : 0) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          (!scalar_bounds && !node.inputs.empty()) || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Vector2 || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      if (node.nodedef == range_vector2_id || node.nodedef == range_vector2fa_id) {
-        const auto doclamp = node.int_inputs.find("doclamp");
-        const float2 outlow = scalar_bounds ? make_float2(node.inputs.at("outlow")) :
-                                              node.vector2_inputs.at("outlow");
-        const float2 outhigh = scalar_bounds ? make_float2(node.inputs.at("outhigh")) :
-                                               node.vector2_inputs.at("outhigh");
-        if (doclamp == node.int_inputs.end() || (doclamp->second != 0 && doclamp->second != 1) ||
-            node.int_inputs.size() != 1 ||
-            (doclamp->second && (outlow.x > outhigh.x || outlow.y > outhigh.y)))
-        {
-          return false;
-        }
-      }
-      else if (!node.int_inputs.empty()) {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_linear_range_vector3(node.nodedef)) {
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const bool is_range = node.nodedef == range_vector3_id || node.nodedef == range_vector3fa_id;
-      const auto input = node.vector3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto finite_bound = [&](const char *name) {
-        if (scalar_bounds) {
-          const auto value = node.inputs.find(name);
-          return value != node.inputs.end() && std::isfinite(value->second);
-        }
-        const auto value = node.vector3_inputs.find(name);
-        return value != node.vector3_inputs.end() && std::isfinite(value->second.x) &&
-               std::isfinite(value->second.y) && std::isfinite(value->second.z);
-      };
-      if ((input == node.vector3_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.vector3_inputs.end() &&
-           (!std::isfinite(input->second.x) || !std::isfinite(input->second.y) ||
-            !std::isfinite(input->second.z))) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector3, *nodes_by_name)) ||
-          !finite_bound("inlow") || !finite_bound("inhigh") || !finite_bound("outlow") ||
-          !finite_bound("outhigh") ||
-          (scalar_bounds ?
-               node.inputs.at("inlow") == node.inputs.at("inhigh") :
-               (node.vector3_inputs.at("inlow").x == node.vector3_inputs.at("inhigh").x ||
-                node.vector3_inputs.at("inlow").y == node.vector3_inputs.at("inhigh").y ||
-                node.vector3_inputs.at("inlow").z == node.vector3_inputs.at("inhigh").z)) ||
-          /* range may carry per-component gamma; omitted gamma is the
-           * MaterialX default 1.0, which lower() already installs. */
-          (is_range && node.vector3_inputs.contains("gamma") &&
-           (!finite_value(node.vector3_inputs.at("gamma")) ||
-            node.vector3_inputs.at("gamma").x == 0.0f ||
-            node.vector3_inputs.at("gamma").y == 0.0f ||
-            node.vector3_inputs.at("gamma").z == 0.0f)) ||
-          (!is_range && node.vector3_inputs.contains("gamma")) ||
-          node.vector3_inputs.size() != size_t(is_range && node.vector3_inputs.contains("gamma")) +
-                                            (scalar_bounds ?
-                                                 (input == node.vector3_inputs.end() ? 0 : 1) :
-                                                 (input == node.vector3_inputs.end() ? 4 : 5)) ||
-          node.inputs.size() != (scalar_bounds ? 4 : 0) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Vector3 ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      if (node.nodedef == range_vector3_id || node.nodedef == range_vector3fa_id) {
-        const auto doclamp = node.int_inputs.find("doclamp");
-        const float3 outlow = scalar_bounds ? make_float3(node.inputs.at("outlow")) :
-                                              node.vector3_inputs.at("outlow");
-        const float3 outhigh = scalar_bounds ? make_float3(node.inputs.at("outhigh")) :
-                                               node.vector3_inputs.at("outhigh");
-        if (doclamp == node.int_inputs.end() || (doclamp->second != 0 && doclamp->second != 1) ||
-            node.int_inputs.size() != 1 ||
-            (doclamp->second &&
-             (outlow.x > outhigh.x || outlow.y > outhigh.y || outlow.z > outhigh.z)))
-        {
-          return false;
-        }
-      }
-      else if (!node.int_inputs.empty()) {
-        return false;
-      }
-      continue;
-    }
     if (node.nodedef == clamp_vector2_id || node.nodedef == clamp_vector2fa_id ||
         node.nodedef == clamp_vector3_id || node.nodedef == clamp_vector3fa_id)
     {
@@ -10695,7 +10267,7 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Value");
     }
     if (source.nodedef == clamp_float_id || is_smoothstep_float(source.nodedef) ||
-        is_linear_range_float(source.nodedef) || is_randomfloat(source.nodedef))
+        is_randomfloat(source.nodedef))
     {
       return lowered->output("Result");
     }
@@ -10747,7 +10319,7 @@ ShaderOutput *lowered_output(const Link &link,
         vector3_invert_type(source.nodedef, nullptr) ||
         vector3_smoothstep_type(source.nodedef, nullptr) || is_smoothstep_color3(source.nodedef) ||
         source.nodedef == clamp_vector3_id || source.nodedef == clamp_vector3fa_id ||
-        is_linear_range_vector3(source.nodedef) || is_transformmatrix_vector3(source.nodedef))
+        is_transformmatrix_vector3(source.nodedef))
     {
       return lowered->output("Vector");
     }
@@ -10768,7 +10340,7 @@ ShaderOutput *lowered_output(const Link &link,
     }
     if (is_vector4_math_or_clamp(source.nodedef) ||
         vector4_smoothstep_type(source.nodedef, nullptr) || is_mix(source.nodedef) ||
-        is_linear_range_vector4(source.nodedef) || is_transformmatrix_vector4(source.nodedef))
+        is_transformmatrix_vector4(source.nodedef))
     {
       return lowered->output("Vector");
     }
@@ -10849,8 +10421,7 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
     }
     return lowered_nodes.at(link.source_node + ".W")->output("Value");
   }
-  if (vector4_smoothstep_type(source.nodedef, nullptr) || is_linear_range_vector4(source.nodedef))
-  {
+  if (vector4_smoothstep_type(source.nodedef, nullptr)) {
     return lowered_nodes.at(link.source_node + ".W")->output("Result");
   }
   if (is_vector4_math_or_clamp(source.nodedef) ||
@@ -10870,6 +10441,8 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   return nullptr;
 }
 
+/* STAY for the vector4-math arms still in this file; lower_math_range.cpp
+ * carries its own copies. */
 float color4_channel_value(const float4 &value, const char *channel)
 {
   if (channel[0] == 'R') {
@@ -10933,6 +10506,11 @@ ShaderOutput *ResolveContext::resolve_vector4_w(const Link &link) const
 bool ValidateContext::valid_link(const Link &link, const Type expected_type) const
 {
   return validate_link(link, expected_type, nodes_by_name);
+}
+
+bool ValidateContext::valid_finite_float_link(const Link &link) const
+{
+  return validate_finite_float_link(link, nodes_by_name);
 }
 
 bool ValidateContext::finite(const float2 &value) const
@@ -11013,174 +10591,8 @@ bool validate(const Graph &source)
  *
  * gamma == 1 keeps the original single-node lowering: sign(t) * pow(|t|, 1) is
  * identically t, so the chain would add five nodes and change nothing. */
-void add_range_channel_lowering_nodes(ShaderGraph *graph,
-                                      unordered_map<string, ShaderNode *> &lowered_nodes,
-                                      const string &prefix,
-                                      const float from_min,
-                                      const float from_max,
-                                      const float to_min,
-                                      const float to_max,
-                                      const float value,
-                                      const float gamma,
-                                      const bool clamp_result)
-{
-  if (gamma == 1.0f) {
-    MapRangeNode *range = graph->create_node<MapRangeNode>();
-    range->name = prefix;
-    range->set_range_type(NODE_MAP_RANGE_LINEAR);
-    range->set_clamp(clamp_result);
-    range->set_from_min(from_min);
-    range->set_from_max(from_max);
-    range->set_to_min(to_min);
-    range->set_to_max(to_max);
-    range->set_value(value);
-    lowered_nodes.emplace(range->name, range);
-    return;
-  }
 
-  MapRangeNode *normalize = graph->create_node<MapRangeNode>();
-  normalize->name = prefix + ".normalize";
-  normalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-  normalize->set_clamp(false);
-  normalize->set_from_min(from_min);
-  normalize->set_from_max(from_max);
-  normalize->set_to_min(0.0f);
-  normalize->set_to_max(1.0f);
-  normalize->set_value(value);
-  /* abs/sign are load-bearing: pow() of a negative base is undefined, and the
-   * normalised value leaves 0..1 exactly when `in` falls outside
-   * inlow..inhigh -- the case doclamp exists for. */
-  MathNode *absolute = graph->create_node<MathNode>();
-  absolute->name = prefix + ".abs";
-  absolute->set_math_type(NODE_MATH_ABSOLUTE);
-  MathNode *power = graph->create_node<MathNode>();
-  power->name = prefix + ".power";
-  power->set_math_type(NODE_MATH_POWER);
-  power->set_value2(1.0f / gamma);
-  MathNode *sign = graph->create_node<MathNode>();
-  sign->name = prefix + ".sign";
-  sign->set_math_type(NODE_MATH_SIGN);
-  MathNode *signed_power = graph->create_node<MathNode>();
-  signed_power->name = prefix + ".gamma";
-  signed_power->set_math_type(NODE_MATH_MULTIPLY);
-  MapRangeNode *denormalize = graph->create_node<MapRangeNode>();
-  denormalize->name = prefix;
-  denormalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-  denormalize->set_clamp(clamp_result);
-  denormalize->set_from_min(0.0f);
-  denormalize->set_from_max(1.0f);
-  denormalize->set_to_min(to_min);
-  denormalize->set_to_max(to_max);
 
-  graph->connect(normalize->output("Result"), absolute->input("Value1"));
-  graph->connect(normalize->output("Result"), sign->input("Value1"));
-  graph->connect(absolute->output("Value"), power->input("Value1"));
-  graph->connect(power->output("Value"), signed_power->input("Value1"));
-  graph->connect(sign->output("Value"), signed_power->input("Value2"));
-  graph->connect(signed_power->output("Value"), denormalize->input("Value"));
-
-  lowered_nodes.emplace(normalize->name, normalize);
-  lowered_nodes.emplace(absolute->name, absolute);
-  lowered_nodes.emplace(power->name, power);
-  lowered_nodes.emplace(sign->name, sign);
-  lowered_nodes.emplace(signed_power->name, signed_power);
-  lowered_nodes.emplace(denormalize->name, denormalize);
-}
-
-/* Vector form of add_range_channel_lowering_nodes().
- *
- * vector2/vector3 range lowers to ONE VectorMapRange rather than per channel, so
- * the gamma stage is built from vector math instead of decomposing into
- * channels: Cycles has NODE_VECTOR_MATH_{ABSOLUTE,POWER,SIGN}, which is exactly
- * sign(t) * pow(abs(t), 1/gamma) componentwise.
- *
- * Same naming contract as the scalar helper: the FINAL node is `prefix`, and
- * `prefix + ".normalize"` exists only when there is a gamma stage. */
-void add_vector_range_lowering_nodes(ShaderGraph *graph,
-                                     unordered_map<string, ShaderNode *> &lowered_nodes,
-                                     const string &prefix,
-                                     const float3 &from_min,
-                                     const float3 &from_max,
-                                     const float3 &to_min,
-                                     const float3 &to_max,
-                                     const float3 &value,
-                                     const float3 &gamma,
-                                     const bool has_value,
-                                     const bool clamp_result)
-{
-  const bool unit_gamma = gamma.x == 1.0f && gamma.y == 1.0f && gamma.z == 1.0f;
-  if (unit_gamma) {
-    VectorMapRangeNode *range = graph->create_node<VectorMapRangeNode>();
-    range->name = prefix;
-    range->set_range_type(NODE_MAP_RANGE_LINEAR);
-    range->set_use_clamp(clamp_result);
-    range->set_from_min(from_min);
-    range->set_from_max(from_max);
-    range->set_to_min(to_min);
-    range->set_to_max(to_max);
-    if (has_value)
-      range->set_vector(value);
-    lowered_nodes.emplace(range->name, range);
-    return;
-  }
-
-  VectorMapRangeNode *normalize = graph->create_node<VectorMapRangeNode>();
-  normalize->name = prefix + ".normalize";
-  normalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-  normalize->set_use_clamp(false);
-  normalize->set_from_min(from_min);
-  normalize->set_from_max(from_max);
-  normalize->set_to_min(zero_float3());
-  normalize->set_to_max(one_float3());
-  if (has_value)
-    normalize->set_vector(value);
-  VectorMathNode *absolute = graph->create_node<VectorMathNode>();
-  absolute->name = prefix + ".abs";
-  absolute->set_math_type(NODE_VECTOR_MATH_ABSOLUTE);
-  VectorMathNode *power = graph->create_node<VectorMathNode>();
-  power->name = prefix + ".power";
-  power->set_math_type(NODE_VECTOR_MATH_POWER);
-  power->set_vector2(make_float3(1.0f / gamma.x, 1.0f / gamma.y, 1.0f / gamma.z));
-  VectorMathNode *sign = graph->create_node<VectorMathNode>();
-  sign->name = prefix + ".sign";
-  sign->set_math_type(NODE_VECTOR_MATH_SIGN);
-  VectorMathNode *signed_power = graph->create_node<VectorMathNode>();
-  signed_power->name = prefix + ".gamma";
-  signed_power->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
-  VectorMapRangeNode *denormalize = graph->create_node<VectorMapRangeNode>();
-  denormalize->name = prefix;
-  denormalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-  denormalize->set_use_clamp(clamp_result);
-  denormalize->set_from_min(zero_float3());
-  denormalize->set_from_max(one_float3());
-  denormalize->set_to_min(to_min);
-  denormalize->set_to_max(to_max);
-
-  graph->connect(normalize->output("Vector"), absolute->input("Vector1"));
-  graph->connect(normalize->output("Vector"), sign->input("Vector1"));
-  graph->connect(absolute->output("Vector"), power->input("Vector1"));
-  graph->connect(power->output("Vector"), signed_power->input("Vector1"));
-  graph->connect(sign->output("Vector"), signed_power->input("Vector2"));
-  graph->connect(signed_power->output("Vector"), denormalize->input("Vector"));
-
-  for (ShaderNode *stage : {(ShaderNode *)normalize,
-                            (ShaderNode *)absolute,
-                            (ShaderNode *)power,
-                            (ShaderNode *)sign,
-                            (ShaderNode *)signed_power,
-                            (ShaderNode *)denormalize})
-  {
-    lowered_nodes.emplace(stage->name, stage);
-  }
-}
-
-/* Entry socket for a channel built by add_range_channel_lowering_nodes(). */
-ShaderNode *range_channel_entry(unordered_map<string, ShaderNode *> &lowered_nodes,
-                                const string &prefix)
-{
-  const auto normalize = lowered_nodes.find(prefix + ".normalize");
-  return normalize == lowered_nodes.end() ? lowered_nodes.at(prefix) : normalize->second;
-}
 
 static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_message)
 {
@@ -13408,261 +12820,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         range->set_value(input->second);
       }
       lowered = range;
-    }
-    else if (is_linear_range_float(node.nodedef)) {
-      const auto gamma_input = node.inputs.find("gamma");
-      const float gamma = gamma_input == node.inputs.end() ? 1.0f : gamma_input->second;
-      if (gamma == 1.0f) {
-        /* Unchanged single-node lowering. sign(t) * pow(|t|, 1) == t, so the
-         * gamma stage is exactly the identity here and building it would only
-         * add nodes and risk to the cases that already pass. */
-        MapRangeNode *range = graph->create_node<MapRangeNode>();
-        range->set_range_type(NODE_MAP_RANGE_LINEAR);
-        range->set_clamp(node.nodedef == range_float_id && node.int_inputs.at("doclamp") != 0);
-        if (const auto value = node.inputs.find("inlow"); value != node.inputs.end()) {
-          range->set_from_min(value->second);
-        }
-        if (const auto value = node.inputs.find("inhigh"); value != node.inputs.end()) {
-          range->set_from_max(value->second);
-        }
-        if (const auto value = node.inputs.find("outlow"); value != node.inputs.end()) {
-          range->set_to_min(value->second);
-        }
-        if (const auto value = node.inputs.find("outhigh"); value != node.inputs.end()) {
-          range->set_to_max(value->second);
-        }
-        if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-          range->set_value(input->second);
-        }
-        lowered = range;
-      }
-      else {
-        /* MaterialX NG_range_float, verbatim:
-         *   t   = remap(in, inlow, inhigh, 0, 1)
-         *   g   = sign(t) * pow(abs(t), 1/gamma)
-         *   out = remap(g, 0, 1, outlow, outhigh), clamped when doclamp
-         * The abs/sign pair is not decoration -- pow() of a negative base is
-         * undefined, and normalised values leave 0..1 whenever `in` is outside
-         * inlow..inhigh, which is exactly when doclamp matters. */
-        MapRangeNode *normalize = graph->create_node<MapRangeNode>();
-        normalize->name = node.name + ".normalize";
-        normalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-        normalize->set_clamp(false);
-        normalize->set_from_min(node.inputs.at("inlow"));
-        normalize->set_from_max(node.inputs.at("inhigh"));
-        normalize->set_to_min(0.0f);
-        normalize->set_to_max(1.0f);
-        if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-          normalize->set_value(input->second);
-        }
-        MathNode *absolute = graph->create_node<MathNode>();
-        absolute->name = node.name + ".abs";
-        absolute->set_math_type(NODE_MATH_ABSOLUTE);
-        MathNode *power = graph->create_node<MathNode>();
-        power->name = node.name + ".power";
-        power->set_math_type(NODE_MATH_POWER);
-        power->set_value2(1.0f / gamma);
-        MathNode *sign = graph->create_node<MathNode>();
-        sign->name = node.name + ".sign";
-        sign->set_math_type(NODE_MATH_SIGN);
-        MathNode *signed_power = graph->create_node<MathNode>();
-        signed_power->name = node.name + ".gamma";
-        signed_power->set_math_type(NODE_MATH_MULTIPLY);
-        MapRangeNode *denormalize = graph->create_node<MapRangeNode>();
-        denormalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-        denormalize->set_clamp(node.nodedef == range_float_id &&
-                               node.int_inputs.at("doclamp") != 0);
-        denormalize->set_from_min(0.0f);
-        denormalize->set_from_max(1.0f);
-        denormalize->set_to_min(node.inputs.at("outlow"));
-        denormalize->set_to_max(node.inputs.at("outhigh"));
-        for (ShaderNode *stage : {(ShaderNode *)normalize,
-                                  (ShaderNode *)absolute,
-                                  (ShaderNode *)power,
-                                  (ShaderNode *)sign,
-                                  (ShaderNode *)signed_power})
-        {
-          lowered_nodes.emplace(stage->name, stage);
-        }
-        graph->connect(normalize->output("Result"), absolute->input("Value1"));
-        graph->connect(normalize->output("Result"), sign->input("Value1"));
-        graph->connect(absolute->output("Value"), power->input("Value1"));
-        graph->connect(power->output("Value"), signed_power->input("Value1"));
-        graph->connect(sign->output("Value"), signed_power->input("Value2"));
-        graph->connect(signed_power->output("Value"), denormalize->input("Value"));
-        lowered = denormalize;
-      }
-    }
-    else if (is_linear_range_color3(node.nodedef)) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(separate->name, separate);
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const float3 gamma = node.color3_inputs.count("gamma") ? node.color3_inputs.at("gamma") :
-                                                               make_float3(1.0f);
-      const float3 inlow = scalar_bounds ? make_float3(node.inputs.at("inlow")) :
-                                           node.color3_inputs.at("inlow");
-      const float3 inhigh = scalar_bounds ? make_float3(node.inputs.at("inhigh")) :
-                                            node.color3_inputs.at("inhigh");
-      const float3 outlow = scalar_bounds ? make_float3(node.inputs.at("outlow")) :
-                                            node.color3_inputs.at("outlow");
-      const float3 outhigh = scalar_bounds ? make_float3(node.inputs.at("outhigh")) :
-                                             node.color3_inputs.at("outhigh");
-      const float3 input = node.color3_inputs.count("in") ? node.color3_inputs.at("in") :
-                                                            zero_float3();
-      const bool clamp_result = (node.nodedef == range_color3_id ||
-                                 node.nodedef == range_color3fa_id) &&
-                                node.int_inputs.at("doclamp") != 0;
-      for (const auto &[channel, from_min, from_max, to_min, to_max, value, channel_gamma] :
-           {std::tuple{"Red", inlow.x, inhigh.x, outlow.x, outhigh.x, input.x, gamma.x},
-            std::tuple{"Green", inlow.y, inhigh.y, outlow.y, outhigh.y, input.y, gamma.y},
-            std::tuple{"Blue", inlow.z, inhigh.z, outlow.z, outhigh.z, input.z, gamma.z}})
-      {
-        add_range_channel_lowering_nodes(graph,
-                                         lowered_nodes,
-                                         node.name + "." + channel,
-                                         from_min,
-                                         from_max,
-                                         to_min,
-                                         to_max,
-                                         value,
-                                         channel_gamma,
-                                         clamp_result);
-      }
-      lowered = combine;
-    }
-    else if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
-      const bool color4 = is_linear_range_color4(node.nodedef);
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      ShaderNode *separate = color4 ?
-                                 static_cast<ShaderNode *>(
-                                     graph->create_node<SeparateColorNode>()) :
-                                 static_cast<ShaderNode *>(graph->create_node<SeparateXYZNode>());
-      separate->name = node.name + ".separate";
-      if (color4) {
-        static_cast<SeparateColorNode *>(separate)->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      }
-      ShaderNode *combine = color4 ?
-                                static_cast<ShaderNode *>(graph->create_node<CombineColorNode>()) :
-                                static_cast<ShaderNode *>(graph->create_node<CombineXYZNode>());
-      if (color4) {
-        static_cast<CombineColorNode *>(combine)->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      }
-      lowered_nodes.emplace(separate->name, separate);
-      const float4 inlow = scalar_bounds ? make_float4(node.inputs.at("inlow")) :
-                           color4        ? node.float4_inputs.at("inlow") :
-                                           node.vector4_inputs.at("inlow");
-      const float4 inhigh = scalar_bounds ? make_float4(node.inputs.at("inhigh")) :
-                            color4        ? node.float4_inputs.at("inhigh") :
-                                            node.vector4_inputs.at("inhigh");
-      const float4 outlow = scalar_bounds ? make_float4(node.inputs.at("outlow")) :
-                            color4        ? node.float4_inputs.at("outlow") :
-                                            node.vector4_inputs.at("outlow");
-      const float4 outhigh = scalar_bounds ? make_float4(node.inputs.at("outhigh")) :
-                             color4        ? node.float4_inputs.at("outhigh") :
-                                             node.vector4_inputs.at("outhigh");
-      const float4 gamma =
-          scalar_bounds ?
-              make_float4(node.inputs.count("gamma") ? node.inputs.at("gamma") : 1.0f) :
-          color4 ? (node.float4_inputs.count("gamma") ? node.float4_inputs.at("gamma") :
-                                                        make_float4(1.0f)) :
-                   (node.vector4_inputs.count("gamma") ? node.vector4_inputs.at("gamma") :
-                                                         make_float4(1.0f));
-      const float4 input = color4 ?
-                               (node.float4_inputs.contains("in") ? node.float4_inputs.at("in") :
-                                                                    zero_float4()) :
-                               (node.vector4_inputs.contains("in") ? node.vector4_inputs.at("in") :
-                                                                     zero_float4());
-      const char *channels[] = {color4 ? "Red" : "X",
-                                color4 ? "Green" : "Y",
-                                color4 ? "Blue" : "Z",
-                                color4 ? "Alpha" : "W"};
-      for (const char *channel : channels) {
-        add_range_channel_lowering_nodes(
-            graph,
-            lowered_nodes,
-            node.name + "." + channel,
-            color4 ? color4_channel_value(inlow, channel) : vector4_channel_value(inlow, channel),
-            color4 ? color4_channel_value(inhigh, channel) :
-                     vector4_channel_value(inhigh, channel),
-            color4 ? color4_channel_value(outlow, channel) :
-                     vector4_channel_value(outlow, channel),
-            color4 ? color4_channel_value(outhigh, channel) :
-                     vector4_channel_value(outhigh, channel),
-            color4 ? color4_channel_value(input, channel) : vector4_channel_value(input, channel),
-            color4 ? color4_channel_value(gamma, channel) : vector4_channel_value(gamma, channel),
-            (node.nodedef == range_color4_id || node.nodedef == range_color4fa_id ||
-             node.nodedef == range_vector4_id || node.nodedef == range_vector4fa_id) &&
-                node.int_inputs.at("doclamp") != 0);
-      }
-      lowered = combine;
-      lowered_nodes.emplace(node.name + (color4 ? ".Alpha" : ".W"),
-                            lowered_nodes.at(node.name + "." + channels[3]));
-    }
-    else if (is_linear_range_vector2(node.nodedef)) {
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const bool linked_remap_bounds = node.nodedef == remap_vector2_id ||
-                                       node.nodedef == remap_vector2fa_id;
-      const auto bound_value = [&](const char *role) {
-        if (linked_remap_bounds && node.links.contains(role))
-          return make_float2(string(role).find("high") != string::npos ? 1.0f : 0.0f);
-        return scalar_bounds ? make_float2(node.inputs.at(role)) : node.vector2_inputs.at(role);
-      };
-      const float2 inlow = bound_value("inlow"), inhigh = bound_value("inhigh"),
-                   outlow = bound_value("outlow"), outhigh = bound_value("outhigh");
-      /* The padded z carries gamma 1 so the unused third component cannot
-       * perturb x/y through the shared vector math. */
-      const float2 gamma2 = node.vector2_inputs.count("gamma") ? node.vector2_inputs.at("gamma") :
-                                                                 make_float2(1.0f, 1.0f);
-      const auto value2 = node.vector2_inputs.find("in");
-      add_vector_range_lowering_nodes(
-          graph,
-          lowered_nodes,
-          node.name,
-          make_float3(inlow.x, inlow.y, 0.0f),
-          make_float3(inhigh.x, inhigh.y, 1.0f),
-          make_float3(outlow.x, outlow.y, 0.0f),
-          make_float3(outhigh.x, outhigh.y, 1.0f),
-          value2 == node.vector2_inputs.end() ?
-              zero_float3() :
-              make_float3(value2->second.x, value2->second.y, 0.0f),
-          make_float3(gamma2.x, gamma2.y, 1.0f),
-          value2 != node.vector2_inputs.end(),
-          (node.nodedef == range_vector2_id || node.nodedef == range_vector2fa_id) &&
-              node.int_inputs.at("doclamp") != 0);
-      lowered = lowered_nodes.at(node.name);
-    }
-    else if (is_linear_range_vector3(node.nodedef)) {
-      const bool scalar_bounds = is_linear_range_scalar_bounds(node.nodedef);
-      const bool linked_remap_bounds = node.nodedef == remap_vector3_id ||
-                                       node.nodedef == remap_vector3fa_id;
-      const auto bound_value = [&](const char *role) {
-        if (linked_remap_bounds && node.links.contains(role))
-          return make_float3(string(role).find("high") != string::npos ? 1.0f : 0.0f);
-        return scalar_bounds ? make_float3(node.inputs.at(role)) : node.vector3_inputs.at(role);
-      };
-      const float3 inlow = bound_value("inlow"), inhigh = bound_value("inhigh"),
-                   outlow = bound_value("outlow"), outhigh = bound_value("outhigh");
-      const float3 gamma3 = node.vector3_inputs.count("gamma") ? node.vector3_inputs.at("gamma") :
-                                                                 make_float3(1.0f);
-      const auto value3 = node.vector3_inputs.find("in");
-      add_vector_range_lowering_nodes(
-          graph,
-          lowered_nodes,
-          node.name,
-          inlow,
-          inhigh,
-          outlow,
-          outhigh,
-          value3 == node.vector3_inputs.end() ? zero_float3() : value3->second,
-          gamma3,
-          value3 != node.vector3_inputs.end(),
-          (node.nodedef == range_vector3_id || node.nodedef == range_vector3fa_id) &&
-              node.int_inputs.at("doclamp") != 0);
-      lowered = lowered_nodes.at(node.name);
     }
     else if (node.nodedef == clamp_vector2_id) {
       VectorMathNode *maximum = graph->create_node<VectorMathNode>();
@@ -17442,104 +16599,10 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_linear_range_float(node.nodedef)) {
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        /* With a gamma stage the entry point is the normalize node, not the
-         * lowered output (which is now the FINAL remap). */
-        const auto entry = lowered_nodes.find(node.name + ".normalize");
-        ShaderNode *target = entry == lowered_nodes.end() ? lowered_nodes.at(node.name) :
-                                                            entry->second;
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       target->input("Value"));
-      }
-      if (node.nodedef == remap_float_id) {
-        ShaderNode *range = lowered_nodes.at(node.name);
-        for (const auto &[input_name, socket_name] : {std::pair{"inlow", "From Min"},
-                                                      std::pair{"inhigh", "From Max"},
-                                                      std::pair{"outlow", "To Min"},
-                                                      std::pair{"outhigh", "To Max"}})
-        {
-          if (const auto bound = node.links.find(input_name); bound != node.links.end()) {
-            graph->connect(lowered_output(bound->second, nodes_by_name, lowered_nodes),
-                           range->input(socket_name));
-          }
-        }
-      }
-      continue;
-    }
-
-    if (is_linear_range_color3(node.nodedef)) {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-        for (const char *channel : {"Red", "Green", "Blue"}) {
-          graph->connect(
-              separate->output(channel),
-              range_channel_entry(lowered_nodes, node.name + "." + channel)->input("Value"));
-        }
-      }
-      for (const char *channel : {"Red", "Green", "Blue"}) {
-        graph->connect(lowered_nodes.at(node.name + "." + channel)->output("Result"),
-                       combine->input(channel));
-      }
-      continue;
-    }
-
-    if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
-      const bool color4 = is_linear_range_color4(node.nodedef);
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       separate->input(color4 ? "Color" : "Vector"));
-      }
-      const char *channels[] = {color4 ? "Red" : "X",
-                                color4 ? "Green" : "Y",
-                                color4 ? "Blue" : "Z",
-                                color4 ? "Alpha" : "W"};
-      for (const char *channel : channels) {
-        ShaderNode *range = range_channel_entry(lowered_nodes, node.name + "." + channel);
-        if (node.links.contains("in")) {
-          ShaderOutput *source =
-              channel[0] == 'A' ?
-                  lowered_color4_alpha_output(node.links.at("in"), nodes_by_name, lowered_nodes) :
-              channel[0] == 'W' ?
-                  lowered_vector4_w_output(node.links.at("in"), nodes_by_name, lowered_nodes) :
-                  separate->output(channel);
-          graph->connect(source, range->input("Value"));
-        }
-        if (channel[0] != 'A' && channel[0] != 'W') {
-          graph->connect(lowered_nodes.at(node.name + "." + channel)->output("Result"),
-                         combine->input(channel));
-        }
-      }
-      continue;
-    }
 
 
-    if (is_linear_range_vector2(node.nodedef) || is_linear_range_vector3(node.nodedef)) {
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       range_channel_entry(lowered_nodes, node.name)->input("Vector"));
-      }
-      if (node.nodedef == remap_vector2_id || node.nodedef == remap_vector2fa_id ||
-          node.nodedef == remap_vector3_id || node.nodedef == remap_vector3fa_id)
-      {
-        for (const auto &[role, socket] : {std::pair{"inlow", "From_Min_FLOAT3"},
-                                           std::pair{"inhigh", "From_Max_FLOAT3"},
-                                           std::pair{"outlow", "To_Min_FLOAT3"},
-                                           std::pair{"outhigh", "To_Max_FLOAT3"}})
-        {
-          if (const auto bound = node.links.find(role); bound != node.links.end()) {
-            graph->connect(lowered_output(bound->second, nodes_by_name, lowered_nodes),
-                           lowered_nodes.at(node.name)->input(socket));
-          }
-        }
-      }
-      continue;
-    }
+
+
 
     if (node.nodedef == clamp_vector2_id) {
       ShaderNode *maximum = lowered_nodes.at(node.name + ".maximum");
