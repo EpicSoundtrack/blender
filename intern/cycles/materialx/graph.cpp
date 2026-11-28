@@ -666,8 +666,6 @@ constexpr const char *dotproduct_vector4_id = "ND_dotproduct_vector4";
 /* MaterialX stdlib_defs.mtlx declares ND_convert_color3_color4 as a
  * color3-to-color4 adapter; stdlib_ng.mtlx's NG_convert_color3_color4
  * separates the source RGB and feeds combine4 with alpha fixed to 1.0. */
-constexpr const char *normalmap_float_id = "ND_normalmap_float";
-constexpr const char *normalmap_vector2_id = "ND_normalmap_vector2";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
 constexpr const char *rotate3d_vector3_id = "ND_rotate3d_vector3";
 constexpr const char *smoothstep_vector4_id = "ND_smoothstep_vector4";
@@ -1931,8 +1929,9 @@ bool is_smoothstep_color4(const string &nodedef)
 /* The contrast family lowers in lower_color_transform.cpp (the float/color3/
  * vector pairs) and lower_color4.cpp (the color4 pair); each carries its own
  * copies. These predicates stay behind because shared checks inspect
- * NEIGHBOR nodes of any nodedef through them: the normalmap validate
- * allowed-source list (is_contrast_vector3), the convert_vector4_color4 and
+ * NEIGHBOR nodes of any nodedef through them: lower_core.cpp's normalmap
+ * validate allowed-source list (is_contrast_vector3, through the core_
+ * forwarders), the convert_vector4_color4 and
  * extract_vector4 neighbor source checks and the vector4 literal-payload
  * admission list (is_contrast_vector4), and the color4 literal-payload
  * admission list (is_contrast_color4). */
@@ -3180,84 +3179,6 @@ bool validate(const Graph &source,
 
 
 
-    if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
-      const auto scale = node.inputs.find("scale");
-      const auto scale_vector = node.vector2_inputs.find("scale");
-      const auto input_value = node.vector3_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      /* Batch 43: a runtime float 'scale' (ND_normalmap_float only, e.g. a
-       * connected NG_bump_vector3 scale) is applied by the runtime pre-scale
-       * helpers in lower(); it requires a linked 'in' and excludes a literal
-       * scale. */
-      const auto scale_link = node.links.find("scale");
-      const bool runtime_scale = scale_link != node.links.end();
-      const auto output = node.outputs.find("out");
-      const auto linked_source = input_link == node.links.end() ?
-                                     nodes_by_name->end() :
-                                     nodes_by_name->find(input_link->second.source_node);
-      const bool linked_image = linked_source != nodes_by_name->end() &&
-                                linked_source->second->nodedef == image_vector3_id;
-      if ((scale != node.inputs.end() && !std::isfinite(scale->second)) ||
-          (scale_vector != node.vector2_inputs.end() &&
-           (!std::isfinite(scale_vector->second.x) || !std::isfinite(scale_vector->second.y))) ||
-          /* Batch 16: a non-uniform vector2 scale pre-scales a literal sample;
-           * a pre-scaled non-black sample must not land on the kernel's
-           * black (flat-normal) sentinel. */
-          (node.nodedef == normalmap_vector2_id && scale_vector != node.vector2_inputs.end() &&
-           scale_vector->second.x != scale_vector->second.y &&
-           input_value != node.vector3_inputs.end() && !(input_value->second == zero_float3()) &&
-           input_value->second.z == 0.0f &&
-           0.5f + scale_vector->second.x * (input_value->second.x - 0.5f) == 0.0f &&
-           0.5f + scale_vector->second.y * (input_value->second.y - 0.5f) == 0.0f) ||
-          ((input_value != node.vector3_inputs.end()) == (input_link != node.links.end())) ||
-          (runtime_scale && (node.nodedef != normalmap_float_id || scale != node.inputs.end() ||
-                             input_link == node.links.end() ||
-                             !validate_link(scale_link->second, Type::Float, *nodes_by_name))) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Vector3, *nodes_by_name)) ||
-          (input_link != node.links.end() && !linked_image &&
-           linked_source->second->nodedef != "ND_constant_vector3" &&
-           linked_source->second->nodedef != "ND_geompropvalue_vector3" &&
-           linked_source->second->nodedef != heighttonormal_vector3_id &&
-           linked_source->second->nodedef != "ND_normalize_vector3" &&
-           linked_source->second->nodedef != "ND_add_vector3" &&
-           linked_source->second->nodedef != "ND_subtract_vector3" &&
-           linked_source->second->nodedef != "ND_multiply_vector3" &&
-           linked_source->second->nodedef != "ND_divide_vector3" &&
-           linked_source->second->nodedef != "ND_crossproduct_vector3" &&
-           linked_source->second->nodedef != "ND_absval_vector3" &&
-           linked_source->second->nodedef != "ND_floor_vector3" &&
-           linked_source->second->nodedef != "ND_ceil_vector3" &&
-           linked_source->second->nodedef != "ND_fract_vector3" &&
-           linked_source->second->nodedef != "ND_sin_vector3" &&
-           linked_source->second->nodedef != "ND_cos_vector3" &&
-           linked_source->second->nodedef != "ND_tan_vector3" &&
-           linked_source->second->nodedef != "ND_min_vector3" &&
-           linked_source->second->nodedef != "ND_max_vector3" &&
-           linked_source->second->nodedef != "ND_sign_vector3" &&
-           linked_source->second->nodedef != "ND_multiply_vector3FA" &&
-           linked_source->second->nodedef != rotate3d_vector3_id &&
-           linked_source->second->nodedef != "ND_add_vector3FA" &&
-           linked_source->second->nodedef != "ND_subtract_vector3FA" &&
-           linked_source->second->nodedef != mix_vector3_id &&
-           !is_contrast_vector3(linked_source->second->nodedef) &&
-           !is_linear_range_vector3(linked_source->second->nodedef) &&
-           !is_vector_conditional(linked_source->second->nodedef) &&
-           !is_vector3_ramp4(linked_source->second->nodedef) &&
-           linked_source->second->nodedef != convert_vector2_vector3_id &&
-           linked_source->second->nodedef != combine3_vector3_id) ||
-          output == node.outputs.end() || output->second != Type::Vector3 ||
-          node.inputs.size() > size_t(node.nodedef == normalmap_float_id) ||
-          node.vector2_inputs.size() > size_t(node.nodedef == normalmap_vector2_id) ||
-          node.vector3_inputs.size() > 1 || node.links.size() > 1 + size_t(runtime_scale) ||
-          node.outputs.size() != 1 || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-
     if (node.nodedef == heighttonormal_vector3_id) {
       const auto height = node.inputs.find("in");
       const auto height_link = node.links.find("in");
@@ -3626,9 +3547,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == chiang_hair_absorption_from_color_id) {
       return lowered->output("Vector");
     }
-    if (source.nodedef == normalmap_float_id || source.nodedef == normalmap_vector2_id) {
-      return lowered->output("Normal");
-    }
     if (source.nodedef == heighttonormal_vector3_id) {
       return lowered->output("Vector");
     }
@@ -3948,6 +3866,30 @@ float core_integer_predicate_condition_value(const string &nodedef,
   return integer_predicate_condition_value(nodedef, value1, value2);
 }
 
+/* Neighbor allow-list predicates for lower_core.cpp's normalmap validate
+ * handler (nodedef_registry.h); the definitions stay in this file with the
+ * other shared neighbor-admission surfaces. */
+
+bool core_is_contrast_vector3(const string &nodedef)
+{
+  return is_contrast_vector3(nodedef);
+}
+
+bool core_is_linear_range_vector3(const string &nodedef)
+{
+  return is_linear_range_vector3(nodedef);
+}
+
+bool core_is_vector_conditional(const string &nodedef)
+{
+  return is_vector_conditional(nodedef);
+}
+
+bool core_is_vector3_ramp4(const string &nodedef)
+{
+  return is_vector3_ramp4(nodedef);
+}
+
 bool validate(const Graph &source)
 {
   unordered_map<string, const Node *> nodes_by_name;
@@ -4012,19 +3954,14 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
   unordered_map<string, ShaderNode *> lowered_nodes;
 
   unordered_map<string, PrincipledBsdfNode *> standard_surface_bases;
-  struct NormalMapScaleNodes {
-    VectorMathNode *scaled;
-    VectorMathNode *presence;
-    MathNode *nonblack;
-    MixNode *guard;
-    /* Batch 43: runtime float scale only (null for a literal scale):
-     * centered = sample - 0.5, axis = (scale, scale, 1). */
-    VectorMathNode *centered = nullptr;
-    CombineXYZNode *axis = nullptr;
-  };
   unordered_map<string, NormalMapScaleNodes> normalmap_scale_nodes;
-  const LowerContext lower_ctx{
-      graph, nodes_by_name, lowered_nodes, error_message, &source, &standard_surface_bases};
+  const LowerContext lower_ctx{graph,
+                               nodes_by_name,
+                               lowered_nodes,
+                               error_message,
+                               &source,
+                               &standard_surface_bases,
+                               &normalmap_scale_nodes};
   for (const Node &node : source.nodes) {
     /* Registered NodeDefs create their Cycles nodes through the registry;
      * unregistered ids fall through to the chain below unchanged. A false
@@ -5499,126 +5436,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         }
         lowered = image;
       }
-      else if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
-        /* Batch 43 (b49x n V0/V1, g3 T:V0): normalmap_float fed by
-         * heighttonormal (NG_bump_vector3) also takes the stock UV-tangent path.
-         * Its former MaterialX-only frame built T/B from sd->dPdu/dPdv, which
-         * for Cycles triangles are barycentric edge vectors (triangle_dPdudv:
-         * dPdu = p1 - p0, dPdv = p2 - p0), not the UV tangent frame
-         * Tworld/Bworld that the nodedef defaults to (the defect batch 16 fixed
-         * for normalmap_vector2): a UV-ramp bump was right on one triangle of
-         * a quad and wrong on the other. heighttonormal encodes its normal in
-         * UV axes (x along +u, y along +v), so T/B must be the UV tangent
-         * frame. */
-        NormalMapNode *stock_normalmap = graph->create_node<NormalMapNode>();
-        stock_normalmap->set_space(NODE_NORMAL_MAP_TANGENT);
-        stock_normalmap->set_convention(NODE_NORMAL_MAP_CONVENTION_OPENGL);
-        stock_normalmap->set_base(NODE_NORMAL_MAP_BASE_DISPLACED);
-        ShaderNode *normalmap = stock_normalmap;
-        /* Batch 16: ND_normalmap_vector2 no longer uses the MaterialX-frame
-         * kernel path. That path builds T/B from sd->dPdu/dPdv, which for
-         * Cycles meshes are the per-triangle barycentric derivatives, not the
-         * UV tangent frame MaterialX's Tworld/Bworld denote, so a constant
-         * normal map rendered differently on the two triangles of a quad
-         * (b15x packets n and i: "half right" tiles, normalmap_vector2 and
-         * gltf_normalmap). Like normalmap_float, the decoded X/Y scale is now
-         * pre-applied to the encoded sample and the standard UV-tangent path
-         * runs at unit strength, where it is exactly
-         * normalize(x*T + y*B + z*N). */
-        /* Batch 16: an unequal vector2 scale is applied by pre-scaling the
-         * encoded sample per axis (decoded' = (sx*dx, sy*dy, dz)) with unit
-         * strength; equal components keep the uniform strength path. */
-        const bool prescale_vector2 = node.nodedef == normalmap_vector2_id;
-        const float2 vector2_scale = node.vector2_inputs.contains("scale") ?
-                                         node.vector2_inputs.at("scale") :
-                                         make_float2(1.0f, 1.0f);
-        stock_normalmap->set_strength(1.0f);
-        if (const auto input = node.vector3_inputs.find("in"); input != node.vector3_inputs.end())
-        {
-          float3 color = input->second;
-          if (node.nodedef == normalmap_float_id) {
-            if (color == zero_float3()) {
-              /* MaterialX treats an all-black encoded sample as the flat normal. */
-              color = make_float3(0.5f, 0.5f, 1.0f);
-            }
-            else if (const auto scale = node.inputs.find("scale");
-                     scale != node.inputs.end() && scale->second != 1.0f)
-            {
-              const float s = scale->second;
-              const float offset = 0.5f * (1.0f - s);
-              color = make_float3(s * color.x + offset, s * color.y + offset, color.z);
-            }
-          }
-          else if (prescale_vector2 && color == zero_float3()) {
-            /* MaterialX treats an all-black encoded sample as the flat normal. */
-            color = make_float3(0.5f, 0.5f, 1.0f);
-          }
-          else if (prescale_vector2) {
-            color = make_float3(vector2_scale.x * color.x + 0.5f * (1.0f - vector2_scale.x),
-                                vector2_scale.y * color.y + 0.5f * (1.0f - vector2_scale.y),
-                                color.z);
-          }
-          stock_normalmap->set_color(color);
-        }
-        else if (node.nodedef == normalmap_float_id || prescale_vector2) {
-          const float s = node.inputs.contains("scale") ? node.inputs.at("scale") : 1.0f;
-          const float2 axis_scale = prescale_vector2 ? vector2_scale : make_float2(s, s);
-          /* Batch 43: a runtime scale (validate() admits it only for
-           * normalmap_float with a linked 'in') always takes the helpers. */
-          const bool runtime_scale = node.links.contains("scale");
-          if (axis_scale.x != 1.0f || axis_scale.y != 1.0f || prescale_vector2 || runtime_scale) {
-            const auto unique_helper_name = [&](const string &base) {
-              string name = base;
-              for (size_t suffix = 1;
-                   nodes_by_name.contains(name) ||
-                   std::any_of(graph->nodes.begin(),
-                               graph->nodes.end(),
-                               [&](const ShaderNode *existing) { return existing->name == name; });
-                   ++suffix)
-              {
-                name = base + "." + std::to_string(suffix);
-              }
-              return name;
-            };
-            VectorMathNode *scaled = graph->create_node<VectorMathNode>();
-            scaled->name = unique_helper_name(node.name + ".scaled");
-            scaled->set_math_type(NODE_VECTOR_MATH_MULTIPLY_ADD);
-            scaled->set_vector2(make_float3(axis_scale.x, axis_scale.y, 1.0f));
-            scaled->set_vector3(
-                make_float3(0.5f * (1.0f - axis_scale.x), 0.5f * (1.0f - axis_scale.y), 0.0f));
-            VectorMathNode *presence = graph->create_node<VectorMathNode>();
-            presence->name = unique_helper_name(node.name + ".presence");
-            presence->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-            MathNode *nonblack = graph->create_node<MathNode>();
-            nonblack->name = unique_helper_name(node.name + ".nonblack");
-            nonblack->set_math_type(NODE_MATH_GREATER_THAN);
-            nonblack->set_value2(0.0f);
-            MixNode *guard = graph->create_node<MixNode>();
-            guard->name = unique_helper_name(node.name + ".guard");
-            guard->set_mix_type(NODE_MIX_BLEND);
-            guard->set_color1(make_float3(0.5f, 0.5f, 1.0f));
-            NormalMapScaleNodes helpers{scaled, presence, nonblack, guard};
-            if (runtime_scale) {
-              /* scaled = (sample - 0.5) * (s, s, 1) + 0.5, i.e. decoded
-               * (s*dx, s*dy, dz); the connect pass wires s into axis X/Y. */
-              VectorMathNode *centered = graph->create_node<VectorMathNode>();
-              centered->name = unique_helper_name(node.name + ".centered");
-              centered->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-              centered->set_vector2(make_float3(0.5f, 0.5f, 0.5f));
-              CombineXYZNode *axis = graph->create_node<CombineXYZNode>();
-              axis->name = unique_helper_name(node.name + ".axis");
-              axis->set_x(1.0f);
-              axis->set_y(1.0f);
-              axis->set_z(1.0f);
-              scaled->set_vector3(make_float3(0.5f, 0.5f, 0.5f));
-              helpers.centered = centered;
-              helpers.axis = axis;
-            }
-            normalmap_scale_nodes.emplace(node.name, helpers);
-          }
-        }
-        lowered = normalmap;
-      }
       else if (node.nodedef == heighttonormal_vector3_id) {
         const auto height_link = node.links.find("in");
         const bool linked_constant_height =
@@ -6960,43 +6777,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
-      ShaderNode *normalmap = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        ShaderOutput *source = lowered_output(input->second, nodes_by_name, lowered_nodes);
-        if (normalmap_scale_nodes.contains(node.name)) {
-          const NormalMapScaleNodes &helpers = normalmap_scale_nodes.at(node.name);
-          auto *scaled = helpers.scaled;
-          auto *presence = helpers.presence;
-          auto *nonblack = helpers.nonblack;
-          auto *guard = helpers.guard;
-          const auto scale_link = node.links.find("scale");
-          if (helpers.centered && scale_link != node.links.end()) {
-            /* Batch 43: runtime float scale. */
-            graph->connect(source, helpers.centered->input("Vector1"));
-            graph->connect(helpers.centered->output("Vector"), scaled->input("Vector1"));
-            ShaderOutput *runtime_scale = lowered_output(
-                scale_link->second, nodes_by_name, lowered_nodes);
-            graph->connect(runtime_scale, helpers.axis->input("X"));
-            graph->connect(runtime_scale, helpers.axis->input("Y"));
-            graph->connect(helpers.axis->output("Vector"), scaled->input("Vector2"));
-          }
-          else {
-            graph->connect(source, scaled->input("Vector1"));
-          }
-          graph->connect(source, presence->input("Vector1"));
-          graph->connect(source, presence->input("Vector2"));
-          graph->connect(presence->output("Value"), nonblack->input("Value1"));
-          graph->connect(nonblack->output("Value"), guard->input("Fac"));
-          graph->connect(scaled->output("Vector"), guard->input("Color2"));
-          graph->connect(guard->output("Color"), normalmap->input("Color"));
-        }
-        else {
-          graph->connect(source, normalmap->input("Color"));
-        }
-      }
-      continue;
-    }
     if (node.nodedef == heighttonormal_vector3_id && node.links.contains("in")) {
       if (nodes_by_name.at(node.links.at("in").source_node)->nodedef == constant_float_id) {
         continue; /* Exact flat result already created; no derivative sockets. */

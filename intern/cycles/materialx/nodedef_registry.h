@@ -13,13 +13,35 @@
 
 CCL_NAMESPACE_BEGIN
 
+class CombineXYZNode;
+class MathNode;
+class MixNode;
 class PrincipledBsdfNode;
 class ShaderGraph;
 class ShaderInput;
 class ShaderNode;
 class ShaderOutput;
+class VectorMathNode;
 
 namespace materialx {
+
+/* The normalmap pair's cross-pass pre-scale helper nodes: the create handler
+ * records them, the connect handler wires the linked sample through them
+ * (lower_core.cpp). Deliberate context extension (step 15): this was
+ * lower_nodes()-local state, phase3k's measured blocker for registering
+ * ND_normalmap_float/_vector2 — lowered_nodes cannot express it because the
+ * helpers are keyed by the source node's own name and must stay invisible to
+ * name-collision suffixing. */
+struct NormalMapScaleNodes {
+  VectorMathNode *scaled;
+  VectorMathNode *presence;
+  MathNode *nonblack;
+  MixNode *guard;
+  /* Runtime float scale only (null for a literal scale):
+   * centered = sample - 0.5, axis = (scale, scale, 1). */
+  VectorMathNode *centered = nullptr;
+  CombineXYZNode *axis = nullptr;
+};
 
 /* Per-NodeDef dispatch registry.
  *
@@ -116,6 +138,11 @@ struct LowerContext {
    * collision-suffixed ".standard_surface_base" name, while this map is
    * keyed by the source node's own name. */
   unordered_map<string, PrincipledBsdfNode *> *standard_surface_bases = nullptr;
+  /* lower_nodes()'s cross-pass normalmap pre-scale helper map (deliberate
+   * context extension, step 15): the normalmap create hook records the
+   * helper nodes here and the connect hook reads them back (see
+   * NormalMapScaleNodes above). */
+  unordered_map<string, NormalMapScaleNodes> *normalmap_scale_nodes = nullptr;
 
   bool fail(const string &reason) const
   {
@@ -288,6 +315,14 @@ Type core_integer_predicate_conditional_output_type(const string &nodedef);
 Type core_boolean_predicate_conditional_output_type(const string &nodedef);
 float core_float_predicate_condition_value(const string &nodedef, float value1, float value2);
 float core_integer_predicate_condition_value(const string &nodedef, int value1, int value2);
+
+/* Neighbor allow-list predicates for the normalmap validate handler
+ * (lower_core.cpp): the definitions stay in graph.cpp, whose literal-payload
+ * and neighbor admission lists read the same file-internal helpers. */
+bool core_is_contrast_vector3(const string &nodedef);
+bool core_is_linear_range_vector3(const string &nodedef);
+bool core_is_vector_conditional(const string &nodedef);
+bool core_is_vector3_ramp4(const string &nodedef);
 
 }  // namespace materialx
 

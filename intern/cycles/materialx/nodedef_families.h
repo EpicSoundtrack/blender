@@ -28,6 +28,9 @@ void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
  * a family file — the branches, fold/runtime surface and runtime post-passes
  * live whole in lower_core.cpp). */
 void register_core_matrix_nodedefs(NodeDefRegistry &registry);
+/* lower_core.cpp: the normalmap pair (step 15; the cross-pass pre-scale
+ * state rides LowerContext::normalmap_scale_nodes). */
+void register_core_normalmap_nodedefs(NodeDefRegistry &registry);
 void register_extract_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
 void register_logic_nodedefs(NodeDefRegistry &registry);

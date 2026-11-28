@@ -49,6 +49,7 @@ const NodeDefRegistry &nodedef_registry()
     register_conditionals_nodedefs(built);
     register_conditionals_predicate_nodedefs(built);
     register_core_matrix_nodedefs(built);
+    register_core_normalmap_nodedefs(built);
     register_extract_nodedefs(built);
     register_geometric_nodedefs(built);
     register_logic_nodedefs(built);
