@@ -287,7 +287,7 @@ materialx::Node base_contract_source()
   return surface;
 }
 
-/* Batch 51 item 1 fixtures: a chiang_hair_bsdf whose `normal` is linked to a vector3
+/* Fixtures: a chiang_hair_bsdf whose `normal` is linked to a vector3
  * source, in both IR flavours (standalone BSDF and SurfaceShader-typed under a
  * generic <surface>). */
 materialx::Node b51_chiang_with_linked_normal(const materialx::Type output_type)
@@ -1354,7 +1354,7 @@ TEST(materialx_graph, direct_subsurface_socket_defaults_preserve_native_and_lama
   }
   ASSERT_NE(sss, nullptr);
   EXPECT_FLOAT_EQ(sss->get_color().x, 0.25f);
-  /* Batch 14: IMPL_lama_sss feeds sssRadius * sssScale * sssUnitLength to
+  /* IMPL_lama_sss feeds sssRadius * sssScale * sssUnitLength to
    * subsurface_bsdf as a scene-unit radius, so the lowered Scale is 1 (as for
    * ND_subsurface_bsdf), not the native node's 0.005 default. */
   EXPECT_FLOAT_EQ(sss->get_scale(), 1.0f);
@@ -2383,7 +2383,7 @@ TEST(materialx_graph, rejects_generalized_schlick_edf_directional_and_nonuniform
   directional.color3_inputs["color0"] = make_float3(0.2f, 0.2f, 0.2f);
   directional.color3_inputs["color90"] = make_float3(0.8f, 0.8f, 0.8f);
   directional.outputs["out"] = materialx::Type::SurfaceShader;
-  /* Batch 11: directional/chromatic factors over ND_uniform_edf lower. */
+  /* Directional/chromatic factors over ND_uniform_edf lower. */
   EXPECT_TRUE(materialx::validate({{base, directional}}));
 
   materialx::Node nonuniform = directional;
@@ -2459,7 +2459,7 @@ TEST(materialx_graph, rejects_chiang_hair_per_lobe_tints)
   EXPECT_FALSE(materialx::validate({{node}}));
 }
 
-/* Batch 54 (b85x P3 E2 == E4): energyCompensation 0 at roughness > 0 selects MaterialX's
+/* energyCompensation 0 at roughness > 0 selects MaterialX's
  * uncompensated Oren-Nayar lobe, which Cycles does not have; it used to lower to the
  * compensated closure and is now refused (BSDF and SurfaceShader flavors). The roughness
  * squaring/halving is still pinned with energyCompensation 1, and 0 still lowers at
@@ -2505,7 +2505,7 @@ TEST(materialx_graph, lowers_lama_diffuse_literal_energy_compensation_zero)
   }
 }
 
-/* Batch 51: energyCompensation 1 (the nodedef default) is admitted now, see
+/* energyCompensation 1 (the nodedef default) is admitted, see
  * b51_lama_diffuse_energy_compensation_default_lowers; a fractional blend is not. */
 TEST(materialx_graph, rejects_lama_diffuse_fractional_energy_compensation)
 {
@@ -2585,7 +2585,7 @@ TEST(materialx_graph, lowers_lama_sss_scaled_radius)
   EXPECT_FLOAT_EQ(sss->get_radius().x, 2.0f);
   EXPECT_FLOAT_EQ(sss->get_radius().y, 3.0f);
   EXPECT_FLOAT_EQ(sss->get_radius().z, 4.0f);
-  /* Batch 14: radius is already scene units; Cycles applies Radius * Scale. */
+  /* Radius is already scene units; Cycles applies Radius * Scale. */
   EXPECT_FLOAT_EQ(sss->get_scale(), 1.0f);
   EXPECT_FLOAT_EQ(sss->get_subsurface_ior(), 1.0f);
   EXPECT_FLOAT_EQ(sss->get_subsurface_anisotropy(), 0.25f);
@@ -2798,7 +2798,7 @@ TEST(materialx_graph, b51_chiang_hair_linked_normal_lower_fails_closed)
   }
 }
 
-/* Batch 51 item 3 (lama_surface, materialBack unconnected): NOT changed. MaterialX
+/* lama_surface with materialBack unconnected: NOT changed. MaterialX
  * 1.39.4 NG_lama_surface wires back = <surface bsdf=materialBack> into
  * surfacematerial.backsurfaceshader, but the reference back ends do not render that
  * back surface for ND_lama_surface: genosl mx_surfacematerial.osl ignores `back`
@@ -2936,7 +2936,7 @@ TEST(materialx_graph, b52_lama_surface_invalid_connected_back_is_still_refused)
   }
 }
 
-/* Batch 51 item 4: ND_lama_diffuse energyCompensation 1 (the nodedef default) and an
+/* ND_lama_diffuse energyCompensation 1 (the nodedef default) and an
  * absent value lower to the same compensated Oren-Nayar closure as 0, with the
  * reference graph's roughness^2 * 0.5 remap; fractional and non-finite values stay
  * refused. */

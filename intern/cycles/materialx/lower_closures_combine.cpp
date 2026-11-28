@@ -952,7 +952,7 @@ bool lower_create_closures_combine(const Node &node, const LowerContext &ctx)
   }
   else if (node.nodedef == surface_material_id) {
     /* Two-sided surfacematerial: NO Backfacing split; the front surface shades
-     * both faces (see the connect-handler comment, ruling 2026-11-22 Q9).
+     * both faces (see the connect-handler comment; reviewed 2026-11-22).
      * An AddClosure placeholder keeps the node name for any SurfaceShader
      * consumer; the connect handler gives it Closure1 = front. */
     AddClosureNode *placeholder = graph->create_node<AddClosureNode>();
@@ -962,7 +962,7 @@ bool lower_create_closures_combine(const Node &node, const LowerContext &ctx)
   }
   else if (node.nodedef == lama_surface_id) {
     /* No Backfacing split, even for a connected materialBack: see the
-     * connect-handler comment for this nodedef (ruling 2026-11-22 Q8). */
+     * connect-handler comment for this nodedef; reviewed 2026-11-22. */
     if (node.links.find("presence") != node.links.end() ||
         node.inputs.find("presence") != node.inputs.end())
     {
@@ -1467,7 +1467,7 @@ bool lower_connect_closures_combine(const Node &node, const LowerContext &ctx)
     else if (ctx.surface_shader_consumer(node.name)) {
       /* Without presence the lowered node is an AddClosure placeholder; a
        * SurfaceShader consumer reads it, so it must carry the front closure
-       * (before this ruling a connected materialBack routed consumers through
+       * (before the 2026-11-22 two-sided review a connected materialBack routed consumers through
        * the Backfacing split instead). */
       ShaderNode *placeholder = ctx.require_lowered(node.name, node);
       if (placeholder == nullptr) {

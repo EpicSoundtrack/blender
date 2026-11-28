@@ -309,7 +309,7 @@ TwoSidedSurfaceMaterial make_two_sided_surface_material()
   return f;
 }
 
-/* Batch 53 (user ruling 2026-11-22 Q9): no Geometry node, no ".geometry"/".side"
+/* Two-sided ruling (2026-11-22): no Geometry node, no ".geometry"/".side"
  * node and no input driven by a Backfacing output anywhere in the lowered graph. */
 void b53_expect_no_backfacing_split(ShaderGraph &graph)
 {
@@ -444,7 +444,7 @@ ShaderNode *lineage_find(ShaderGraph &graph, const string &suffix)
   return nullptr;
 }
 
-/* Batch 51 fixtures: chiang_hair_bsdf under a generic <surface>, with caller-supplied
+/* Fixtures: chiang_hair_bsdf under a generic <surface>, with caller-supplied
  * roughness/normal wiring, in the importer's USDA shape. */
 string b51_chiang_usda(const string &hair_inputs, const string &extra_shaders)
 {
@@ -501,7 +501,7 @@ string b54_generic_surface(const string &bsdf_node)
          "    }\n";
 }
 
-/* b85x P3 E-tiles (r/p3/src): ND_lama_diffuse under a generic <surface>. */
+/* ND_lama_diffuse under a generic <surface> (measured parity tiles, 2026-11). */
 string b54_lama_diffuse_usda(const string &energy, const string &roughness)
 {
   return b54_material(
@@ -870,7 +870,7 @@ TEST(materialx_usdshade_reader, reads_lama_leaf_mix_add_and_emission_closures)
   diffuse.CreateInput(pxr::TfToken("color"), pxr::SdfValueTypeNames->Color3f)
       .Set(pxr::GfVec3f(0.2f, 0.3f, 0.4f));
   diffuse.CreateInput(pxr::TfToken("roughness"), pxr::SdfValueTypeNames->Float).Set(0.6f);
-  /* Batch 54: energyCompensation 0 at roughness > 0 (the uncompensated Oren-Nayar lobe) is
+  /* energyCompensation 0 at roughness > 0 (the uncompensated Oren-Nayar lobe) is
    * refused now (b54_lama_diffuse_energy_compensation_zero_refused_when_rough); this
    * combinator test uses the admitted compensated value 1 at the same roughness. */
   diffuse.CreateInput(pxr::TfToken("energyCompensation"), pxr::SdfValueTypeNames->Float)
@@ -1130,7 +1130,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_generalized_schlick_edf_constan
   EXPECT_FLOAT_EQ(native_schlick->get_fac(), 0.25f);
 }
 
-/* Batch 11: the directional subset over ND_uniform_edf now lowers as an
+/* The directional subset over ND_uniform_edf lowers as an
  * EmissionNode whose color is base.color * mix(color0, color90,
  * pow(clamp(1 - |N.V|), exponent)). */
 TEST(materialx_usdshade_reader, lowers_generalized_schlick_edf_directional_over_uniform_edf)
@@ -1186,7 +1186,7 @@ TEST(materialx_usdshade_reader, lowers_generalized_schlick_edf_directional_over_
   EXPECT_FALSE(factor->get_use_clamp());
 }
 
-/* Batch 51: energyCompensation 1 is admitted now (b51_reads_lama_diffuse_default_energy_
+/* energyCompensation 1 is admitted (b51_reads_lama_diffuse_default_energy_
  * compensation); a fractional blend is still refused without mutating the graph. */
 TEST(materialx_usdshade_reader, rejects_lama_diffuse_fractional_energy_compensation_without_mutation)
 {
@@ -1796,7 +1796,7 @@ TEST(materialx_usdshade_reader, admits_generic_surface_dielectric_bsdf_defaults_
 TEST(materialx_usdshade_reader, rejects_surfacematerial_back_surface_with_unmixable_operands)
 {
   /* A connected backsurfaceshader is lowered as a Backfacing closure split
-   * whose operands use the ND_mix_surfaceshader operand reader. Batch 36:
+   * whose operands use the ND_mix_surfaceshader operand reader.
    * OpenPBR is a mixable operand only at unit geometry_opacity, so a
    * partially transparent OpenPBR front is still refused explicitly (naming
    * the operand) instead of dropping the back or its opacity. The unit-opacity
@@ -1992,7 +1992,7 @@ TEST(materialx_usdshade_reader, b53_surfacematerial_two_sided_emission_front_on_
   EXPECT_TRUE(back_emission->output("Emission")->links.empty());
 }
 
-/* Batch 53: the back operand is no longer rendered but is still validated: an
+/* The back operand is no longer rendered but is still validated: an
  * invalid back refuses the whole graph and lower() leaves the target untouched. */
 TEST(materialx_usdshade_reader, b53_surfacematerial_invalid_back_is_still_refused)
 {
@@ -2410,7 +2410,7 @@ TEST(materialx_usdshade_reader, direct_subsurface_preserves_linked_weight_and_co
   ASSERT_NE(lowered.output()->input("Surface")->link, nullptr);
 }
 
-/* Batch 15 (next-subsurface-current585 L_NORMAL_Z): a literal world-space
+/* A literal world-space
  * normal on an ND_surface closure is seeded into the closure's Normal socket
  * through a constant vector; it used to be rejected by validate(). */
 TEST(materialx_usdshade_reader, surface_closure_literal_normal_is_seeded)
@@ -3094,8 +3094,8 @@ TEST(materialx_usdshade_reader, lama_sss_unvalued_subset_is_default)
   }
 }
 
-/* Batch 36: a two-sided ND_surfacematerial with OpenPBR front and back
- * (the retained next-surfacematerial-current585-v1 back-surface graph shape) is
+/* A two-sided ND_surfacematerial with OpenPBR front and back
+ * (the retained back-surface graph shape) is
  * admitted; a non-unit or linked back geometry_opacity and an unsupported
  * non-default OpenPBR input stay refused.
  * The former MixClosure(Fac = Backfacing)
@@ -3189,7 +3189,7 @@ TEST(materialx_usdshade_reader, two_sided_surfacematerial_admits_unit_opacity_op
   }
 }
 
-/* Batch 36: OpenPBR is also a registered unit-opacity ND_mix_surfaceshader
+/* OpenPBR is also a registered unit-opacity ND_mix_surfaceshader
  * operand (the same operand reader). */
 TEST(materialx_usdshade_reader, mix_surfaceshader_admits_unit_opacity_open_pbr_operands)
 {
@@ -3238,7 +3238,7 @@ TEST(materialx_usdshade_reader, mix_surfaceshader_admits_unit_opacity_open_pbr_o
   EXPECT_EQ(fg_bsdf->get_base_color(), make_float3(1.0f, 0.0f, 0.0f));
 }
 
-/* Batch 51 item 1 (findings chiang-hair-curves-20261122 B4): a linked chiang `normal`
+/* Measured 2026-11-22: a linked chiang `normal`
  * is refused by name in the reader (Cycles' Principled Hair BSDF has no Normal input)
  * instead of reaching lower(), where it was connected to a null socket. */
 TEST(materialx_usdshade_reader, b51_rejects_chiang_hair_linked_normal_by_name)
@@ -3258,7 +3258,7 @@ TEST(materialx_usdshade_reader, b51_rejects_chiang_hair_linked_normal_by_name)
   EXPECT_NE(error.find("Normal input"), string::npos) << error;
 }
 
-/* Batch 51 item 4: the importer writes the ND_lama_diffuse nodedef default
+/* The importer writes the ND_lama_diffuse nodedef default
  * energyCompensation = 1.0. It (and an unauthored value) now reads and lowers to the
  * compensated Oren-Nayar closure; a fractional value is still refused by name. */
 TEST(materialx_usdshade_reader, b51_reads_lama_diffuse_default_energy_compensation)
@@ -3305,7 +3305,7 @@ TEST(materialx_usdshade_reader, b51_reads_lama_diffuse_default_energy_compensati
   EXPECT_NE(error.find("energyCompensation"), string::npos) << error;
 }
 
-/* Batch 54 item 5 (b85x P3 E2 == E4): ND_lama_diffuse energyCompensation 0 selects
+/* ND_lama_diffuse energyCompensation 0 selects
  * MaterialX 1.39.4's uncompensated oren_nayar_diffuse_bsdf (bxdf/lama/lama_diffuse.mtlx
  * mix bg). Cycles has only the compensated Oren-Nayar closure (kernel/closure/
  * bsdf_oren_nayar.h always adds the multi-scatter term), so 0 at roughness > 0 lowered to
