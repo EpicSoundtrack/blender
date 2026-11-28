@@ -41,6 +41,7 @@ set(SRC
   lower_color4_adapters_test.cpp
   lower_color4_composite_test.cpp
   lower_combine_separate_test.cpp
+  lower_closures_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
@@ -83,6 +84,7 @@ if(WITH_USD AND WITH_MATERIALX)
     materialx_nodegraph_interface_test.cpp
     materialx_standard_surface_defaults_test.cpp
     materialx_usdshade_reader_test.cpp
+    read_closures_test.cpp
     read_color_test.cpp
     read_color4_test.cpp
     read_conditionals_test.cpp
