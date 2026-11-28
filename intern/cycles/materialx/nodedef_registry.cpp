@@ -42,6 +42,8 @@ const NodeDefRegistry &nodedef_registry()
     register_ramps_nodedefs(built);
     register_shapes2d_nodedefs(built);
     register_shapes2d_tiled_nodedefs(built);
+    register_textures_nodedefs(built);
+    register_textures_hextiled_nodedefs(built);
     register_triplanar_nodedefs(built);
     return built;
   }();

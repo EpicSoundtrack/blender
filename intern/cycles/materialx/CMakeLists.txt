@@ -17,6 +17,8 @@ set(SRC
   lower_ramps.cpp
   lower_shapes2d.cpp
   lower_shapes2d_tiled.cpp
+  lower_textures.cpp
+  lower_textures_hextiled.cpp
   lower_triplanar.cpp
   nodedef_registry.cpp
   sha256.cpp
@@ -42,6 +44,8 @@ if(WITH_USD)
     read_ramps.cpp
     read_shapes2d.cpp
     read_registry.cpp
+    read_textures.cpp
+    read_textures_hextiled.cpp
     read_triplanar.cpp
     usdshade_reader.cpp
   )

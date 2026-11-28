@@ -18,6 +18,8 @@ void register_geometric_reader_nodedefs(ReaderRegistry &registry);
 void register_noise_reader_nodedefs(ReaderRegistry &registry);
 void register_ramps_reader_nodedefs(ReaderRegistry &registry);
 void register_shapes2d_reader_nodedefs(ReaderRegistry &registry);
+void register_textures_reader_nodedefs(ReaderRegistry &registry);
+void register_textures_hextiled_reader_nodedefs(ReaderRegistry &registry);
 void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
 
 }  // namespace materialx

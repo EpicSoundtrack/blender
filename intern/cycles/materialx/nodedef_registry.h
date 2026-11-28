@@ -73,6 +73,10 @@ struct ValidateContext {
   bool finite(const float4 &value) const;
   /* Forward to graph.cpp's non_color_image_colorspace_valid(). */
   bool valid_non_color_colorspace(const string &colorspace) const;
+  /* Forward to graph.cpp's image_color3_controls_error() (it stays there:
+   * the non-color-colorspace probe and lower_nodes' rejected-image
+   * diagnostic read it for nodes of any nodedef). */
+  string image_controls_error(const Node &node) const;
 };
 
 /* State available to family lower_create / lower_connect handlers. A handler
@@ -138,9 +142,12 @@ struct LowerContext {
   ShaderOutput *resolve_output(const Link &link) const;
   ShaderOutput *resolve_color4_alpha(const Link &link) const;
   ShaderOutput *resolve_vector4_w(const Link &link) const;
-  /* Forward to graph.cpp's non_color_image_colorspace() / image_filter(). */
+  /* Forward to graph.cpp's non_color_image_colorspace() / image_filter() /
+   * image_color3_colorspace() (the last stays there: the latlongimage
+   * lowering and non_color_image_colorspace() read it too). */
   ustring non_color_colorspace(const Node &node, const string &key) const;
   InterpolationType image_interpolation(const string &filtertype) const;
+  ustring image_colorspace(const string &colorspace) const;
 };
 
 struct NodeDefHandlers {

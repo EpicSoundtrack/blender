@@ -529,7 +529,6 @@ constexpr const char *facingratio_float_id = "ND_facingratio_float";
  * viewdirection, a literal light direction, warm/cool colors, and literal
  * specular controls; lower() mirrors that graph with native Cycles nodes. */
 constexpr const char *gooch_shade_id = "ND_gooch_shade";
-constexpr const char *image_float_id = "ND_image_float";
 constexpr const char *image_color3_id = "ND_image_color3";
 constexpr const char *image_color4_id = "ND_image_color4";
 /* MaterialX stdlib_defs.mtlx/stdlib_ng.mtlx ND_latlongimage maps a vector3
@@ -544,11 +543,7 @@ constexpr const char *latlongimage_id = "ND_latlongimage";
  * feeding the matching <image> nodedef with periodic addressing. This lowering
  * builds that exact coordinate subgraph and then reuses Cycles' ImageTextureNode
  * output sockets exactly like the already-supported ND_image_* family. */
-constexpr const char *tiledimage_float_id = "ND_tiledimage_float";
-constexpr const char *tiledimage_color3_id = "ND_tiledimage_color3";
 constexpr const char *tiledimage_color4_id = "ND_tiledimage_color4";
-constexpr const char *tiledimage_vector2_id = "ND_tiledimage_vector2";
-constexpr const char *tiledimage_vector3_id = "ND_tiledimage_vector3";
 constexpr const char *tiledimage_vector4_id = "ND_tiledimage_vector4";
 /* The triplanarprojection family is implemented in lower_triplanar.cpp; the
  * two ids below stay here for the shared color4/vector4 admission checks. */
@@ -725,7 +720,6 @@ constexpr const char *min_color4fa_id = "ND_min_color4FA";
 constexpr const char *max_color4fa_id = "ND_max_color4FA";
 constexpr const char *modulo_color4fa_id = "ND_modulo_color4FA";
 constexpr const char *power_color4fa_id = "ND_power_color4FA";
-constexpr const char *image_vector2_id = "ND_image_vector2";
 constexpr const char *image_vector3_id = "ND_image_vector3";
 /* MaterialX stdlib_defs.mtlx declares ND_image_vector4 as the non-color-role
  * sibling of ND_image_color4: sampled RGBA is exposed as XYZW. Cycles carries
@@ -833,9 +827,6 @@ constexpr const char *dotproduct_vector4_id = "ND_dotproduct_vector4";
 constexpr const char *convert_color3_color4_id = "ND_convert_color3_color4";
 constexpr const char *normalmap_float_id = "ND_normalmap_float";
 constexpr const char *normalmap_vector2_id = "ND_normalmap_vector2";
-constexpr const char *hextilednormalmap_vector3_id = "ND_hextilednormalmap_vector3";
-constexpr const char *hextiledimage_color3_id = "ND_hextiledimage_color3";
-constexpr const char *hextiledimage_color4_id = "ND_hextiledimage_color4";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
 constexpr const char *rotate3d_vector3_id = "ND_rotate3d_vector3";
 constexpr const char *extract_vector3_id = "ND_extract_vector3";
@@ -2850,46 +2841,19 @@ bool is_vector4_math_or_clamp(const string &nodedef)
          nodedef == clamp_vector4_id || nodedef == clamp_vector4fa_id;
 }
 
-bool tiledimage_type(const string &nodedef, Type *type)
-{
-  Type result;
-  if (nodedef == tiledimage_float_id) {
-    result = Type::Float;
-  }
-  else if (nodedef == tiledimage_color3_id) {
-    result = Type::Color3;
-  }
-  else if (nodedef == tiledimage_color4_id) {
-    result = Type::Color4;
-  }
-  else if (nodedef == tiledimage_vector2_id) {
-    result = Type::Vector2;
-  }
-  else if (nodedef == tiledimage_vector3_id) {
-    result = Type::Vector3;
-  }
-  else if (nodedef == tiledimage_vector4_id) {
-    result = Type::Vector4;
-  }
-  else {
-    return false;
-  }
-  if (type) {
-    *type = result;
-  }
-  return true;
-}
 
-bool tiledimage_is_four_component(const string &nodedef)
-{
-  return nodedef == tiledimage_color4_id || nodedef == tiledimage_vector4_id;
-}
-
-const char *tiledimage_component_suffix(const Type type)
-{
-  return type == Type::Color4 ? ".Alpha" : ".W";
-}
-
+/* The image/tiledimage samplers lower in lower_textures.cpp and the
+ * hex-tiled samplers in lower_textures_hextiled.cpp (lower_textures.cpp
+ * carries its own copies of image_color3_string_control and a
+ * ValidateContext-routed image_vector_controls_valid). image_filter,
+ * image_default_is_zero, image_color3_colorspace,
+ * image_color3_controls_error and the non_color_image_colorspace helpers
+ * stay behind because non-family code inspects image semantics through
+ * them: the latlongimage lowering, the non-color-colorspace probe used by
+ * the shared ValidateContext forwarder, and lower_nodes' rejected-
+ * image_color3 diagnostic; the family files reach them through the
+ * image_interpolation / image_colorspace / image_controls_error /
+ * non_color_colorspace context forwarders. */
 InterpolationType image_filter(const string &filtertype)
 {
   if (filtertype == "closest") {
@@ -2901,22 +2865,6 @@ InterpolationType image_filter(const string &filtertype)
   return INTERPOLATION_LINEAR;
 }
 
-ExtensionType image_address_mode(const string &addressmode)
-{
-  if (addressmode == "mirror") {
-    /* Batch 11: MaterialX mirror == GL_MIRRORED_REPEAT == Cycles MIRROR. */
-    return EXTENSION_MIRROR;
-  }
-  if (addressmode == "constant") {
-    /* Batch 12: MaterialX "constant" returns the border (default) value
-     * outside [0, 1] (genglsl: CLAMP_TO_BORDER with the default as border
-     * colour; genosl: wrap "black"). Cycles CLIP returns zero outside and
-     * filters against zero at the edge, so validate() admits it only for an
-     * all-zero default, where both references agree with CLIP. */
-    return EXTENSION_CLIP;
-  }
-  return addressmode == "clamp" ? EXTENSION_EXTEND : EXTENSION_REPEAT;
-}
 
 /* True when every authored image "default" literal is exactly zero (an
  * omitted default is the NodeDef's zero). */
@@ -3046,11 +2994,6 @@ string image_color3_controls_error(const Node &node)
   return "";
 }
 
-bool image_vector_controls_valid(const Node &node)
-{
-  const string colorspace = image_color3_string_control(node, "colorspace", "");
-  return image_color3_controls_error(node).empty() && (colorspace.empty() || colorspace == "raw");
-}
 
 /* File colorspace of a non-color (float) image: ND_tiledimage_float key
  * "colorspace", ND_triplanarprojection_float keys "colorspacex/y/z". MaterialX
@@ -5257,533 +5200,6 @@ bool finite_value(const float4 &value)
          std::isfinite(value.w);
 }
 
-/* Batch 11: ND_hextiledimage_color3/_color4, a math-node expansion of
- * MaterialX 1.39 genglsl mx_hextiledimage.glsl + lib/mx_hextile.glsl
- * (Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022) in the same
- * operation order, with the literal controls folded:
- *   coord = texcoord * tiling; st = coord * 2*sqrt(3)
- *   skewed = (st.x - 0.57735027 st.y, 1.15470054 st.y); f = fract, base = floor
- *   z = 1 - f.x - f.y; s = step(0, -z); s2 = 2s - 1
- *   w = (-z s2, s - f.y s2, s - f.x s2); ids = base + (s,s), (s,1-s), (1-s,s)
- *   ctr = (id.x + 0.5 id.y, 0.8660254 id.y) / (2 sqrt 3)
- *   rand = mx_hextile_hash(id + 0.12345) (shadertoy 4djSRW, float32)
- *   rot = mix(rr.x, rr.y, rand.x * rotation) (rr in radians)
- *   scale = mix(1, mix(sr.x, sr.y, rand.y), scale); off = mix(or.x, or.y, rand * offset)
- *   uv_k = ((coord - ctr) * R(rot) / scale) + ctr + off      (row-vector * mat2)
- *   c_k = texture(uv_k); cw = mix(1, dot(c_k.rgb, luma), falloffcontrast)
- *   w = cw * w^7, normalized; falloff != 0.5: Schlick gain per weight, renormalized
- *   rgb = w.x c1 + w.y c2 + w.z c3; color4 alpha = mean alpha (gain'd if falloff != 0.5)
- * Approximations (documented): textureGrad's rotated derivatives become
- * Cycles' plain filtered lookup (Cycles has no derivative-driven mip selection
- * on this path); the float32 hash matches GLSL's operation order but an FMA-
- * contracting GPU compiler can perturb it by float rounding; Cycles' divide
- * is IEEE (MATERIALX_DIVIDE) like GLSL. The texcoord socket is wired in the
- * connect pass (node.name + ".hextile.texcoord"). */
-ShaderNode *add_hextiledimage_lowering_nodes(
-    const Node &node, ShaderGraph *graph, std::unordered_map<string, ShaderNode *> &lowered_nodes)
-{
-  int counter = 0;
-  const auto named = [&](ShaderNode *created) {
-    created->name = node.name + ".hex" + std::to_string(counter++);
-    lowered_nodes.emplace(created->name, created);
-  };
-  const auto math = [&](const NodeMathType type,
-                        ShaderOutput *a,
-                        const float a_value,
-                        ShaderOutput *b = nullptr,
-                        const float b_value = 0.0f,
-                        ShaderOutput *c = nullptr,
-                        const float c_value = 0.0f) -> ShaderOutput * {
-    MathNode *created = graph->create_node<MathNode>();
-    named(created);
-    created->set_math_type(type);
-    created->set_use_clamp(false);
-    created->set_value1(a_value);
-    created->set_value2(b_value);
-    created->set_value3(c_value);
-    if (a) {
-      graph->connect(a, created->input("Value1"));
-    }
-    if (b) {
-      graph->connect(b, created->input("Value2"));
-    }
-    if (c) {
-      graph->connect(c, created->input("Value3"));
-    }
-    return created->output("Value");
-  };
-  const auto add = [&](ShaderOutput *a, ShaderOutput *b) {
-    return math(NODE_MATH_ADD, a, 0.0f, b, 0.0f);
-  };
-  const auto addc = [&](ShaderOutput *a, const float b) {
-    return math(NODE_MATH_ADD, a, 0.0f, nullptr, b);
-  };
-  const auto sub = [&](ShaderOutput *a, ShaderOutput *b) {
-    return math(NODE_MATH_SUBTRACT, a, 0.0f, b, 0.0f);
-  };
-  const auto csub = [&](const float a, ShaderOutput *b) {
-    return math(NODE_MATH_SUBTRACT, nullptr, a, b, 0.0f);
-  };
-  const auto mul = [&](ShaderOutput *a, ShaderOutput *b) {
-    return math(NODE_MATH_MULTIPLY, a, 0.0f, b, 0.0f);
-  };
-  const auto mulc = [&](ShaderOutput *a, const float b) {
-    return math(NODE_MATH_MULTIPLY, a, 0.0f, nullptr, b);
-  };
-  const auto div = [&](ShaderOutput *a, ShaderOutput *b) {
-    return math(NODE_MATH_MATERIALX_DIVIDE, a, 0.0f, b, 0.0f);
-  };
-  const auto divc = [&](ShaderOutput *a, const float b) {
-    return math(NODE_MATH_MATERIALX_DIVIDE, a, 0.0f, nullptr, b);
-  };
-  const auto fract = [&](ShaderOutput *a) { return math(NODE_MATH_FRACTION, a, 0.0f); };
-
-  /* Batch 12: a control operand is a literal or, when linked, the output of
-   * a pass-through socket node "<node>.hextile.<name>" that the connect pass
-   * wires; literal operands keep the batch-11 folding exactly. */
-  struct Operand {
-    ShaderOutput *socket;
-    float value;
-  };
-  const auto scalar_control = [&](const char *name) -> Operand {
-    if (!node.links.contains(name)) {
-      return {nullptr, node.inputs.at(name)};
-    }
-    MathNode *pass = graph->create_node<MathNode>();
-    pass->name = node.name + ".hextile." + name;
-    pass->set_math_type(NODE_MATH_ADD);
-    pass->set_use_clamp(false);
-    pass->set_value1(0.0f);
-    pass->set_value2(0.0f);
-    lowered_nodes.emplace(pass->name, pass);
-    return {pass->output("Value"), 0.0f};
-  };
-  const auto vector2_control = [&](const char *name, Operand *x, Operand *y) {
-    if (!node.links.contains(name)) {
-      const float2 value = node.vector2_inputs.at(name);
-      *x = {nullptr, value.x};
-      *y = {nullptr, value.y};
-      return;
-    }
-    SeparateXYZNode *pass = graph->create_node<SeparateXYZNode>();
-    pass->name = node.name + ".hextile." + name;
-    lowered_nodes.emplace(pass->name, pass);
-    *x = {pass->output("X"), 0.0f};
-    *y = {pass->output("Y"), 0.0f};
-  };
-  const auto mulo = [&](ShaderOutput *a, const Operand &b) {
-    return b.socket ? mul(a, b.socket) : mulc(a, b.value);
-  };
-  /* GLSL mix(x, y, a) = x * (1 - a) + y * a. */
-  const auto mix_oo = [&](const Operand &x, const Operand &y, ShaderOutput *a) {
-    return add(mulo(csub(1.0f, a), x), mulo(a, y));
-  };
-  /* mix(1, v, f) = 1 * (1 - f) + v * f */
-  const auto mix_one = [&](ShaderOutput *v, const Operand &f) {
-    return f.socket ? add(mul(v, f.socket), csub(1.0f, f.socket)) :
-                      addc(mulc(v, f.value), 1.0f * (1.0f - f.value));
-  };
-  Operand tiling_x, tiling_y, rr_x_deg, rr_y_deg, sr_x, sr_y, or_x, or_y;
-  vector2_control("tiling", &tiling_x, &tiling_y);
-  vector2_control("rotationrange", &rr_x_deg, &rr_y_deg);
-  vector2_control("scalerange", &sr_x, &sr_y);
-  vector2_control("offsetrange", &or_x, &or_y);
-  const Operand rotation = scalar_control("rotation");
-  const Operand scale = scalar_control("scale");
-  const Operand offset = scalar_control("offset");
-  const Operand falloff = scalar_control("falloff");
-  /* Batch 36: ND_hextilednormalmap_vector3 shares the hex-cell network (see
-   * add_hextiledimage_lowering_nodes' header and the normal tail below). */
-  const bool normalmap = node.nodedef == hextilednormalmap_vector3_id;
-  const Operand contrast = normalmap ? Operand{nullptr, 0.0f} : scalar_control("falloffcontrast");
-  ShaderOutput *luma_socket = nullptr;
-  if (node.links.contains("lumacoeffs")) {
-    VectorMathNode *pass = graph->create_node<VectorMathNode>();
-    pass->name = node.name + ".hextile.lumacoeffs";
-    pass->set_math_type(NODE_VECTOR_MATH_ADD);
-    pass->set_vector2(zero_float3());
-    lowered_nodes.emplace(pass->name, pass);
-    luma_socket = pass->output("Vector");
-  }
-  const bool color4 = node.nodedef == hextiledimage_color4_id;
-  SeparateXYZNode *texcoord = graph->create_node<SeparateXYZNode>();
-  texcoord->name = node.name + ".hextile.texcoord";
-  lowered_nodes.emplace(texcoord->name, texcoord);
-  ShaderOutput *coord_x = mulo(texcoord->output("X"), tiling_x);
-  ShaderOutput *coord_y = mulo(texcoord->output("Y"), tiling_y);
-
-  const float sqrt3_2 = std::sqrt(3.0f) * 2.0f;
-  ShaderOutput *st_x = mulc(coord_x, sqrt3_2);
-  ShaderOutput *st_y = mulc(coord_y, sqrt3_2);
-  /* to_skewed = mat2(1, 0, -0.57735027, 1.15470054) * st */
-  ShaderOutput *skewed_x = add(mulc(st_x, 1.0f), mulc(st_y, -0.57735027f));
-  ShaderOutput *skewed_y = add(mulc(st_x, 0.0f), mulc(st_y, 1.15470054f));
-  ShaderOutput *frac_x = fract(skewed_x);
-  ShaderOutput *frac_y = fract(skewed_y);
-  ShaderOutput *base_x = math(NODE_MATH_FLOOR, skewed_x, 0.0f);
-  ShaderOutput *base_y = math(NODE_MATH_FLOOR, skewed_y, 0.0f);
-  ShaderOutput *temp_z = sub(csub(1.0f, frac_x), frac_y);
-  /* s = step(0, -z) = (-z < 0) ? 0 : 1 = 1 - (z > 0) */
-  ShaderOutput *s = csub(1.0f, math(NODE_MATH_GREATER_THAN, temp_z, 0.0f, nullptr, 0.0f));
-  ShaderOutput *s2 = addc(mulc(s, 2.0f), -1.0f);
-  ShaderOutput *weights[3] = {
-      mul(mulc(temp_z, -1.0f), s2), sub(s, mul(frac_y, s2)), sub(s, mul(frac_x, s2))};
-  ShaderOutput *t = csub(1.0f, s);
-  ShaderOutput *ids[3][2] = {{add(base_x, s), add(base_y, s)},
-                             {add(base_x, s), add(base_y, t)},
-                             {add(base_x, t), add(base_y, s)}};
-
-  const float inv_skew_y = 1.0f / 1.15470054f;
-  const float deg_to_rad = float(M_PI) / 180.0f;
-  /* mx_radians(rotation_range) */
-  const auto radians = [&](const Operand &degrees) -> Operand {
-    return degrees.socket ? Operand{mulc(degrees.socket, deg_to_rad), 0.0f} :
-                            Operand{nullptr, degrees.value * deg_to_rad};
-  };
-  const Operand rr_x = radians(rr_x_deg);
-  const Operand rr_y = radians(rr_y_deg);
-
-  /* Batch 36 normal-map operands: N/T/B are literal or linked pass-through
-   * vectors (".hextile.normal" etc., wired in the connect pass). */
-  const auto vmath = [&](const NodeVectorMathType type,
-                         ShaderOutput *a,
-                         ShaderOutput *b = nullptr,
-                         const float3 b_value = zero_float3()) -> VectorMathNode * {
-    VectorMathNode *created = graph->create_node<VectorMathNode>();
-    named(created);
-    created->set_math_type(type);
-    created->set_vector2(b_value);
-    if (a) {
-      graph->connect(a, created->input("Vector1"));
-    }
-    if (b) {
-      graph->connect(b, created->input("Vector2"));
-    }
-    return created;
-  };
-  const auto vscale = [&](ShaderOutput *v, ShaderOutput *s) {
-    VectorMathNode *created = vmath(NODE_VECTOR_MATH_SCALE, v);
-    graph->connect(s, created->input("Scale"));
-    return created->output("Vector");
-  };
-  const auto vector3_control = [&](const char *name) -> ShaderOutput * {
-    VectorMathNode *pass = graph->create_node<VectorMathNode>();
-    pass->name = node.name + ".hextile." + name;
-    pass->set_math_type(NODE_VECTOR_MATH_ADD);
-    pass->set_vector1(node.links.contains(name) ? zero_float3() : node.vector3_inputs.at(name));
-    pass->set_vector2(zero_float3());
-    lowered_nodes.emplace(pass->name, pass);
-    return pass->output("Vector");
-  };
-  ShaderOutput *basis_n = nullptr, *basis_t = nullptr, *basis_b = nullptr;
-  ShaderOutput *default_sample = nullptr;
-  Operand strength{nullptr, 1.0f};
-  if (normalmap) {
-    basis_n = vector3_control("normal");
-    basis_t = vector3_control("tangent");
-    basis_b = vector3_control("bitangent");
-    strength = scalar_control("strength");
-    if (node.asset_inputs.at("file").empty()) {
-      /* No texture: every tile samples the default (genglsl texture of an
-       * unbound/missing file is the default value). */
-      VectorMathNode *constant = graph->create_node<VectorMathNode>();
-      named(constant);
-      constant->set_math_type(NODE_VECTOR_MATH_ADD);
-      constant->set_vector1(node.vector3_inputs.at("default"));
-      constant->set_vector2(zero_float3());
-      default_sample = constant->output("Vector");
-    }
-  }
-
-  ShaderOutput *colors[3];
-  ShaderOutput *normals[3] = {nullptr, nullptr, nullptr};
-  ShaderOutput *alphas[3];
-  ShaderOutput *blend[3];
-  for (int k = 0; k < 3; k++) {
-    ShaderOutput *id_x = ids[k][0];
-    ShaderOutput *id_y = ids[k][1];
-    /* inv_skewed = mat2(1, 0, 0.5, 1 / 1.15470054); ctr = inv_skewed * id / sqrt3_2 */
-    ShaderOutput *ctr_x = divc(add(mulc(id_x, 1.0f), mulc(id_y, 0.5f)), sqrt3_2);
-    ShaderOutput *ctr_y = divc(add(mulc(id_x, 0.0f), mulc(id_y, inv_skew_y)), sqrt3_2);
-
-    /* mx_hextile_hash(id + 0.12345) */
-    ShaderOutput *p_x = addc(id_x, 0.12345f);
-    ShaderOutput *p_y = addc(id_y, 0.12345f);
-    ShaderOutput *p3[3] = {
-        fract(mulc(p_x, 0.1031f)), fract(mulc(p_y, 0.1030f)), fract(mulc(p_x, 0.0973f))};
-    /* p3 += dot(p3, p3.yzx + 33.33) */
-    ShaderOutput *dot = add(add(mul(p3[0], addc(p3[1], 33.33f)), mul(p3[1], addc(p3[2], 33.33f))),
-                            mul(p3[2], addc(p3[0], 33.33f)));
-    ShaderOutput *q[3] = {add(p3[0], dot), add(p3[1], dot), add(p3[2], dot)};
-    /* fract((p3.xx + p3.yz) * p3.zy) */
-    ShaderOutput *rand_x = fract(mul(add(q[0], q[1]), q[2]));
-    ShaderOutput *rand_y = fract(mul(add(q[0], q[2]), q[1]));
-
-    ShaderOutput *rotation_value = mix_oo(rr_x, rr_y, mulo(rand_x, rotation));
-    ShaderOutput *sin_r = math(NODE_MATH_MATERIALX_SINE, rotation_value, 0.0f);
-    ShaderOutput *cos_r = math(NODE_MATH_MATERIALX_COSINE, rotation_value, 0.0f);
-    ShaderOutput *inner_scale = mix_oo(sr_x, sr_y, rand_y);
-    /* mix(1, inner, scale) = 1 * (1 - scale) + inner * scale */
-    ShaderOutput *tile_scale = mix_one(inner_scale, scale);
-    ShaderOutput *offset_x = mix_oo(or_x, or_y, mulo(rand_x, offset));
-    ShaderOutput *offset_y = mix_oo(or_x, or_y, mulo(rand_y, offset));
-
-    ShaderOutput *d_x = sub(coord_x, ctr_x);
-    ShaderOutput *d_y = sub(coord_y, ctr_y);
-    /* row vector * mat2(cos, -sin, sin, cos) */
-    ShaderOutput *r_x = add(mul(d_x, cos_r), mul(d_y, mulc(sin_r, -1.0f)));
-    ShaderOutput *r_y = add(mul(d_x, sin_r), mul(d_y, cos_r));
-    ShaderOutput *uv_x = add(add(div(r_x, tile_scale), ctr_x), offset_x);
-    ShaderOutput *uv_y = add(add(div(r_y, tile_scale), ctr_y), offset_y);
-
-    if (normalmap) {
-      ShaderOutput *sample = default_sample;
-      if (sample == nullptr) {
-        CombineXYZNode *uv = graph->create_node<CombineXYZNode>();
-        named(uv);
-        uv->set_z(0.0f);
-        graph->connect(uv_x, uv->input("X"));
-        graph->connect(uv_y, uv->input("Y"));
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        named(image);
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_colorspace(image_color3_colorspace(node.string_inputs.at("colorspace")));
-        image->set_interpolation(INTERPOLATION_LINEAR);
-        image->set_extension(EXTENSION_REPEAT);
-        graph->connect(uv->output("Vector"), image->input("Vector"));
-        sample = image->output("Color");
-      }
-      /* nm.y = flip_g ? 1 - nm.y : nm.y; nm = 2 nm - 1 */
-      if (node.int_inputs.at("flip_g") != 0) {
-        VectorMathNode *flip = vmath(
-            NODE_VECTOR_MATH_MULTIPLY_ADD, sample, nullptr, make_float3(1.0f, -1.0f, 1.0f));
-        flip->set_vector3(make_float3(0.0f, 1.0f, 0.0f));
-        sample = flip->output("Vector");
-      }
-      VectorMathNode *decode = vmath(
-          NODE_VECTOR_MATH_MULTIPLY_ADD, sample, nullptr, make_float3(2.0f, 2.0f, 2.0f));
-      decode->set_vector3(make_float3(-1.0f, -1.0f, -1.0f));
-      SeparateXYZNode *nm = graph->create_node<SeparateXYZNode>();
-      named(nm);
-      graph->connect(decode->output("Vector"), nm->input("Vector"));
-      /* Tk nm.x + Bk nm.y = Rk (T nm.x + B nm.y) strength, Rk =
-       * mx_axis_rotation_matrix(N, -rot_k) (GLSL column-major), i.e.
-       * Rk u = cos(rot) u + (1 - cos(rot)) N (N.u) + sin(rot) (N x u). */
-      ShaderOutput *u = vmath(NODE_VECTOR_MATH_ADD,
-                              vscale(basis_t, nm->output("X")),
-                              vscale(basis_b, nm->output("Y")))
-                            ->output("Vector");
-      ShaderOutput *n_dot_u = vmath(NODE_VECTOR_MATH_DOT_PRODUCT, basis_n, u)->output("Value");
-      ShaderOutput *n_cross_u =
-          vmath(NODE_VECTOR_MATH_CROSS_PRODUCT, basis_n, u)->output("Vector");
-      ShaderOutput *rotated = vmath(NODE_VECTOR_MATH_ADD,
-                                    vmath(NODE_VECTOR_MATH_ADD,
-                                          vscale(u, cos_r),
-                                          vscale(basis_n, mul(csub(1.0f, cos_r), n_dot_u)))
-                                        ->output("Vector"),
-                                    vscale(n_cross_u, sin_r))
-                                  ->output("Vector");
-      ShaderOutput *tangent_part = rotated;
-      if (strength.socket) {
-        tangent_part = vscale(rotated, strength.socket);
-      }
-      else if (strength.value != 1.0f) {
-        VectorMathNode *scaled = vmath(NODE_VECTOR_MATH_SCALE, rotated);
-        scaled->set_scale(strength.value);
-        tangent_part = scaled->output("Vector");
-      }
-      /* Nk = normalize(Tk nm.x + Bk nm.y + N nm.z) */
-      ShaderOutput *nk =
-          vmath(NODE_VECTOR_MATH_NORMALIZE,
-                vmath(NODE_VECTOR_MATH_ADD, tangent_part, vscale(basis_n, nm->output("Z")))
-                    ->output("Vector"))
-              ->output("Vector");
-      /* mx_normals_to_gradient: g = (d N - Nk) / max(1e-8, |d|), d = N.Nk */
-      ShaderOutput *d = vmath(NODE_VECTOR_MATH_DOT_PRODUCT, basis_n, nk)->output("Value");
-      ShaderOutput *denominator = math(
-          NODE_MATH_MAXIMUM, math(NODE_MATH_ABSOLUTE, d, 0.0f), 0.0f, nullptr, 1e-8f);
-      CombineXYZNode *broadcast = graph->create_node<CombineXYZNode>();
-      named(broadcast);
-      graph->connect(denominator, broadcast->input("X"));
-      graph->connect(denominator, broadcast->input("Y"));
-      graph->connect(denominator, broadcast->input("Z"));
-      normals[k] = vmath(
-                       NODE_VECTOR_MATH_DIVIDE,
-                       vmath(NODE_VECTOR_MATH_SUBTRACT, vscale(basis_n, d), nk)->output("Vector"),
-                       broadcast->output("Vector"))
-                       ->output("Vector");
-      /* w = pow(weights, 7) (no luminance weighting for normal maps) */
-      blend[k] = math(NODE_MATH_POWER, weights[k], 0.0f, nullptr, 7.0f);
-      continue;
-    }
-    CombineXYZNode *uv = graph->create_node<CombineXYZNode>();
-    named(uv);
-    uv->set_z(0.0f);
-    graph->connect(uv_x, uv->input("X"));
-    graph->connect(uv_y, uv->input("Y"));
-    ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-    named(image);
-    image->set_filename(ustring(node.asset_inputs.at("file")));
-    image->set_colorspace(image_color3_colorspace(node.string_inputs.at("colorspace")));
-    image->set_interpolation(INTERPOLATION_LINEAR);
-    image->set_extension(EXTENSION_REPEAT);
-    graph->connect(uv->output("Vector"), image->input("Vector"));
-    colors[k] = image->output("Color");
-    alphas[k] = image->output("Alpha");
-
-    VectorMathNode *luminance = graph->create_node<VectorMathNode>();
-    named(luminance);
-    luminance->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-    if (luma_socket) {
-      graph->connect(luma_socket, luminance->input("Vector2"));
-    }
-    else {
-      luminance->set_vector2(node.color3_inputs.at("lumacoeffs"));
-    }
-    graph->connect(colors[k], luminance->input("Vector1"));
-    /* cw = mix(1, cw, contrast); w = cw * pow(w, 7) */
-    ShaderOutput *weight_luma = mix_one(luminance->output("Value"), contrast);
-    blend[k] = mul(weight_luma, math(NODE_MATH_POWER, weights[k], 0.0f, nullptr, 7.0f));
-  }
-  const auto normalize3 = [&](ShaderOutput *w[3]) {
-    ShaderOutput *sum = add(add(w[0], w[1]), w[2]);
-    for (int k = 0; k < 3; k++) {
-      w[k] = div(w[k], sum);
-    }
-  };
-  /* mx_schlick_gain: r = clamp(falloff, 0.001, 0.999), a = (1/r - 2)(1 - 2x).
-   * A linked falloff applies the gain unconditionally: at falloff == 0.5,
-   * a = 0 and the gain is the identity (x / 1, -x / -1), so only the
-   * renormalization of already-normalized weights (float rounding) differs
-   * from GLSL's skipped branch. */
-  Operand gain_a{nullptr, 0.0f};
-  if (falloff.socket) {
-    ShaderOutput *r = math(NODE_MATH_MINIMUM,
-                           math(NODE_MATH_MAXIMUM, falloff.socket, 0.0f, nullptr, 0.001f),
-                           0.0f,
-                           nullptr,
-                           0.999f);
-    gain_a.socket = addc(math(NODE_MATH_MATERIALX_DIVIDE, nullptr, 1.0f, r, 0.0f), -2.0f);
-  }
-  else {
-    const float gain_r = clamp(falloff.value, 0.001f, 0.999f);
-    gain_a.value = 1.0f / gain_r - 2.0f;
-  }
-  const bool apply_gain = falloff.socket != nullptr || falloff.value != 0.5f;
-  /* mx_schlick_gain(x, falloff); both branches are evaluated and selected
-   * with an exact 0/1 gate. */
-  const auto gain = [&](ShaderOutput *x) {
-    ShaderOutput *a = mulo(csub(1.0f, mulc(x, 2.0f)), gain_a);
-    ShaderOutput *low = div(x, addc(a, 1.0f));
-    ShaderOutput *high = div(sub(a, x), addc(a, -1.0f));
-    ShaderOutput *select = math(NODE_MATH_LESS_THAN, x, 0.0f, nullptr, 0.5f);
-    return add(mul(low, select), mul(high, csub(1.0f, select)));
-  };
-  normalize3(blend);
-  if (apply_gain) {
-    for (int k = 0; k < 3; k++) {
-      blend[k] = gain(blend[k]);
-    }
-    normalize3(blend);
-  }
-  if (normalmap) {
-    /* mx_gradient_blend_3_normals: gg = sum clamp(w_k, 0, 1) g_k,
-     * out = normalize(N - gg). */
-    ShaderOutput *gradient = nullptr;
-    for (int k = 0; k < 3; k++) {
-      ShaderOutput *w = math(NODE_MATH_MINIMUM,
-                             math(NODE_MATH_MAXIMUM, blend[k], 0.0f, nullptr, 0.0f),
-                             0.0f,
-                             nullptr,
-                             1.0f);
-      ShaderOutput *term = vscale(normals[k], w);
-      gradient = gradient ? vmath(NODE_VECTOR_MATH_ADD, gradient, term)->output("Vector") : term;
-    }
-    VectorMathNode *out = vmath(
-        NODE_VECTOR_MATH_NORMALIZE,
-        vmath(NODE_VECTOR_MATH_SUBTRACT, basis_n, gradient)->output("Vector"));
-    return out;
-  }
-  ShaderOutput *result = nullptr;
-  VectorMathNode *last = nullptr;
-  for (int k = 0; k < 3; k++) {
-    VectorMathNode *scaled = graph->create_node<VectorMathNode>();
-    named(scaled);
-    scaled->set_math_type(NODE_VECTOR_MATH_SCALE);
-    graph->connect(colors[k], scaled->input("Vector1"));
-    graph->connect(blend[k], scaled->input("Scale"));
-    if (result == nullptr) {
-      result = scaled->output("Vector");
-      continue;
-    }
-    last = graph->create_node<VectorMathNode>();
-    named(last);
-    last->set_math_type(NODE_VECTOR_MATH_ADD);
-    graph->connect(result, last->input("Vector1"));
-    graph->connect(scaled->output("Vector"), last->input("Vector2"));
-    result = last->output("Vector");
-  }
-  if (color4) {
-    ShaderOutput *alpha = divc(add(add(alphas[0], alphas[1]), alphas[2]), 3.0f);
-    if (apply_gain) {
-      alpha = gain(alpha);
-    }
-    MathNode *alpha_node = graph->create_node<MathNode>();
-    alpha_node->name = node.name + ".Alpha";
-    alpha_node->set_math_type(NODE_MATH_ADD);
-    alpha_node->set_value2(0.0f);
-    graph->connect(alpha, alpha_node->input("Value1"));
-    lowered_nodes.emplace(alpha_node->name, alpha_node);
-  }
-  return last;
-}
-
-/* ND_hextilednormalmap_vector3 with an empty file (batch 12), MaterialX 1.39
- * genglsl mx_hextilednormalmap.glsl: every tile samples the default d, so
- *   nm = 2 * (flip_g ? (d.x, 1 - d.y, d.z) : d) - 1
- *   Nk = normalize(Rk T s * nm.x + Rk B s * nm.y + N * nm.z),
- *   Rk = mx_axis_rotation_matrix(N, -rot_k) (GLSL column-major mat3)
- * and with one shared rotation rot = radians(rotationrange.x) (rotation == 0
- * gives mix(rr.x, rr.y, 0) = rr.x; a degenerate range gives rr.x too) all
- * three Nk are equal. mx_gradient_blend_3_normals then gives
- *   g = (dot(N, N1) N - N1) / max(1e-8, |dot(N, N1)|), out = normalize(N - g)
- * because the clamped weights sum to 1. The flat default gives normalize(N). */
-float3 hextilednormalmap_constant_value(const Node &node)
-{
-  const float3 N = node.vector3_inputs.at("normal");
-  const float3 T = node.vector3_inputs.at("tangent");
-  const float3 B = node.vector3_inputs.at("bitangent");
-  float3 d = node.vector3_inputs.at("default");
-  if (d.x == 0.5f && d.y == 0.5f && d.z == 1.0f) {
-    return N; /* flat: nm = (0, 0, 1), N1 = normalize(N); lower() normalizes */
-  }
-  if (node.int_inputs.at("flip_g") != 0) {
-    d.y = 1.0f - d.y;
-  }
-  const float3 nm = 2.0f * d - make_float3(1.0f, 1.0f, 1.0f);
-  const float strength = node.inputs.at("strength");
-  /* validate() admits a non-flat default only when every tile's rotation is
-   * rotationrange.x (the flat default is rotation-independent). */
-  const float rotation = node.vector2_inputs.at("rotationrange").x;
-  const float r = -(rotation * (M_PI_F / 180.0f));
-  const float sn = std::sin(r);
-  const float c = std::cos(r);
-  const float omc = 1.0f - c;
-  /* GLSL mat3(a..i) is column-major: columns (a,b,c), (d,e,f), (g,h,i). */
-  const float3 col0 = make_float3(
-      N.x * N.x * omc + c, N.x * N.y * omc - N.z * sn, N.x * N.z * omc + N.y * sn);
-  const float3 col1 = make_float3(
-      N.y * N.x * omc + N.z * sn, N.y * N.y * omc + c, N.y * N.z * omc - N.x * sn);
-  const float3 col2 = make_float3(
-      N.z * N.x * omc - N.y * sn, N.z * N.y * omc + N.x * sn, N.z * N.z * omc + c);
-  const auto rotate = [&](const float3 v) { return col0 * v.x + col1 * v.y + col2 * v.z; };
-  const float3 Tk = rotate(T) * strength;
-  const float3 Bk = rotate(B) * strength;
-  const float3 N1 = normalize(Tk * nm.x + Bk * nm.y + N * nm.z);
-  const float dn = dot(N, N1);
-  const float3 g = (dn * N - N1) / max(1e-8f, std::fabs(dn));
-  return normalize(N - g);
-}
 
 bool is_color4_ramp(const string &nodedef)
 {
@@ -10367,27 +9783,6 @@ bool validate(const Graph &source,
     }
 
 
-    if (node.nodedef == image_color3_id) {
-      const auto file = node.asset_inputs.find("file");
-      const auto texcoord = node.links.find("texcoord");
-      const auto output = node.outputs.find("out");
-      const bool valid_controls = image_color3_controls_error(node).empty();
-      if (file == node.asset_inputs.end() || file->second.empty() ||
-          path_is_relative(file->second) || !path_is_file(file->second) ||
-          path_file_size(file->second) == 0 || texcoord == node.links.end() ||
-          !validate_link(texcoord->second, Type::Vector2, *nodes_by_name) ||
-          output == node.outputs.end() || output->second != Type::Color3 || !valid_controls ||
-          node.asset_inputs.size() != 1 || node.links.size() != 1 || node.outputs.size() != 1 ||
-          node.color3_inputs.size() > 1 || node.string_inputs.size() > 3 || !node.inputs.empty() ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == latlongimage_id) {
       const auto file = node.asset_inputs.find("file");
@@ -10541,37 +9936,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == image_color4_id) {
-      const auto file = node.asset_inputs.find("file");
-      const auto texcoord = node.links.find("texcoord");
-      const bool texcoord_literal = node.vector2_inputs.contains("texcoord");
-      const auto output = node.outputs.find("out");
-      const auto default_value = node.float4_inputs.find("default");
-      if (file == node.asset_inputs.end() || file->second.empty() ||
-          path_is_relative(file->second) || !path_is_file(file->second) ||
-          path_file_size(file->second) == 0 ||
-          (texcoord != node.links.end()) == texcoord_literal ||
-          (texcoord != node.links.end() &&
-           !validate_link(texcoord->second, Type::Vector2, *nodes_by_name)) ||
-          (texcoord_literal && !finite_value(node.vector2_inputs.at("texcoord"))) ||
-          output == node.outputs.end() || output->second != Type::Color4 ||
-          (default_value != node.float4_inputs.end() &&
-           (!std::isfinite(default_value->second.x) || !std::isfinite(default_value->second.y) ||
-            !std::isfinite(default_value->second.z) || !std::isfinite(default_value->second.w))) ||
-          node.asset_inputs.size() != 1 ||
-          node.links.size() != size_t(texcoord != node.links.end()) || node.outputs.size() != 1 ||
-          node.float4_inputs.size() > 1 ||
-          (default_value == node.float4_inputs.end() && !node.float4_inputs.empty()) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          node.vector2_inputs.size() != size_t(texcoord_literal) || !node.vector3_inputs.empty() ||
-          /* Batch 11: optional filtertype/addressmode sampler controls. */
-          (!node.string_inputs.empty() && (node.string_inputs.contains("colorspace") ||
-                                           !image_color3_controls_error(node).empty())))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == extract_color4_id) {
       const auto index = node.int_inputs.find("index");
@@ -10750,195 +10114,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == hextiledimage_color3_id || node.nodedef == hextiledimage_color4_id) {
-      /* Batch 11: literal controls + linked texcoord (see
-       * add_hextiledimage_lowering_nodes). */
-      const auto output = node.outputs.find("out");
-      const auto texcoord = node.links.find("texcoord");
-      const auto file = node.asset_inputs.find("file");
-      /* Batch 12: every control is a finite literal XOR a typed link. */
-      size_t control_links = 0;
-      const auto linked = [&](const char *name, const Type type) {
-        const auto link = node.links.find(name);
-        if (link == node.links.end()) {
-          return false;
-        }
-        control_links++;
-        return validate_link(link->second, type, *nodes_by_name);
-      };
-      bool controls = true;
-      size_t float_literals = 0, vector2_literals = 0;
-      for (const char *name : {"rotation", "scale", "offset", "falloff", "falloffcontrast"}) {
-        const bool has_literal = node.inputs.contains(name);
-        const bool has_link = node.links.contains(name);
-        controls = controls && has_literal != has_link &&
-                   (has_link ? linked(name, Type::Float) : std::isfinite(node.inputs.at(name)));
-        float_literals += has_literal;
-      }
-      for (const char *name : {"tiling", "rotationrange", "scalerange", "offsetrange"}) {
-        const bool has_literal = node.vector2_inputs.contains(name);
-        const bool has_link = node.links.contains(name);
-        controls = controls && has_literal != has_link &&
-                   (has_link ? linked(name, Type::Vector2) :
-                               finite_value(node.vector2_inputs.at(name)));
-        vector2_literals += has_literal;
-      }
-      {
-        const bool has_literal = node.color3_inputs.contains("lumacoeffs");
-        const bool has_link = node.links.contains("lumacoeffs");
-        controls = controls && has_literal != has_link &&
-                   (has_link ? linked("lumacoeffs", Type::Color3) :
-                               finite_value(node.color3_inputs.at("lumacoeffs")));
-        controls = controls && node.color3_inputs.size() == size_t(has_literal);
-      }
-      controls = controls && node.inputs.size() == float_literals &&
-                 node.vector2_inputs.size() == vector2_literals;
-      if (!controls || output == node.outputs.end() ||
-          output->second !=
-              (node.nodedef == hextiledimage_color4_id ? Type::Color4 : Type::Color3) ||
-          node.outputs.size() != 1 || texcoord == node.links.end() ||
-          node.links.size() != 1 + control_links ||
-          !validate_link(texcoord->second, Type::Vector2, *nodes_by_name) ||
-          file == node.asset_inputs.end() || file->second.empty() ||
-          node.asset_inputs.size() != 1 || node.string_inputs.size() != 1 ||
-          !node.string_inputs.contains("colorspace") || !node.int_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == tiledimage_float_id) {
-      const auto file = node.asset_inputs.find("file");
-      const auto uv = node.links.find("texcoord");
-      const auto output = node.outputs.find("out");
-      if (file == node.asset_inputs.end() || file->second.empty() ||
-          path_is_relative(file->second) || !path_is_file(file->second) ||
-          path_file_size(file->second) == 0 || uv == node.links.end() ||
-          !validate_link(uv->second, Type::Vector2, *nodes_by_name) ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.outputs.size() != 1 || node.asset_inputs.size() != 1 ||
-          node.string_inputs.size() != 1 + size_t(node.string_inputs.contains("colorspace")) ||
-          (node.string_inputs.contains("colorspace") &&
-           !non_color_image_colorspace_valid(node.string_inputs.at("colorspace"))) ||
-          !node.string_inputs.contains("filtertype") ||
-          (node.string_inputs.at("filtertype") != "closest" &&
-           node.string_inputs.at("filtertype") != "linear" &&
-           node.string_inputs.at("filtertype") != "cubic") ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty())
-        return false;
-      size_t link_count = 1, literal_count = 0;
-      for (const char *name : {"uvtiling", "uvoffset", "realworldimagesize", "realworldtilesize"})
-      {
-        const bool l = node.links.contains(name), v = node.vector2_inputs.contains(name);
-        if (l == v || (l && !validate_link(node.links.at(name), Type::Vector2, *nodes_by_name)) ||
-            (v && !finite_value(node.vector2_inputs.at(name))))
-          return false;
-        if (v && string(name) == "realworldimagesize" &&
-            (node.vector2_inputs.at(name).x == 0.0f || node.vector2_inputs.at(name).y == 0.0f))
-          return false;
-        link_count += size_t(l);
-        literal_count += size_t(v);
-      }
-      const bool dl = node.links.contains("default"), dv = node.inputs.contains("default");
-      if (dl == dv ||
-          (dl && !validate_link(node.links.at("default"), Type::Float, *nodes_by_name)) ||
-          (dv && !std::isfinite(node.inputs.at("default"))) ||
-          node.links.size() != link_count + size_t(dl) ||
-          node.vector2_inputs.size() != literal_count || node.inputs.size() != size_t(dv))
-        return false;
-      continue;
-    }
-    if (node.nodedef == image_float_id || node.nodedef == image_vector2_id ||
-        node.nodedef == image_vector4_id || tiledimage_type(node.nodedef, nullptr))
-    {
-      const auto file = node.asset_inputs.find("file");
-      const auto texcoord = node.links.find("texcoord");
-      const auto output = node.outputs.find("out");
-      Type output_type = Type::Float;
-      if (!tiledimage_type(node.nodedef, &output_type)) {
-        output_type = node.nodedef == image_float_id   ? Type::Float :
-                      node.nodedef == image_vector2_id ? Type::Vector2 :
-                                                         Type::Vector4;
-      }
-      const auto default_value = node.vector4_inputs.find("default");
-      const auto default_color4 = node.float4_inputs.find("default");
-      const bool tiled = tiledimage_type(node.nodedef, nullptr);
-      const bool tiled_color3 = node.nodedef == tiledimage_color3_id;
-      const bool tiled_color4 = node.nodedef == tiledimage_color4_id;
-      const bool tiled_vector2 = node.nodedef == tiledimage_vector2_id;
-      const bool tiled_vector3 = node.nodedef == tiledimage_vector3_id;
-      const bool tiled_vector4 = node.nodedef == tiledimage_vector4_id;
-      if (file == node.asset_inputs.end() || file->second.empty() ||
-          path_is_relative(file->second) || !path_is_file(file->second) ||
-          path_file_size(file->second) == 0 || texcoord == node.links.end() ||
-          !validate_link(texcoord->second, Type::Vector2, *nodes_by_name) ||
-          output == node.outputs.end() || output->second != output_type ||
-          ((node.nodedef == image_vector4_id || tiled_vector4) &&
-           default_value != node.vector4_inputs.end() &&
-           !color4_has_finite_components(default_value->second)) ||
-          (tiled_color4 && default_color4 != node.float4_inputs.end() &&
-           !color4_has_finite_components(default_color4->second)) ||
-          ((tiled && (!node.string_inputs.contains("filtertype") ||
-                      (node.string_inputs.at("filtertype") != "closest" &&
-                       node.string_inputs.at("filtertype") != "linear" &&
-                       node.string_inputs.at("filtertype") != "cubic") ||
-                      !node.vector2_inputs.contains("uvtiling") ||
-                      !node.vector2_inputs.contains("uvoffset") ||
-                      !node.vector2_inputs.contains("realworldimagesize") ||
-                      !node.vector2_inputs.contains("realworldtilesize") ||
-                      !finite_value(node.vector2_inputs.at("uvtiling")) ||
-                      !finite_value(node.vector2_inputs.at("uvoffset")) ||
-                      !finite_value(node.vector2_inputs.at("realworldimagesize")) ||
-                      !finite_value(node.vector2_inputs.at("realworldtilesize")) ||
-                      node.vector2_inputs.at("realworldimagesize").x == 0.0f ||
-                      node.vector2_inputs.at("realworldimagesize").y == 0.0f)) ||
-           node.asset_inputs.size() != 1 || node.links.size() != 1 || node.outputs.size() != 1 ||
-           node.inputs.size() != size_t(tiled && node.nodedef == tiledimage_float_id &&
-                                        node.inputs.contains("default")) ||
-           !node.int_inputs.empty() ||
-           node.color3_inputs.size() !=
-               size_t(tiled_color3 && node.color3_inputs.contains("default")) ||
-           node.float4_inputs.size() !=
-               size_t(tiled_color4 && node.float4_inputs.contains("default")) ||
-           node.vector2_inputs.size() !=
-               (tiled ? 4 + size_t(tiled_vector2 && node.vector2_inputs.contains("default")) :
-                        0) ||
-           node.vector3_inputs.size() !=
-               size_t(tiled_vector3 && node.vector3_inputs.contains("default")) ||
-           ((node.nodedef == image_vector4_id || tiled_vector4) ? node.vector4_inputs.size() > 1 :
-                                                                  !node.vector4_inputs.empty()) ||
-           ((node.nodedef == image_float_id || node.nodedef == image_vector2_id ||
-             node.nodedef == image_vector4_id) ?
-                !image_vector_controls_valid(node) :
-                node.string_inputs.size() != size_t(tiled))))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == image_vector3_id) {
-      const auto file = node.asset_inputs.find("file");
-      const auto texcoord = node.links.find("texcoord");
-      const auto output = node.outputs.find("out");
-      if (file == node.asset_inputs.end() || file->second.empty() ||
-          path_is_relative(file->second) || !path_is_file(file->second) ||
-          path_file_size(file->second) == 0 || texcoord == node.links.end() ||
-          !validate_link(texcoord->second, Type::Vector2, *nodes_by_name) ||
-          output == node.outputs.end() || output->second != Type::Vector3 ||
-          node.asset_inputs.size() != 1 || node.links.size() != 1 || node.outputs.size() != 1 ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !image_vector_controls_valid(node))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
       const auto scale = node.inputs.find("scale");
@@ -11151,122 +10327,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == hextilednormalmap_vector3_id && node.links.contains("texcoord")) {
-      /* Batch 36: textured (or empty-file) hex-tiled normal map over a
-       * linked texcoord; see add_hextiledimage_lowering_nodes. Every control
-       * and basis vector is a finite literal XOR a typed link. */
-      const auto output = node.outputs.find("out");
-      const auto file = node.asset_inputs.find("file");
-      const auto default_value = node.vector3_inputs.find("default");
-      const auto flip_g = node.int_inputs.find("flip_g");
-      size_t links = 1;
-      bool controls = validate_link(node.links.at("texcoord"), Type::Vector2, *nodes_by_name);
-      size_t float_literals = 0, vector2_literals = 0, vector3_literals = 1;
-      const auto control = [&](const char *name,
-                               const Type type,
-                               const bool has_literal,
-                               const bool finite_literal) {
-        const auto link = node.links.find(name);
-        const bool has_link = link != node.links.end();
-        links += has_link;
-        controls = controls && has_literal != has_link &&
-                   (has_link ? validate_link(link->second, type, *nodes_by_name) : finite_literal);
-        return has_literal;
-      };
-      for (const char *name : {"rotation", "scale", "offset", "falloff", "strength"}) {
-        const auto value = node.inputs.find(name);
-        float_literals += control(name,
-                                  Type::Float,
-                                  value != node.inputs.end(),
-                                  value != node.inputs.end() && std::isfinite(value->second));
-      }
-      for (const char *name : {"tiling", "rotationrange", "scalerange", "offsetrange"}) {
-        const auto value = node.vector2_inputs.find(name);
-        vector2_literals += control(name,
-                                    Type::Vector2,
-                                    value != node.vector2_inputs.end(),
-                                    value != node.vector2_inputs.end() &&
-                                        finite_value(value->second));
-      }
-      for (const char *name : {"normal", "tangent", "bitangent"}) {
-        const auto value = node.vector3_inputs.find(name);
-        vector3_literals += control(name,
-                                    Type::Vector3,
-                                    value != node.vector3_inputs.end(),
-                                    value != node.vector3_inputs.end() &&
-                                        finite_value(value->second));
-      }
-      if (!controls || node.links.size() != links || node.inputs.size() != float_literals ||
-          node.vector2_inputs.size() != vector2_literals ||
-          node.vector3_inputs.size() != vector3_literals ||
-          default_value == node.vector3_inputs.end() || !finite_value(default_value->second) ||
-          flip_g == node.int_inputs.end() || (flip_g->second != 0 && flip_g->second != 1) ||
-          node.int_inputs.size() != 1 || output == node.outputs.end() ||
-          output->second != Type::Vector3 || node.outputs.size() != 1 ||
-          file == node.asset_inputs.end() || node.asset_inputs.size() != 1 ||
-          node.string_inputs.size() != 1 || !node.string_inputs.contains("colorspace") ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == hextilednormalmap_vector3_id) {
-      const auto default_value = node.vector3_inputs.find("default");
-      const auto normal = node.vector3_inputs.find("normal");
-      const auto tangent = node.vector3_inputs.find("tangent");
-      const auto bitangent = node.vector3_inputs.find("bitangent");
-      const auto texcoord = node.vector2_inputs.find("texcoord");
-      const auto tiling = node.vector2_inputs.find("tiling");
-      const auto rotation_range = node.vector2_inputs.find("rotationrange");
-      const auto scale_range = node.vector2_inputs.find("scalerange");
-      const auto offset_range = node.vector2_inputs.find("offsetrange");
-      const auto output = node.outputs.find("out");
-      /* Batch 12: a non-flat default is exact when every tile shares one
-       * rotation (rotation == 0 -> rotationrange.x, or a degenerate range);
-       * see hextilednormalmap_constant_value(). */
-      const bool flat_default = default_value != node.vector3_inputs.end() &&
-                                default_value->second.x == 0.5f &&
-                                default_value->second.y == 0.5f && default_value->second.z == 1.0f;
-      const bool shared_rotation = node.inputs.contains("rotation") &&
-                                   rotation_range != node.vector2_inputs.end() &&
-                                   (node.inputs.at("rotation") == 0.0f ||
-                                    rotation_range->second.x == rotation_range->second.y);
-      const bool valid_hextilednormalmap_flat_default =
-          default_value != node.vector3_inputs.end() && finite_value(default_value->second) &&
-          (flat_default || shared_rotation) && normal != node.vector3_inputs.end() &&
-          finite_value(normal->second) && tangent != node.vector3_inputs.end() &&
-          finite_value(tangent->second) && bitangent != node.vector3_inputs.end() &&
-          finite_value(bitangent->second) && texcoord != node.vector2_inputs.end() &&
-          finite_value(texcoord->second) && tiling != node.vector2_inputs.end() &&
-          finite_value(tiling->second) && rotation_range != node.vector2_inputs.end() &&
-          finite_value(rotation_range->second) && scale_range != node.vector2_inputs.end() &&
-          finite_value(scale_range->second) && offset_range != node.vector2_inputs.end() &&
-          finite_value(offset_range->second) && node.inputs.contains("rotation") &&
-          std::isfinite(node.inputs.at("rotation")) && node.inputs.contains("scale") &&
-          std::isfinite(node.inputs.at("scale")) && node.inputs.contains("offset") &&
-          std::isfinite(node.inputs.at("offset")) && node.inputs.contains("falloff") &&
-          std::isfinite(node.inputs.at("falloff")) && node.inputs.contains("strength") &&
-          std::isfinite(node.inputs.at("strength")) && node.int_inputs.contains("flip_g") &&
-          (node.int_inputs.at("flip_g") == 0 || node.int_inputs.at("flip_g") == 1) &&
-          node.links.empty() && node.inputs.size() == 5 && node.int_inputs.size() == 1 &&
-          node.vector2_inputs.size() == 5 && node.vector3_inputs.size() == 4 &&
-          output != node.outputs.end() && output->second == Type::Vector3 &&
-          node.outputs.size() == 1 && node.color3_inputs.empty() && node.float4_inputs.empty() &&
-          node.vector4_inputs.empty() && node.matrix33_inputs.empty() &&
-          node.matrix44_inputs.empty() && node.string_inputs.empty() &&
-          node.asset_inputs.size() == 1 && node.asset_inputs.contains("file") &&
-          node.asset_inputs.at("file").empty();
-      if (!valid_hextilednormalmap_flat_default ||
-          !finite_value(hextilednormalmap_constant_value(node)))
-      {
-        return false;
-      }
-      continue;
-    }
 
     if (node.nodedef == "ND_constant_vector3") {
       if (node.vector3_inputs.size() != 1 ||
@@ -14337,9 +13398,6 @@ ShaderOutput *lowered_output(const Link &link,
   if (source.nodedef == dot_surfaceshader_id) {
     return lowered_output(source.links.at("in"), nodes_by_name, lowered_nodes);
   }
-  if (source.nodedef == hextiledimage_color3_id || source.nodedef == hextiledimage_color4_id) {
-    return lowered->output("Vector");
-  }
   if (is_translation_passthrough(source.nodedef)) {
     const TranslationPassthroughSpec *spec = translation_passthrough_spec(source.nodedef,
                                                                           link.source_output);
@@ -14521,12 +13579,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == time_float_id) {
       return lowered->output("Value");
     }
-    if (source.nodedef == image_float_id) {
-      return lowered->output("Red");
-    }
-    if (source.nodedef == tiledimage_float_id) {
-      return lowered->output("Red");
-    }
     return lowered->output("Value");
   }
   if (link.type == Type::Vector2) {
@@ -14545,9 +13597,6 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Result");
     }
     if (source.nodedef == convert_color4_vector2_id) {
-      return lowered->output("Vector");
-    }
-    if (source.nodedef == tiledimage_vector2_id) {
       return lowered->output("Vector");
     }
     if (source.nodedef == clamp_vector2fa_id) {
@@ -14591,9 +13640,7 @@ ShaderOutput *lowered_output(const Link &link,
     if (source.nodedef == normalmap_float_id || source.nodedef == normalmap_vector2_id) {
       return lowered->output("Normal");
     }
-    if (source.nodedef == heighttonormal_vector3_id ||
-        source.nodedef == hextilednormalmap_vector3_id)
-    {
+    if (source.nodedef == heighttonormal_vector3_id) {
       return lowered->output("Vector");
     }
     if (source.nodedef == "ND_constant_vector3" || source.nodedef == combine3_vector3_id ||
@@ -14621,12 +13668,6 @@ ShaderOutput *lowered_output(const Link &link,
     {
       return lowered->output("Vector");
     }
-    if (source.nodedef == image_vector3_id) {
-      return lowered->output("Color");
-    }
-    if (source.nodedef == tiledimage_vector3_id) {
-      return lowered->output("Color");
-    }
   }
   if (source.nodedef == randomcolor_float_id || source.nodedef == randomcolor_integer_id) {
     return lowered->output("Color");
@@ -14647,8 +13688,7 @@ ShaderOutput *lowered_output(const Link &link,
     if (color4_blend_type(source.nodedef, nullptr)) {
       return lowered->output("Result");
     }
-    if (source.nodedef == image_color4_id || source.nodedef == tiledimage_color4_id ||
-        source.nodedef == constant_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
+    if (source.nodedef == constant_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
         (value_dot_type(source.nodedef, nullptr) && source.links.empty()) ||
         source.nodedef == convert_float_color4_id || source.nodedef == convert_boolean_color4_id ||
         source.nodedef == convert_integer_color4_id ||
@@ -14677,9 +13717,6 @@ ShaderOutput *lowered_output(const Link &link,
     }
   }
   if (link.type == Type::Vector4) {
-    if (source.nodedef == tiledimage_vector4_id) {
-      return lowered->output("Color");
-    }
     if (is_vector4_conditional(source.nodedef) ||
         (is_boolean_predicate_conditional(source.nodedef) &&
          boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
@@ -14687,9 +13724,6 @@ ShaderOutput *lowered_output(const Link &link,
          integer_predicate_conditional_output_type(source.nodedef) == Type::Vector4))
     {
       return lowered->output("Result");
-    }
-    if (source.nodedef == image_vector4_id) {
-      return lowered->output("Color");
     }
     /* NOT a procedural-noise family term (those resolve through the
      * registry hook above): native_noise_or_fractal_output_type() falls back
@@ -14795,9 +13829,9 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   /* Registered NodeDefs with the sidecar hook resolve their alpha through
    * the registry; every other id falls through to the chain below
    * unchanged. A registering family must verify that no branch above its
-   * old position in this chain can match its ids (verified for triplanar
-   * and for the geometric family: every earlier branch gates on explicit
-   * ids outside the registering family). */
+   * old position in this chain can match its ids (verified for triplanar,
+   * the geometric family and the textures family: every earlier branch
+   * gates on explicit ids outside the registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_color4_alpha)
   {
@@ -14847,15 +13881,6 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
     return lowered_output(source.links.at("in4"), nodes_by_name, lowered_nodes);
   }
   if (source.nodedef == combine4_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == image_color4_id) {
-    return lowered_nodes.at(link.source_node)->output("Alpha");
-  }
-  if (source.nodedef == tiledimage_color4_id) {
-    return lowered_nodes.at(link.source_node)->output("Alpha");
-  }
-  if (source.nodedef == hextiledimage_color4_id) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
   if (source.nodedef == constant_color4_id) {
@@ -14917,9 +13942,11 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   /* Registered NodeDefs with the sidecar hook resolve their W through the
    * registry; every other id falls through to the chain below unchanged.
    * A registering family must verify that no branch above its old position
-   * in this chain can match its ids (verified for triplanar and for the
-   * geometric family: every earlier branch gates on explicit ids outside
-   * the registering family). */
+ * in this chain can match its ids (verified for triplanar, the geometric
+ * family and the textures family: every earlier branch gates on explicit
+ * ids outside the registering family; the trailing noise-named "vector4"
+ * substring catch-all below can also name the REGISTERED image/tiledimage
+ * vector4 ids, which resolve through the hook above and never reach it). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_vector4_w)
   {
@@ -14941,8 +13968,7 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   if (source.nodedef == normalize_vector4_id) {
     return lowered_nodes.at(link.source_node + ".W")->output("Value");
   }
-  if (source.nodedef == constant_vector4_id || source.nodedef == image_vector4_id ||
-      source.nodedef == tiledimage_vector4_id || source.nodedef == convert_vector3_vector4_id ||
+  if (source.nodedef == constant_vector4_id ||
       source.nodedef == convert_color3_vector4_id ||
       source.nodedef == convert_vector2_vector4_id ||
       source.nodedef == convert_color4_vector4_id || source.nodedef == convert_float_vector4_id ||
@@ -15056,6 +14082,11 @@ bool ValidateContext::valid_non_color_colorspace(const string &colorspace) const
   return non_color_image_colorspace_valid(colorspace);
 }
 
+string ValidateContext::image_controls_error(const Node &node) const
+{
+  return image_color3_controls_error(node);
+}
+
 ShaderOutput *LowerContext::resolve_output(const Link &link) const
 {
   return lowered_output(link, nodes_by_name, lowered_nodes);
@@ -15079,6 +14110,11 @@ ustring LowerContext::non_color_colorspace(const Node &node, const string &key) 
 InterpolationType LowerContext::image_interpolation(const string &filtertype) const
 {
   return image_filter(filtertype);
+}
+
+ustring LowerContext::image_colorspace(const string &colorspace) const
+{
+  return image_color3_colorspace(colorspace);
 }
 
 bool validate(const Graph &source)
@@ -17032,73 +16068,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered_nodes.emplace(add->name, add);
       }
       lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (Type tiled_type; tiledimage_type(node.nodedef, &tiled_type)) {
-      VectorMathNode *tile = graph->create_node<VectorMathNode>();
-      tile->name = node.name + ".tile";
-      tile->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
-      if (node.vector2_inputs.contains("uvtiling"))
-        tile->set_vector2(make_float3(node.vector2_inputs.at("uvtiling"), 0.0f));
-      VectorMathNode *offset = graph->create_node<VectorMathNode>();
-      offset->name = node.name + ".offset";
-      offset->set_math_type(NODE_VECTOR_MATH_SUBTRACT);
-      if (node.vector2_inputs.contains("uvoffset"))
-        offset->set_vector2(make_float3(node.vector2_inputs.at("uvoffset"), 0.0f));
-      VectorMathNode *image_size = graph->create_node<VectorMathNode>();
-      image_size->name = node.name + ".image_size";
-      image_size->set_math_type(NODE_VECTOR_MATH_DIVIDE);
-      if (node.vector2_inputs.contains("realworldimagesize"))
-        image_size->set_vector2(make_float3(node.vector2_inputs.at("realworldimagesize"), 1.0f));
-      VectorMathNode *tile_size = graph->create_node<VectorMathNode>();
-      tile_size->name = node.name + ".tile_size";
-      tile_size->set_math_type(NODE_VECTOR_MATH_MULTIPLY);
-      if (node.vector2_inputs.contains("realworldtilesize"))
-        tile_size->set_vector2(make_float3(node.vector2_inputs.at("realworldtilesize"), 1.0f));
-      ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-      image->set_filename(ustring(node.asset_inputs.at("file")));
-      image->set_interpolation(image_filter(node.string_inputs.at("filtertype")));
-      if (tiled_type == Type::Vector2 || tiled_type == Type::Vector3 ||
-          tiled_type == Type::Vector4)
-      {
-        image->set_colorspace(u_colorspace_data);
-      }
-      else if (tiled_type == Type::Float) {
-        image->set_colorspace(non_color_image_colorspace(node, "colorspace"));
-      }
-      lowered_nodes.emplace(tile->name, tile);
-      lowered_nodes.emplace(offset->name, offset);
-      lowered_nodes.emplace(image_size->name, image_size);
-      lowered_nodes.emplace(tile_size->name, tile_size);
-      if (tiled_type == Type::Float) {
-        image->name = node.name + ".image";
-        SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-        separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        lowered_nodes.emplace(image->name, image);
-        lowered = separate;
-      }
-      else if (tiled_type == Type::Vector2) {
-        image->name = node.name + ".image";
-        SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-        separate->name = node.name + ".separate";
-        separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-        lowered_nodes.emplace(image->name, image);
-        lowered_nodes.emplace(separate->name, separate);
-        lowered = combine;
-      }
-      else {
-        if (tiledimage_is_four_component(node.nodedef) && tiled_type == Type::Vector4) {
-          MathNode *w = graph->create_node<MathNode>();
-          w->name = node.name + tiledimage_component_suffix(tiled_type);
-          w->set_math_type(NODE_MATH_ADD);
-          w->set_value2(0.0f);
-          lowered_nodes.emplace(w->name, w);
-        }
-        lowered = image;
-      }
       lowered->name = node.name;
       lowered_nodes.emplace(node.name, lowered);
       continue;
@@ -20957,11 +19926,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(maximum->name, maximum);
       lowered = minimum;
     }
-    else if (node.nodedef == hextiledimage_color3_id || node.nodedef == hextiledimage_color4_id ||
-             (node.nodedef == hextilednormalmap_vector3_id && node.links.contains("texcoord")))
-    {
-      lowered = add_hextiledimage_lowering_nodes(node, graph, lowered_nodes);
-    }
     else if (is_luminance_color3(node.nodedef)) {
       SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
       separate->name = node.name + ".separate";
@@ -21616,17 +20580,9 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         }
         lowered = transform;
       }
-      else if (node.nodedef == image_color3_id || node.nodedef == latlongimage_id) {
+      else if (node.nodedef == latlongimage_id) {
         ImageTextureNode *image = graph->create_node<ImageTextureNode>();
         image->set_filename(ustring(node.asset_inputs.at("file")));
-        if (node.nodedef == image_color3_id) {
-          image->set_interpolation(
-              image_filter(image_color3_string_control(node, "filtertype", "linear")));
-          image->set_extension(
-              image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-          image->set_colorspace(
-              image_color3_colorspace(image_color3_string_control(node, "colorspace", "")));
-        }
         if (node.nodedef == latlongimage_id) {
           SeparateXYZNode *viewdir = graph->create_node<SeparateXYZNode>();
           viewdir->name = node.name + ".viewdir";
@@ -21697,33 +20653,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         }
         lowered = image;
       }
-      else if (node.nodedef == image_color4_id) {
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_interpolation(
-            image_filter(image_color3_string_control(node, "filtertype", "linear")));
-        image->set_extension(
-            image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-        if (const auto texcoord = node.vector2_inputs.find("texcoord");
-            texcoord != node.vector2_inputs.end())
-        {
-          /* ImageTextureNode's Vector socket carries LINK_TEXTURE_UV, so
-           * ShaderGraph::default_inputs() wires the mesh UV into any UNLINKED
-           * Vector and a set_vector() literal is silently discarded. Feed the
-           * literal st/texcoord through a constant CombineXYZ instead so it is
-           * sampled as a constant texture coordinate (constant folding later
-           * collapses it back into the socket value). */
-          CombineXYZNode *constant_uv = graph->create_node<CombineXYZNode>();
-          constant_uv->name = node.name + ".texcoord";
-          constant_uv->set_x(texcoord->second.x);
-          constant_uv->set_y(texcoord->second.y);
-          constant_uv->set_z(0.0f);
-          image->set_vector(make_float3(texcoord->second, 0.0f));
-          graph->connect(constant_uv->output("Vector"), image->input("Vector"));
-          lowered_nodes.emplace(constant_uv->name, constant_uv);
-        }
-        lowered = image;
-      }
       else if (node.nodedef == extract_color4_id) {
         if (node.int_inputs.at("index") == 3) {
           if (const auto input = node.links.find("in"); input != node.links.end()) {
@@ -21765,66 +20694,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           color->set_b(value.z);
           lowered = color;
         }
-      }
-      else if (node.nodedef == image_float_id) {
-        /* Raw data sampled with the authored filter/address controls, as
-         * image_vector2/4 (t2v2-20261114: closest-filtered literal-texcoord
-         * texel read linearly interpolated, region 0 -> 0 instead of 1). */
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        image->name = node.name + ".image";
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_colorspace(u_colorspace_data);
-        image->set_interpolation(
-            image_filter(image_color3_string_control(node, "filtertype", "linear")));
-        image->set_extension(
-            image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-        SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-        separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        lowered_nodes.emplace(image->name, image);
-        lowered = separate;
-      }
-      else if (node.nodedef == image_vector2_id) {
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        image->name = node.name + ".image";
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_colorspace(u_colorspace_data);
-        image->set_interpolation(
-            image_filter(image_color3_string_control(node, "filtertype", "linear")));
-        image->set_extension(
-            image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-        SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-        separate->name = node.name + ".separate";
-        separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-        lowered_nodes.emplace(image->name, image);
-        lowered_nodes.emplace(separate->name, separate);
-        lowered = combine;
-      }
-      else if (node.nodedef == image_vector4_id) {
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        image->name = node.name;
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_colorspace(u_colorspace_data);
-        image->set_interpolation(
-            image_filter(image_color3_string_control(node, "filtertype", "linear")));
-        image->set_extension(
-            image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-        MathNode *w = graph->create_node<MathNode>();
-        w->name = node.name + ".W";
-        w->set_math_type(NODE_MATH_ADD);
-        w->set_value2(0.0f);
-        lowered_nodes.emplace(w->name, w);
-        lowered = image;
-      }
-      else if (node.nodedef == image_vector3_id) {
-        ImageTextureNode *image = graph->create_node<ImageTextureNode>();
-        image->set_filename(ustring(node.asset_inputs.at("file")));
-        image->set_colorspace(u_colorspace_data);
-        image->set_interpolation(
-            image_filter(image_color3_string_control(node, "filtertype", "linear")));
-        image->set_extension(
-            image_address_mode(image_color3_string_control(node, "addressmode", "periodic")));
-        lowered = image;
       }
       else if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
         /* Batch 43 (b49x n V0/V1, g3 T:V0): normalmap_float fed by
@@ -21966,16 +20835,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           combine->set_z(1.0f);
           lowered = combine;
         }
-      }
-      else if (node.nodedef == hextilednormalmap_vector3_id) {
-        /* Exact native subset: with no texture file every tile samples the
-         * default, so mx_hextilednormalmap_vector3 is a constant (see
-         * hextilednormalmap_constant_value()); the flat default collapses to
-         * normalize(N). lower() emits that constant through a vector normalize. */
-        VectorMathNode *normal = graph->create_node<VectorMathNode>();
-        normal->set_math_type(NODE_VECTOR_MATH_NORMALIZE);
-        normal->set_vector1(hextilednormalmap_constant_value(node));
-        lowered = normal;
       }
       else if (node.nodedef == "ND_constant_vector3") {
         CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
@@ -24476,24 +23335,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       graph->connect(word("in2", "low"), low_sum->input("Value2"));
       graph->connect(word("in1", "high"), high_sum->input("Value1"));
       graph->connect(word("in2", "high"), high_sum->input("Value2"));
-      continue;
-    }
-    if (node.nodedef == hextiledimage_color3_id || node.nodedef == hextiledimage_color4_id ||
-        (node.nodedef == hextilednormalmap_vector3_id && node.links.contains("texcoord")))
-    {
-      graph->connect(lowered_output(node.links.at("texcoord"), nodes_by_name, lowered_nodes),
-                     lowered_nodes.at(node.name + ".hextile.texcoord")->input("Vector"));
-      /* Batch 12: linked hex-tiling controls feed their pass-through sockets. */
-      for (const auto &[name, link] : node.links) {
-        if (name == "texcoord") {
-          continue;
-        }
-        const char *socket = link.type == Type::Float   ? "Value1" :
-                             link.type == Type::Vector2 ? "Vector" :
-                                                          "Vector1";
-        graph->connect(lowered_output(link, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".hextile." + name)->input(socket));
-      }
       continue;
     }
     if (is_integer_math(node.nodedef) && node.links.contains("in")) {
@@ -28352,73 +27193,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == image_color3_id || node.nodedef == image_color4_id ||
-        node.nodedef == image_vector3_id || node.nodedef == image_vector4_id ||
-        tiledimage_type(node.nodedef, nullptr))
-    {
-      ShaderNode *image_node = tiledimage_type(node.nodedef, nullptr) &&
-                                       (node.nodedef == tiledimage_float_id ||
-                                        node.nodedef == tiledimage_vector2_id) ?
-                                   lowered_nodes.at(node.name + ".image") :
-                                   lowered_nodes.at(node.name);
-      if (tiledimage_type(node.nodedef, nullptr)) {
-        ShaderNode *tile = lowered_nodes.at(node.name + ".tile");
-        ShaderNode *offset = lowered_nodes.at(node.name + ".offset");
-        ShaderNode *image_size = lowered_nodes.at(node.name + ".image_size");
-        ShaderNode *tile_size = lowered_nodes.at(node.name + ".tile_size");
-        graph->connect(lowered_output(node.links.at("texcoord"), nodes_by_name, lowered_nodes),
-                       tile->input("Vector1"));
-        graph->connect(tile->output("Vector"), offset->input("Vector1"));
-        graph->connect(offset->output("Vector"), image_size->input("Vector1"));
-        graph->connect(image_size->output("Vector"), tile_size->input("Vector1"));
-        graph->connect(tile_size->output("Vector"), image_node->input("Vector"));
-        for (const auto &[name, consumer] : {std::pair{"uvtiling", tile},
-                                             std::pair{"uvoffset", offset},
-                                             std::pair{"realworldimagesize", image_size},
-                                             std::pair{"realworldtilesize", tile_size}})
-        {
-          if (const auto linked = node.links.find(name); linked != node.links.end())
-            graph->connect(lowered_output(linked->second, nodes_by_name, lowered_nodes),
-                           consumer->input("Vector2"));
-        }
-      }
-      else {
-        if (const auto texcoord = node.links.find("texcoord"); texcoord != node.links.end()) {
-          graph->connect(lowered_output(texcoord->second, nodes_by_name, lowered_nodes),
-                         image_node->input("Vector"));
-        }
-      }
-      if (node.nodedef == image_vector4_id) {
-        graph->connect(image_node->output("Alpha"),
-                       lowered_nodes.at(node.name + ".W")->input("Value1"));
-      }
-      if (node.nodedef == tiledimage_vector4_id) {
-        graph->connect(image_node->output("Alpha"),
-                       lowered_nodes.at(node.name + ".W")->input("Value1"));
-      }
-      if (node.nodedef == tiledimage_float_id) {
-        graph->connect(image_node->output("Color"), lowered_nodes.at(node.name)->input("Color"));
-      }
-      if (node.nodedef == tiledimage_vector2_id) {
-        graph->connect(image_node->output("Color"),
-                       lowered_nodes.at(node.name + ".separate")->input("Color"));
-        graph->connect(lowered_nodes.at(node.name + ".separate")->output("Red"),
-                       lowered_nodes.at(node.name)->input("X"));
-        graph->connect(lowered_nodes.at(node.name + ".separate")->output("Green"),
-                       lowered_nodes.at(node.name)->input("Y"));
-      }
-      continue;
-    }
-
-    if (node.nodedef == image_float_id) {
-      ShaderNode *image = lowered_nodes.at(node.name + ".image");
-      ShaderNode *separate = lowered_nodes.at(node.name);
-      graph->connect(lowered_output(node.links.at("texcoord"), nodes_by_name, lowered_nodes),
-                     image->input("Vector"));
-      graph->connect(image->output("Color"), separate->input("Color"));
-      continue;
-    }
-
     if (node.nodedef == extract_color4_id) {
       if (node.int_inputs.at("index") != 3) {
         ShaderNode *separate = lowered_nodes.at(node.name);
@@ -28450,18 +27224,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
           graph->connect(rgb, separate->input("Color"));
         }
       }
-      continue;
-    }
-
-    if (node.nodedef == image_vector2_id) {
-      ShaderNode *image = lowered_nodes.at(node.name + ".image");
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      graph->connect(lowered_output(node.links.at("texcoord"), nodes_by_name, lowered_nodes),
-                     image->input("Vector"));
-      graph->connect(image->output("Color"), separate->input("Color"));
-      graph->connect(separate->output("Red"), combine->input("X"));
-      graph->connect(separate->output("Green"), combine->input("Y"));
       continue;
     }
 

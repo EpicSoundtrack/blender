@@ -222,6 +222,21 @@ bool core_read_literal_vector2_input(const pxr::UsdShadeShader &shader,
                                      const char *input_name,
                                      Node *node,
                                      string *error_message);
+bool core_read_literal_vector3_input(const pxr::UsdShadeShader &shader,
+                                     const string &nodedef,
+                                     const char *input_name,
+                                     Node *node,
+                                     string *error_message);
+bool core_read_image_vector_texcoord(const pxr::UsdShadeShader &source,
+                                     const string &nodedef,
+                                     Graph *graph,
+                                     Link *result,
+                                     int depth,
+                                     string *error_message);
+bool core_read_image_sdk_empty_filename(const pxr::UsdShadeShader &source,
+                                        const string &nodedef,
+                                        bool *empty_file,
+                                        string *error_message);
 string core_texcoord_attribute_name(int index);
 bool core_read_string_value_input(const pxr::UsdShadeInput &input,
                                   const string &consumer_nodedef,

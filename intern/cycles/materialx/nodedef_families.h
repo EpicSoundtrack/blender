@@ -18,6 +18,8 @@ void register_noise_nodedefs(NodeDefRegistry &registry);
 void register_ramps_nodedefs(NodeDefRegistry &registry);
 void register_shapes2d_nodedefs(NodeDefRegistry &registry);
 void register_shapes2d_tiled_nodedefs(NodeDefRegistry &registry);
+void register_textures_nodedefs(NodeDefRegistry &registry);
+void register_textures_hextiled_nodedefs(NodeDefRegistry &registry);
 void register_triplanar_nodedefs(NodeDefRegistry &registry);
 
 }  // namespace materialx
