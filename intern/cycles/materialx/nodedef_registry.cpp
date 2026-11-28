@@ -38,6 +38,8 @@ const NodeDefRegistry &nodedef_registry()
     NodeDefRegistry built;
     /* Explicit per-family registration, one call per family file. */
     register_ramps_nodedefs(built);
+    register_shapes2d_nodedefs(built);
+    register_shapes2d_tiled_nodedefs(built);
     register_triplanar_nodedefs(built);
     return built;
   }();

@@ -14,6 +14,8 @@ class NodeDefRegistry;
  * nodedef_registry.cpp calls each exactly once, in declaration order. */
 
 void register_ramps_nodedefs(NodeDefRegistry &registry);
+void register_shapes2d_nodedefs(NodeDefRegistry &registry);
+void register_shapes2d_tiled_nodedefs(NodeDefRegistry &registry);
 void register_triplanar_nodedefs(NodeDefRegistry &registry);
 
 }  // namespace materialx

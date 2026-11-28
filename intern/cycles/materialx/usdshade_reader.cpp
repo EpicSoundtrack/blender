@@ -908,17 +908,10 @@ constexpr const char *place2d_vector2_id = "ND_place2d_vector2";
 constexpr const char *rotate2d_vector2_id = "ND_rotate2d_vector2";
 constexpr const char *extract_vector2_id = "ND_extract_vector2";
 constexpr const char *separate2_vector2_id = "ND_separate2_vector2";
-/* Retained ramps-family ids: the ramptb_* ids are still named by the fused
- * split branches' axis selectors below (until the splits' own family moves),
- * and ND_ramp by texcoord_uv0_default_procedural(); the family's reader
- * lives in read_ramps.cpp. */
-constexpr const char *ramptb_color3_id = "ND_ramptb_color3";
-constexpr const char *ramptb_color4_id = "ND_ramptb_color4";
-constexpr const char *ramptb_float_id = "ND_ramptb_float";
+/* Retained ramps-family id: ND_ramp is still named by
+ * texcoord_uv0_default_procedural(); the family's reader lives in
+ * read_ramps.cpp. */
 constexpr const char *ramp_id = "ND_ramp";
-constexpr const char *ramptb_vector2_id = "ND_ramptb_vector2";
-constexpr const char *ramptb_vector3_id = "ND_ramptb_vector3";
-constexpr const char *ramptb_vector4_id = "ND_ramptb_vector4";
 constexpr const char *splitlr_float_id = "ND_splitlr_float";
 constexpr const char *splittb_float_id = "ND_splittb_float";
 constexpr const char *splitlr_color3_id = "ND_splitlr_color3";
@@ -3608,13 +3601,6 @@ bool is_vector3_split(const string &nodedef)
 bool is_vector4_split(const string &nodedef)
 {
   return nodedef == splitlr_vector4_id || nodedef == splittb_vector4_id;
-}
-
-bool split_is_top_to_bottom(const string &nodedef)
-{
-  return nodedef == splittb_float_id || nodedef == splittb_color3_id ||
-         nodedef == splittb_color4_id || nodedef == splittb_vector2_id ||
-         nodedef == splittb_vector3_id || nodedef == splittb_vector4_id;
 }
 
 bool color4_is_finite(const pxr::GfVec4f &value)
@@ -7654,120 +7640,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     *result = {range.name, "out", Type::Vector4};
     emitted_shaders->emplace(shader_path, range.name);
     graph->nodes.push_back(std::move(range));
-    return finish(true);
-  }
-
-  if (is_vector4_split(nodedef)) {
-    const bool split = is_vector4_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_vector4_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float4 ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one Float4 output 'out'");
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &ramp_input : source_shader.GetInputs()) {
-      const string name = ramp_input.GetBaseName().GetString();
-      if (name != first_name && name != second_name && name != "texcoord" &&
-          (!split || name != "center"))
-      {
-        set_error(error_message, nodedef + " has unsupported input '" + name + "'");
-        return finish(false);
-      }
-    }
-    if (split) {
-      const pxr::UsdShadeInput center = source_shader.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (center.HasConnectedSource()) {
-          std::unordered_set<string> active_float_shaders;
-          std::unordered_map<string, string> emitted_float_shaders;
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 &active_float_shaders,
-                                 &emitted_float_shaders,
-                                 emitted_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links["center"] = center_link;
-        }
-        else if (!center.Get(&ramp.inputs["center"]) || !std::isfinite(ramp.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        ramp.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec4f value(0.0f, 0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float4) {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector4 input '" + input_name + "'");
-          return finish(false);
-        }
-        if (split && composed_connection_count(value_input.GetAttr()) != 0) {
-          Link link;
-          if (!read_vector4_output(value_input,
-                                   graph,
-                                   &link,
-                                   active_shaders,
-                                   emitted_shaders,
-                                   depth + 1,
-                                   error_message))
-          {
-            return finish(false);
-          }
-          ramp.links[input_name] = link;
-          continue;
-        }
-        if (value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !color4_is_finite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector4 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.vector4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Vector4;
-    *result = {ramp.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, ramp.name);
-    graph->nodes.push_back(std::move(ramp));
     return finish(true);
   }
 
@@ -12373,147 +12245,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_color4_split(nodedef)) {
-    const bool split = is_color4_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_color4_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color4f ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one color4 output 'out'");
-      return finish(false);
-    }
-    for (const pxr::UsdShadeInput &input : source_shader.GetInputs()) {
-      const string name = input.GetBaseName().GetString();
-      if (name != first_name && name != second_name && name != "texcoord" &&
-          (!split || name != "center"))
-      {
-        set_error(error_message, nodedef + " has unsupported input '" + name + "'");
-        return finish(false);
-      }
-    }
-    if (split) {
-      const pxr::UsdShadeInput center = source_shader.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (center.HasConnectedSource()) {
-          std::unordered_set<string> active_float_shaders;
-          std::unordered_map<string, string> emitted_float_shaders;
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 &active_float_shaders,
-                                 &emitted_float_shaders,
-                                 emitted_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links["center"] = center_link;
-        }
-        else if (!center.Get(&ramp.inputs["center"]) || !std::isfinite(ramp.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        ramp.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput color_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec4f color(0.0f, 0.0f, 0.0f, 0.0f);
-      if (color_input) {
-        if (color_input.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-          set_error(error_message, nodedef + " requires color4 input '" + input_name + "'");
-          return finish(false);
-        }
-        if (color_input.HasConnectedSource()) {
-          pxr::UsdShadeShader connected;
-          if (!connected_shader(color_input, nullptr, &connected, error_message)) {
-            if (error_message) {
-              *error_message = nodedef + " requires connectable color4 input '" + input_name +
-                               "': " + *error_message;
-            }
-            return finish(false);
-          }
-          pxr::TfToken connected_id;
-          connected.GetShaderId(&connected_id);
-          if (connected_id == pxr::TfToken(constant_color4_id)) {
-            if (!read_constant_color4_output(connected, &color, error_message)) {
-              return finish(false);
-            }
-            Node constant;
-            constant.name = unique_node_name(*graph,
-                                             connected.GetPrim().GetName().GetString(),
-                                             connected.GetPath().GetString());
-            constant.nodedef = constant_color4_id;
-            constant.float4_inputs["value"] = make_float4(color[0], color[1], color[2], color[3]);
-            constant.outputs["out"] = Type::Color4;
-            ramp.links[input_name] = {constant.name, "out", Type::Color4};
-            emitted_shaders->emplace(connected.GetPath().GetString(), constant.name);
-            graph->nodes.push_back(std::move(constant));
-            continue;
-          }
-          Link color_link;
-          if (!read_color4_output(color_input,
-                                  graph,
-                                  &color_link,
-                                  active_shaders,
-                                  emitted_shaders,
-                                  depth + 1,
-                                  error_message))
-          {
-            if (error_message) {
-              *error_message = nodedef + " requires connectable color4 input '" + input_name +
-                               "': " + *error_message;
-            }
-            return finish(false);
-          }
-          ramp.links[input_name] = color_link;
-          continue;
-        }
-        if (!color_input.Get(&color) || !color4_is_finite(color)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite color4 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.float4_inputs[input_name] = make_float4(color[0], color[1], color[2], color[3]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Color4;
-    *result = {ramp.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, ramp.name);
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
   if (nodedef == convert_float_color4_id || nodedef == convert_boolean_color4_id ||
       nodedef == convert_integer_color4_id)
   {
@@ -15809,329 +15540,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == checkerboard_color3_id) {
-    Node checker;
-    checker.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    checker.nodedef = checkerboard_color3_id;
-    for (const char *input_name : {"color1", "color2"}) {
-      if (!read_color3_operand(source_shader,
-                               nodedef,
-                               input_name,
-                               graph,
-                               &checker,
-                               active_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-      {
-        return finish(false);
-      }
-    }
-    /* uvtiling/uvoffset: finite literal XOR connected vector2 (graph.cpp
-     * procedural2d_tiling_operand_valid()). */
-    std::unordered_set<string> active_vector2_shaders;
-    for (const char *input_name : {"uvtiling", "uvoffset"}) {
-      if (!read_vector2_operand(source_shader,
-                                nodedef,
-                                input_name,
-                                graph,
-                                &checker,
-                                &active_vector2_shaders,
-                                depth + 1,
-                                error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &checker,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    checker.outputs["out"] = Type::Color3;
-    *result = {checker.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(checker));
-    return finish(true);
-  }
-
-  if (nodedef == grid_color3_id || nodedef == crosshatch_color3_id) {
-    if (!shader_has_exact_signature(source_shader,
-                                    {"texcoord", "uvtiling", "uvoffset", "thickness", "staggered"},
-                                    {"out"},
-                                    error_message) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color3f)
-    {
-      return finish(false);
-    }
-    Node grid;
-    grid.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    grid.nodedef = nodedef;
-    {
-      /* uvtiling/uvoffset: finite literal XOR connected vector2. */
-      std::unordered_set<string> active_tiling_shaders;
-      for (const char *input_name : {"uvtiling", "uvoffset"}) {
-        if (!read_vector2_operand(source_shader,
-                                  nodedef,
-                                  input_name,
-                                  graph,
-                                  &grid,
-                                  &active_tiling_shaders,
-                                  depth + 1,
-                                  error_message))
-        {
-          return finish(false);
-        }
-      }
-    }
-    {
-      /* thickness: finite literal XOR connected float (batch 9). */
-      std::unordered_set<string> active_float_shaders;
-      std::unordered_map<string, string> emitted_float_shaders;
-      std::unordered_map<string, string> emitted_thickness_color4_shaders;
-      if (!read_float_operand(source_shader,
-                              nodedef,
-                              "thickness",
-                              graph,
-                              &grid,
-                              &active_float_shaders,
-                              &emitted_float_shaders,
-                              &emitted_thickness_color4_shaders,
-                              depth + 1,
-                              error_message))
-      {
-        return finish(false);
-      }
-    }
-    /* staggered: literal boolean XOR connected Boolean (batch 10). A link
-     * gates the alternate-row shift by its exact 0/1 value. */
-    const pxr::UsdShadeInput staggered = source_shader.GetInput(pxr::TfToken("staggered"));
-    if (staggered && staggered.GetTypeName() == pxr::SdfValueTypeNames->Bool &&
-        staggered.HasConnectedSource())
-    {
-      std::unordered_set<string> active_boolean_shaders;
-      std::unordered_map<string, string> emitted_boolean_shaders;
-      Link link;
-      if (!read_boolean_output(staggered,
-                               graph,
-                               &link,
-                               &active_boolean_shaders,
-                               &emitted_boolean_shaders,
-                               depth + 1,
-                               error_message))
-      {
-        return finish(false);
-      }
-      grid.links["staggered"] = link;
-    }
-    else {
-      bool staggered_value = false;
-      if (!staggered || staggered.GetTypeName() != pxr::SdfValueTypeNames->Bool ||
-          !staggered.Get(&staggered_value))
-      {
-        set_error(error_message, nodedef + " requires literal boolean input 'staggered'");
-        return finish(false);
-      }
-      grid.int_inputs["staggered"] = staggered_value ? 1 : 0;
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &grid,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    grid.outputs["out"] = Type::Color3;
-    *result = {grid.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(grid));
-    return finish(true);
-  }
-
-  if (nodedef == tiledcircles_color3_id || nodedef == tiledcloverleafs_color3_id ||
-      nodedef == tiledhexagons_color3_id)
-  {
-    if (!shader_has_exact_signature(source_shader,
-                                    {"texcoord", "uvtiling", "uvoffset", "size", "staggered"},
-                                    {"out"},
-                                    error_message) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color3f)
-    {
-      return finish(false);
-    }
-    Node tiled;
-    tiled.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    tiled.nodedef = nodedef;
-    /* Batch 38: tiledcircles/tiledhexagons take connected uvtiling, uvoffset,
-     * size and staggered (lineage: certified private hosts 12e36073
-     * tiledcircles-full-controls-v1 and 7db5f9a0 tiledhexagons-full-controls-v1). */
-    const bool connected_controls = nodedef == tiledcircles_color3_id ||
-                                    nodedef == tiledhexagons_color3_id;
-    const auto single_link = [](const pxr::UsdShadeInput &control) {
-      return composed_connection_count(control.GetAttr()) == 1 && control.HasConnectedSource() &&
-             control.GetAttr().GetNumTimeSamples() == 0;
-    };
-    for (const char *input_name : {"uvtiling", "uvoffset"}) {
-      const pxr::UsdShadeInput control = source_shader.GetInput(pxr::TfToken(input_name));
-      if (connected_controls && control && composed_connection_count(control.GetAttr()) != 0) {
-        std::unordered_set<string> active_controls;
-        if (!single_link(control) || !read_vector2_operand(source_shader,
-                                                           nodedef,
-                                                           input_name,
-                                                           graph,
-                                                           &tiled,
-                                                           &active_controls,
-                                                           depth + 1,
-                                                           error_message))
-        {
-          set_error(error_message,
-                    nodedef + " requires a single connected vector2 '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      else if (!read_literal_vector2_input(
-                   source_shader, nodedef, input_name, &tiled, error_message))
-      {
-        return finish(false);
-      }
-    }
-    const pxr::UsdShadeInput size = source_shader.GetInput(pxr::TfToken("size"));
-    bool size_linked = false;
-    if (connected_controls && size && size.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-        single_link(size))
-    {
-      pxr::UsdShadeShader producer;
-      pxr::TfToken producer_id;
-      size_linked = !(connected_shader(size, nullptr, &producer, nullptr) &&
-                      producer.GetShaderId(&producer_id) &&
-                      producer_id.GetString() == constant_float_id);
-    }
-    if (size_linked) {
-      std::unordered_set<string> active_float_controls;
-      std::unordered_map<string, string> emitted_float_controls;
-      Link link;
-      if (!read_float_output(size,
-                             graph,
-                             &link,
-                             &active_float_controls,
-                             &emitted_float_controls,
-                             depth + 1,
-                             error_message))
-      {
-        return finish(false);
-      }
-      tiled.links["size"] = link;
-    }
-    /* Batch 16 (b15x packet n K1): 'size' connected to a static literal
-     * ND_constant_float is that literal (its output is exactly its value). */
-    pxr::UsdAttribute size_attribute = size ? size.GetAttr() : pxr::UsdAttribute();
-    if (size && size.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-        composed_connection_count(size.GetAttr()) == 1 && size.HasConnectedSource())
-    {
-      pxr::UsdShadeShader constant;
-      string constant_error;
-      const pxr::UsdShadeInput constant_value =
-          connected_shader(size, constant_float_id, &constant, &constant_error) ?
-              constant.GetInput(pxr::TfToken("value")) :
-              pxr::UsdShadeInput();
-      size_attribute = constant_value && constant.GetInputs().size() == 1 &&
-                               constant_value.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-                               !constant_value.HasConnectedSource() ?
-                           constant_value.GetAttr() :
-                           pxr::UsdAttribute();
-    }
-    else if (size && composed_connection_count(size.GetAttr()) != 0) {
-      size_attribute = pxr::UsdAttribute();
-    }
-    if (!size_linked &&
-        (!size || size.GetTypeName() != pxr::SdfValueTypeNames->Float || !size_attribute ||
-         size_attribute.GetNumTimeSamples() != 0 || !size_attribute.Get(&tiled.inputs["size"]) ||
-         !std::isfinite(tiled.inputs["size"]) || tiled.inputs["size"] < 0.0f))
-    {
-      set_error(error_message,
-                nodedef + " requires literal finite non-negative float input 'size'");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput staggered = source_shader.GetInput(pxr::TfToken("staggered"));
-    bool staggered_value = false;
-    if (connected_controls && staggered &&
-        staggered.GetTypeName() == pxr::SdfValueTypeNames->Bool &&
-        composed_connection_count(staggered.GetAttr()) != 0)
-    {
-      Link link;
-      std::unordered_set<string> active_boolean_controls;
-      std::unordered_map<string, string> emitted_boolean_controls;
-      if (!single_link(staggered) || !read_boolean_output(staggered,
-                                                          graph,
-                                                          &link,
-                                                          &active_boolean_controls,
-                                                          &emitted_boolean_controls,
-                                                          depth + 1,
-                                                          error_message))
-      {
-        set_error(error_message, nodedef + " requires a single connected boolean 'staggered'");
-        return finish(false);
-      }
-      tiled.links["staggered"] = link;
-    }
-    else if (!staggered || staggered.GetTypeName() != pxr::SdfValueTypeNames->Bool ||
-             staggered.HasConnectedSource() || !staggered.Get(&staggered_value))
-    {
-      set_error(error_message, nodedef + " requires literal or connected boolean 'staggered'");
-      return finish(false);
-    }
-    else {
-      tiled.int_inputs["staggered"] = staggered_value ? 1 : 0;
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    const pxr::UsdShadeInput texcoord_input = source_shader.GetInput(pxr::TfToken("texcoord"));
-    if (texcoord_input && texcoord_input.GetTypeName() == pxr::SdfValueTypeNames->Float2 &&
-        !texcoord_input.GetAttr().HasAuthoredValueOpinion() &&
-        composed_connection_count(texcoord_input.GetAttr()) == 0 &&
-        texcoord_input.GetAttr().GetNumTimeSamples() == 0)
-    {
-      /* Batch 15: a declared but unvalued texcoord is the NodeDef's
-       * defaultgeomprop="UV0", as for the glTF texture readers. */
-      Node coordinate;
-      coordinate.name = unique_node_name(
-          *graph, source_shader.GetPrim().GetName().GetString() + ".uv0", shader_path + ".uv0");
-      coordinate.nodedef = geompropvalue_vector2_id;
-      coordinate.string_inputs["geomprop"] = texcoord_attribute_name(0);
-      coordinate.outputs["out"] = Type::Vector2;
-      tiled.links["texcoord"] = {coordinate.name, "out", Type::Vector2};
-      graph->nodes.push_back(std::move(coordinate));
-    }
-    else if (!read_vector2_operand(source_shader,
-                                   nodedef,
-                                   "texcoord",
-                                   graph,
-                                   &tiled,
-                                   &active_vector2_shaders,
-                                   depth + 1,
-                                   error_message))
-    {
-      return finish(false);
-    }
-    tiled.outputs["out"] = Type::Color3;
-    *result = {tiled.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(tiled));
-    return finish(true);
-  }
-
   /* Registered NodeDefs read through the registry; unregistered ids fall
    * through to the chain below unchanged. */
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
@@ -16532,224 +15940,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     image.outputs["out"] = Type::Color3;
     *result = {image.name, "out", Type::Color3};
     graph->nodes.push_back(std::move(image));
-    return finish(true);
-  }
-
-  if (is_color3_split(nodedef)) {
-    const bool split = is_color3_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_color3_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    if (split) {
-      const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-      if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-          source_shader.GetOutputs().size() != 1)
-      {
-        set_error(error_message, nodedef + " requires exactly one color3 output 'out'");
-        return finish(false);
-      }
-      for (const pxr::UsdShadeInput &input : source_shader.GetInputs()) {
-        const string name = input.GetBaseName().GetString();
-        if (name != first_name && name != second_name && name != "center" && name != "texcoord") {
-          set_error(error_message, nodedef + " has unsupported input '" + name + "'");
-          return finish(false);
-        }
-      }
-      const pxr::UsdShadeInput center = source_shader.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (center.HasConnectedSource()) {
-          std::unordered_set<string> active_float_shaders;
-          std::unordered_map<string, string> emitted_float_shaders;
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 &active_float_shaders,
-                                 &emitted_float_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links["center"] = center_link;
-        }
-        else if (!center.Get(&ramp.inputs["center"]) || !std::isfinite(ramp.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        ramp.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput color_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec3f color(0.0f, 0.0f, 0.0f);
-      if (color_input) {
-        if (color_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-          set_error(error_message, nodedef + " requires color3 input '" + input_name + "'");
-          return finish(false);
-        }
-        if (color_input.HasConnectedSource()) {
-          Link color_link;
-          if (!read_color_output(color_input,
-                                 graph,
-                                 &color_link,
-                                 active_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links[input_name] = color_link;
-          continue;
-        }
-        if (!color_input.Get(&color) || !std::isfinite(color[0]) || !std::isfinite(color[1]) ||
-            !std::isfinite(color[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite color3 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.color3_inputs[input_name] = make_float3(color[0], color[1], color[2]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Color3;
-    *result = {ramp.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
-  if (is_scalar_split(nodedef)) {
-    const bool split = is_scalar_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_float_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    if (split) {
-      const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-      if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          source_shader.GetOutputs().size() != 1)
-      {
-        set_error(error_message, nodedef + " requires exactly one float output 'out'");
-        return finish(false);
-      }
-      for (const pxr::UsdShadeInput &input : source_shader.GetInputs()) {
-        const string name = input.GetBaseName().GetString();
-        if (name != first_name && name != second_name && name != "center" && name != "texcoord") {
-          set_error(error_message, nodedef + " has unsupported input '" + name + "'");
-          return finish(false);
-        }
-      }
-      const pxr::UsdShadeInput center = source_shader.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (composed_connection_count(center.GetAttr()) != 0) {
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 active_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links["center"] = center_link;
-        }
-        else if (!center.Get(&ramp.inputs["center"]) || !std::isfinite(ramp.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        ramp.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(input_name));
-      float value = 0.0f;
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input '" + input_name + "'");
-          return finish(false);
-        }
-        if (split ? composed_connection_count(value_input.GetAttr()) != 0 :
-                    value_input.HasConnectedSource())
-        {
-          Link value_link;
-          if (!read_float_output(value_input,
-                                 graph,
-                                 &value_link,
-                                 active_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          ramp.links[input_name] = value_link;
-          continue;
-        }
-        if (!value_input.Get(&value) || !std::isfinite(value)) {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.inputs[input_name] = value;
-    }
-    /* MaterialX declares texcoord with defaultgeomprop="UV0", so it is very
-     * often authored as a plain vector2 literal rather than a connection.
-     * Requiring a link here is what kept every ramp node from lowering. */
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Float;
-    *result = {ramp.name, "out", Type::Float};
-    graph->nodes.push_back(std::move(ramp));
     return finish(true);
   }
 
@@ -20826,81 +20016,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     node.inputs["size"] = 0.0f;
     node.string_inputs["filtertype"] = "box";
   }
-  else if (is_vector2_split(nodedef)) {
-    const bool split = is_vector2_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_vector2_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    if (split) {
-      const pxr::UsdShadeInput center = source.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (composed_connection_count(center.GetAttr()) != 0) {
-          std::unordered_map<string, string> emitted_float_shaders;
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 active_shaders,
-                                 &emitted_float_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          node.links["center"] = center_link;
-        }
-        else if (!center.Get(&node.inputs["center"]) || !std::isfinite(node.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        node.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      if (split && value_input && composed_connection_count(value_input.GetAttr()) != 0) {
-        if (!read_vector2_operand(source,
-                                  nodedef,
-                                  input_name,
-                                  graph,
-                                  &node,
-                                  active_shaders,
-                                  depth + 1,
-                                  error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      pxr::GfVec2f value(0.0f, 0.0f);
-      if (value_input) {
-        if ((!split && (value_input.HasConnectedSource() ||
-                        composed_connection_count(value_input.GetAttr()) != 0)) ||
-            value_input.GetTypeName() != pxr::SdfValueTypeNames->Float2 ||
-            !value_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector2 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.vector2_inputs[input_name] = make_float2(value[0], value[1]);
-    }
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(
-            source, nodedef, "texcoord", graph, &node, active_shaders, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-  }
   else if (is_native_noise_or_fractal_family(nodedef) &&
            native_noise_or_fractal_is_vector2(nodedef))
   {
@@ -24165,114 +23280,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       node.links["in"] = value;
     }
   }
-  else if (is_scalar_split(nodedef)) {
-    /* Splits (which share the ramps' lr/tb axis and valuel/valuer or
-     * valuet/valueb inputs, plus a 'center' threshold) produce a float, so they
-     * must be recognized on the same recursive path as other scalar producers
-     * (rather than only at a top-level input). */
-    const bool split = is_scalar_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_float_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    if (split) {
-      const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-      if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          source.GetOutputs().size() != 1)
-      {
-        set_error(error_message, nodedef + " requires exactly one float output 'out'");
-        return finish(false);
-      }
-      for (const pxr::UsdShadeInput &split_input : source.GetInputs()) {
-        const string split_input_name = split_input.GetBaseName().GetString();
-        if (split_input_name != first_name && split_input_name != second_name &&
-            split_input_name != "center" && split_input_name != "texcoord")
-        {
-          set_error(error_message, nodedef + " has unsupported input '" + split_input_name + "'");
-          return finish(false);
-        }
-      }
-      const pxr::UsdShadeInput center = source.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (composed_connection_count(center.GetAttr()) != 0) {
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 active_shaders,
-                                 emitted_shaders,
-                                 emitted_color4_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          node.links["center"] = center_link;
-        }
-        else if (!center.Get(&node.inputs["center"]) || !std::isfinite(node.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        node.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      /* Scalar splits share the typed endpoint/default contract of the other
-       * split reader path. Keep ramp endpoints on their existing literal route. */
-      float value = 0.0f;
-      if (split && !value_input) {
-        node.inputs[input_name] = value;
-        continue;
-      }
-      if (split && value_input.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-          composed_connection_count(value_input.GetAttr()) != 0)
-      {
-        Link endpoint;
-        if (!read_float_output(value_input,
-                               graph,
-                               &endpoint,
-                               active_shaders,
-                               emitted_shaders,
-                               emitted_color4_shaders,
-                               depth + 1,
-                               error_message))
-        {
-          return finish(false);
-        }
-        node.links[input_name] = endpoint;
-        continue;
-      }
-      if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          value_input.HasConnectedSource() || !value_input.Get(&value) || !std::isfinite(value))
-      {
-        set_error(error_message,
-                  nodedef + " requires literal finite float input '" + input_name + "'");
-        return finish(false);
-      }
-      node.inputs[input_name] = value;
-    }
-    /* Literal OR connection -- MaterialX gives texcoord defaultgeomprop="UV0",
-     * so a plain vector2 literal is the common authoring form. */
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-  }
   else if (nodedef == smoothstep_float_id) {
     /* Literal edge ordering can be checked here. Linked float edges remain live
      * shader inputs and are evaluated by the target within its defined domain. */
@@ -24852,85 +23859,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
                                          0,
                                          &node.int_inputs["seed"],
                                          error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_procedural2d_scalar_shape(nodedef)) {
-    const bool line = nodedef == line_float_id;
-    if (!shader_has_exact_signature(
-            source,
-            line ? std::initializer_list<const char *>(
-                       {"center", "point1", "point2", "radius", "texcoord"}) :
-                   std::initializer_list<const char *>({"center", "radius", "texcoord"}),
-            {"out"},
-            error_message) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float ||
-        !([&]() {
-          /* Batch 38: hexagon center/radius take the same literal-or-connected
-           * contract as the other shapes (lineage: certified private hosts
-           * f9ab7db9 hexagon13 and hexagon-linked-radius-v1). */
-          std::unordered_set<string> active_vector2_controls;
-          return read_vector2_operand(source,
-                                      nodedef,
-                                      "center",
-                                      graph,
-                                      &node,
-                                      &active_vector2_controls,
-                                      depth + 1,
-                                      error_message);
-        })())
-    {
-      set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    if (line) {
-      for (const char *name : {"point1", "point2"}) {
-        std::unordered_set<string> active_vector2_controls;
-        if (!read_vector2_operand(source,
-                                  nodedef,
-                                  name,
-                                  graph,
-                                  &node,
-                                  &active_vector2_controls,
-                                  depth + 1,
-                                  error_message))
-        {
-          return finish(false);
-        }
-      }
-      if (node.vector2_inputs.contains("point1") && node.vector2_inputs.contains("point2") &&
-          node.vector2_inputs.at("point1").x == node.vector2_inputs.at("point2").x &&
-          node.vector2_inputs.at("point1").y == node.vector2_inputs.at("point2").y)
-      {
-        set_error(error_message, "ND_line_float requires distinct point1 and point2 inputs");
-        return finish(false);
-      }
-    }
-    if (!read_float_operand(source,
-                            nodedef,
-                            "radius",
-                            graph,
-                            &node,
-                            active_shaders,
-                            emitted_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    std::unordered_set<string> active_vector2_shaders;
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
     {
       return finish(false);
     }
@@ -25800,90 +24728,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
            spec && spec->output_type == Type::Vector3)
   {
     if (!read_worleynoise_node(source, nodedef, *spec, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
-  else if (is_vector3_split(nodedef)) {
-    const bool split = is_vector3_split(nodedef);
-    const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
-                                       nodedef == ramptb_vector3_id;
-    const char *first_name = top_to_bottom ? "valuet" : "valuel";
-    const char *second_name = top_to_bottom ? "valueb" : "valuer";
-    if (split) {
-      const pxr::UsdShadeInput center = source.GetInput(pxr::TfToken("center"));
-      if (center) {
-        if (center.GetTypeName() != pxr::SdfValueTypeNames->Float) {
-          set_error(error_message, nodedef + " requires float input 'center'");
-          return finish(false);
-        }
-        if (composed_connection_count(center.GetAttr()) != 0) {
-          std::unordered_map<string, string> emitted_float_shaders;
-          Link center_link;
-          if (!read_float_output(center,
-                                 graph,
-                                 &center_link,
-                                 active_shaders,
-                                 &emitted_float_shaders,
-                                 depth + 1,
-                                 error_message))
-          {
-            return finish(false);
-          }
-          node.links["center"] = center_link;
-        }
-        else if (!center.Get(&node.inputs["center"]) || !std::isfinite(node.inputs["center"])) {
-          set_error(error_message, nodedef + " requires literal finite float input 'center'");
-          return finish(false);
-        }
-      }
-      else {
-        node.inputs["center"] = 0.5f;
-      }
-    }
-    for (const char *input_name : {first_name, second_name}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      if (split && value_input && composed_connection_count(value_input.GetAttr()) != 0) {
-        if (!read_vector3_operand(source,
-                                  nodedef,
-                                  input_name,
-                                  graph,
-                                  &node,
-                                  active_shaders,
-                                  depth + 1,
-                                  error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      pxr::GfVec3f value(0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if ((!split && (value_input.HasConnectedSource() ||
-                        composed_connection_count(value_input.GetAttr()) != 0)) ||
-            !(split ? is_usd_vector3_type(value_input.GetTypeName()) :
-                      value_input.GetTypeName() == pxr::SdfValueTypeNames->Float3) ||
-            !value_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-            !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector3 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.vector3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
       return finish(false);
     }
   }
@@ -34044,6 +32888,66 @@ bool core_read_constant_color4_output(const pxr::UsdShadeShader &source,
                                       string *error_message)
 {
   return read_constant_color4_output(source, value, error_message);
+}
+
+bool core_read_color3_operand(const pxr::UsdShadeShader &shader,
+                              const string &nodedef,
+                              const char *input_name,
+                              Graph *graph,
+                              Node *node,
+                              std::unordered_set<string> *active_shaders,
+                              std::unordered_map<string, string> *emitted_color4_shaders,
+                              const int depth,
+                              string *error_message)
+{
+  return read_color3_operand(shader,
+                             nodedef,
+                             input_name,
+                             graph,
+                             node,
+                             active_shaders,
+                             emitted_color4_shaders,
+                             depth,
+                             error_message);
+}
+
+bool core_read_boolean_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              std::unordered_map<string, string> *emitted_shaders,
+                              const int depth,
+                              string *error_message)
+{
+  return read_boolean_output(
+      input, graph, result, active_shaders, emitted_shaders, depth, error_message);
+}
+
+bool core_read_literal_vector2_input(const pxr::UsdShadeShader &shader,
+                                     const string &nodedef,
+                                     const char *input_name,
+                                     Node *node,
+                                     string *error_message)
+{
+  return read_literal_vector2_input(shader, nodedef, input_name, node, error_message);
+}
+
+string core_texcoord_attribute_name(const int index)
+{
+  return texcoord_attribute_name(index);
+}
+
+bool core_read_vector3_operand(const pxr::UsdShadeShader &shader,
+                               const string &nodedef,
+                               const char *input_name,
+                               Graph *graph,
+                               Node *node,
+                               std::unordered_set<string> *active_shaders,
+                               const int depth,
+                               string *error_message)
+{
+  return read_vector3_operand(
+      shader, nodedef, input_name, graph, node, active_shaders, depth, error_message);
 }
 
 bool core_read_vector2_operand(const pxr::UsdShadeShader &shader,

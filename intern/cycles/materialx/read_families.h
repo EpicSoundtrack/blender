@@ -15,6 +15,7 @@ class ReaderRegistry;
  * once, in declaration order. */
 
 void register_ramps_reader_nodedefs(ReaderRegistry &registry);
+void register_shapes2d_reader_nodedefs(ReaderRegistry &registry);
 void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
 
 }  // namespace materialx

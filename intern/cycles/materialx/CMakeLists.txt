@@ -13,6 +13,8 @@ set(SRC
   authority.cpp
   graph.cpp
   lower_ramps.cpp
+  lower_shapes2d.cpp
+  lower_shapes2d_tiled.cpp
   lower_triplanar.cpp
   nodedef_registry.cpp
   sha256.cpp
@@ -34,6 +36,7 @@ if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
     read_ramps.cpp
+    read_shapes2d.cpp
     read_registry.cpp
     read_triplanar.cpp
     usdshade_reader.cpp
