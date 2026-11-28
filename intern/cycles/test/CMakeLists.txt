@@ -47,6 +47,7 @@ set(SRC
   lower_switch_test.cpp
   lower_textures_test.cpp
   lower_triplanar_test.cpp
+  lower_math_test.cpp
   lower_vector_test.cpp
   materialx_graph_test.cpp
   materialx_principled_kernel_test.cpp
@@ -86,6 +87,7 @@ if(WITH_USD AND WITH_MATERIALX)
     read_color4_test.cpp
     read_conditionals_test.cpp
     read_geometric_test.cpp
+    read_math_test.cpp
     read_matrix_test.cpp
     read_noise_test.cpp
     read_ramps_test.cpp
