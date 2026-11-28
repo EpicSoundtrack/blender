@@ -34,10 +34,13 @@ set(SRC
   kernel_camera_projection_test.cpp
   lower_color_test.cpp
   lower_color_transform_test.cpp
+  lower_conditionals_test.cpp
+  lower_conditionals_predicate_test.cpp
   lower_geometric_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
+  lower_switch_test.cpp
   lower_textures_test.cpp
   lower_triplanar_test.cpp
   materialx_graph_test.cpp
@@ -75,6 +78,7 @@ if(WITH_USD AND WITH_MATERIALX)
     materialx_standard_surface_defaults_test.cpp
     materialx_usdshade_reader_test.cpp
     read_color_test.cpp
+    read_conditionals_test.cpp
     read_geometric_test.cpp
     read_noise_test.cpp
     read_ramps_test.cpp
