@@ -1769,7 +1769,7 @@ TEST(materialx_usdshade_reader, admits_gltf_pbr_active_sheen_with_active_emissio
 
 TEST(materialx_usdshade_reader, batch50_standard_surface_to_gltf_pbr_sheen_color_feeds_gltf_sheen)
 {
-  /* b80x W0/W01/W5 shape: gltf_pbr sheen_color <- standard_surface_to_gltf_pbr
+  /* W0/W01/W5 shape: gltf_pbr sheen_color <- standard_surface_to_gltf_pbr
    * sheen_color_out (= sheen_color * sheen), clearcoat literal 0. Connected
    * sheen is active even when the translated value is 0 (W0): Principled
    * then gets a zero tint, i.e. no sheen closure at render time. Connected
@@ -2930,7 +2930,7 @@ TEST(materialx_usdshade_reader, batch3_usd_preview_surface_accepts_vector3f_defa
  * ND_standard_surface_to_gltf_pbr. With specular_roughness = 1 and default
  * anisotropy, roughness_anisotropy gives outy = 1, so denumerator = 1 - outy = 0,
  * anisotropy = sqrt(0 / 0) = NaN, and ifgreatereq(0, 0, in1 = 0, in2 = NaN)
- * must select in1 = 0. The Mix-based select leaked 0 * NaN = NaN (the GPU lane
+ * must select in1 = 0. The Mix-based select leaked 0 * NaN = NaN (the GPU run
  * read mask 0,0,0). D0 (all defaults) is the finite control: in2 = sqrt(0/0.96). */
 TEST(materialx_usdshade_reader, gltf_pbr_anisotropy_strength_zero_denominator_selects_zero)
 {
@@ -3110,8 +3110,8 @@ TEST(materialx_usdshade_reader, b54_gltf_pbr_literal_tangent_is_inert_and_not_lo
 
 /* NOT reproduced at graph level (measured render delta -0.49%). The
  * importer authors the nodedef default sheen_roughness = 0 for the unauthored source, so
- * both render columns carried byte-identical canonical USDA (sha256 502aa5842fea... in g3 and
- * s3). Pin that an absent and an authored 0 lower to the same Principled sheen. */
+ * both render columns carried byte-identical canonical USDA (the same sha256 in
+ * both). Pin that an absent and an authored 0 lower to the same Principled sheen. */
 TEST(materialx_usdshade_reader, b54_gltf_pbr_sheen_roughness_default_equals_authored_zero)
 {
   const string sheen = "     color3f inputs:sheen_color = (1, 1, 1)\n";

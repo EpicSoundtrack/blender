@@ -24,7 +24,7 @@ namespace {
 /* ND_open_pbr_surface_surfaceshader (the coat-on-base OpenPBR terminal) and
  * its companion helper ND_open_pbr_anisotropy. OpenPBR's creation was the
  * creation pass's trailing generic PrincipledBsdf fallback arm (measured at
- * this lane's base: open_pbr was the ONLY validate-admitted id without an
+ * the extraction base: open_pbr was the ONLY validate-admitted id without an
  * earlier creation arm, so the fallback was family-own); its connection was
  * the connect loop's guarded tail. Both ids keep NULL resolve_output hooks
  * (vector2/SurfaceShader outputs resolve through lowered_output()'s generic

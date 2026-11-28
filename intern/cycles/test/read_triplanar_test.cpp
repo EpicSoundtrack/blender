@@ -64,7 +64,7 @@ class TemporaryImage {
 
 }  // namespace
 
-/* Batch 9: the usdshade reader feeds graph.cpp's triplanarprojection
+/* The usdshade reader feeds graph.cpp's triplanarprojection
  * lowering. position/normal may be connected, literal (synthesized
  * ND_constant_vector3) or absent (Pobject/Nobject defaultgeomprop); per-axis
  * empty files keep `default`, which may itself be connected. */
@@ -308,7 +308,7 @@ TEST(materialx_usdshade_reader, triplanarprojection_defaults_geometry_and_reject
   });
 }
 
-/* Batch 48 (user ruling 20261121q, "make them raw"): ND_tiledimage_float and
+/* ND_tiledimage_float and
  * ND_triplanarprojection_float sample non-color image data. MaterialX 1.39.4
  * applies no color transform to image data without an authored colorspace,
  * but both lowerings kept the ImageTextureNode default "auto", which decodes

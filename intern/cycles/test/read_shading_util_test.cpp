@@ -377,7 +377,7 @@ PrincipledHairBsdfNode *b51_find_hair(ShaderGraph &graph)
 namespace {
 /* Fixtures: the importer's canonical USDA shape (Material -> Root -> Nested
  * NodeGraph outputs, shaders named root__<node>, every nodedef input declared and
- * literal defaults authored), as retained from a 2026-11-22 GPU-lane
+ * literal defaults authored), as retained from a 2026-11-22 GPU
  * USDA readback. */
 namespace {
 string b54_material(const string &shaders, const string &terminal_node = "root__srf")

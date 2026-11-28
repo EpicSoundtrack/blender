@@ -777,8 +777,8 @@ bool read_color4_geomcolor_shader(const pxr::UsdShadeShader &source_shader,
 }
 
 /* Replaces the family's read_color_output() branches. The color3 chain does
- * not record into any emitted map at these branches (phase3a handback
- * delta 3), so neither do these handlers. */
+ * not record into any emitted map at these branches (measured at the
+ * split base), so neither do these handlers. */
 bool read_color3_geompropvalue_shader(const pxr::UsdShadeShader &source_shader,
                                       const string &nodedef,
                                       const string &shader_path,

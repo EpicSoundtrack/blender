@@ -2309,7 +2309,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_smoothstep_adjustment_defaults)
   ASSERT_TRUE(materialx::lower(source, &lowered));
 }
 
-/* Batch 30 (b29x geomprop/primvar integer packets): an Integer-output integer
+/* An Integer-output integer
  * predicate whose predicate operand is a connected integer reader selects its
  * literal arms at shader evaluation on the ".float" route. */
 
@@ -5539,11 +5539,11 @@ TEST(materialx_usdshade_reader, standard_surface_amber_depth_preserves_linked_tr
   EXPECT_TRUE(reaches_tint);
 }
 
-/* Batch 16: a connected transmission or opacity is lowered as the runtime
+/* A connected transmission or opacity is lowered as the runtime
  * clamp(x, 0, 1) of mx_surface_unlit.osl: trans scales the transmission tint
  * and (1 - trans) the emission; opacity drives the cutout mix Fac. These were
- * refused before, which left the V2/V4/K-transmission/K-opacity
- * surface-unlit-dynamic-v1 graphs unrenderable in Cycles. */
+ * refused before, which left transmission- and opacity-driven
+ * unlit-surface graphs unrenderable in Cycles. */
 TEST(materialx_usdshade_reader, lowers_surface_unlit_connected_transmission_and_opacity)
 {
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();

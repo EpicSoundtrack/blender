@@ -353,7 +353,7 @@ TEST(materialx_graph, lowers_value_typed_dot_identity_passthroughs)
 TEST(materialx_graph, stock_bsdf_hidden_materialx_sockets_default_to_stock)
 {
   ShaderGraph graph;
-  /* Track B6/B7 (batch 24): the diffuse sockets live on the MaterialX-only node;
+  /* The diffuse sockets live on the MaterialX-only node;
    * stock Diffuse has only the upstream sockets and the stock SVM opcode. */
   DiffuseBsdfNode *stock_diffuse = graph.create_node<DiffuseBsdfNode>();
   EXPECT_EQ(stock_diffuse->type->find_input(ustring("closure_weight")), nullptr);
@@ -365,7 +365,7 @@ TEST(materialx_graph, stock_bsdf_hidden_materialx_sockets_default_to_stock)
   EXPECT_EQ(diffuse->get_closure_weight(), 1.0f);
   EXPECT_EQ(diffuse->shader_node_type(), NODE_MATERIALX_CLOSURE_BSDF);
   EXPECT_GT(int(NODE_MATERIALX_CLOSURE_BSDF), int(NODE_NONE));
-  /* Batch 24: Metallic and Subsurface Scattering likewise. */
+  /* Metallic and Subsurface Scattering likewise. */
   const MetallicBsdfNode *stock_metallic = graph.create_node<MetallicBsdfNode>();
   for (const char *name : {"tint", "alpha_x", "alpha_y"}) {
     EXPECT_EQ(stock_metallic->type->find_input(ustring(name)), nullptr) << name;
@@ -766,7 +766,7 @@ TEST(materialx_graph, normalmap_uses_materialx_gram_schmidt_world_basis)
   EXPECT_NEAR(scaled.z, expected_scaled.z, 1.0e-6f);
 }
 
-/* Batch 43 (b49x packet n V0/V1, packet g3 T:V0). The packet tile is a unit
+/* The reference tile is a unit
  * quad in z=0 with loop UVs u = 0.25..0.75 along +x and v along +y; height =
  * UV0.x, bump scale 8, so the MaterialX reference is
  * normalize(N - 8/16 * T) = (-0.447, 0, 0.894) with T = Tworld = +x. This
@@ -810,7 +810,7 @@ TEST(materialx_graph, bump_uv_ramp_needs_uv_tangent_frame_not_barycentric_dpdu)
   EXPECT_GT(fabsf(second.y - expected.y), 0.1f) << "barycentric dPdu is the quad diagonal";
 }
 
-/* Batch 43 (b49x packet n K1): NG_bump_vector3 forwards a connected 'scale'
+/* NG_bump_vector3 forwards a connected 'scale'
  * to normalmap.scale. normalmap_float takes a runtime float scale through the
  * pre-scale helpers: (sample - 0.5) * (s, s, 1) + 0.5, guarded so an
  * all-black sample stays the flat normal, on the stock UV-tangent path. */
@@ -2156,7 +2156,7 @@ TEST(materialx_graph, lowers_normalmap_vector2_equal_scale_subset)
   EXPECT_EQ(native_normalmap->get_convention(), NODE_NORMAL_MAP_CONVENTION_OPENGL);
   EXPECT_EQ(native_normalmap->get_base(), NODE_NORMAL_MAP_BASE_DISPLACED);
   /* MaterialX scales decoded X/Y only; Cycles' ordinary strength also alters Z.
-   * Batch 16: the scale is pre-applied to the encoded sample and the UV-tangent
+   * The scale is pre-applied to the encoded sample and the UV-tangent
    * path runs at unit strength (the MaterialX-frame path used per-triangle
    * barycentric dPdu/dPdv). (0.75, 0.25) -> 0.5 * (x - 0.5) + 0.5. */
   EXPECT_FLOAT_EQ(native_normalmap->get_strength(), 1.0f);
@@ -2165,7 +2165,7 @@ TEST(materialx_graph, lowers_normalmap_vector2_equal_scale_subset)
   EXPECT_EQ(principled->input("Normal")->link, native_normalmap->output("Normal"));
 }
 
-/* Batch 16 (b15x packet n L1/K1): mx_normalmap_vector2 scales decoded X by
+/* mx_normalmap_vector2 scales decoded X by
  * scale.x and Y by scale.y. The scale pre-scales the encoded sample per axis
  * with unit strength on the UV-tangent path: a literal sample is
  * folded (an all-black sample becomes the flat normal); a linked sample gets
@@ -2849,7 +2849,7 @@ TEST(materialx_graph, lowers_varying_scalar_to_vector4_w_from_live_attribute)
 
 namespace {
 
-/* Batch 50: the single PrincipledBsdfNode a gltf_pbr lowering produces. */
+/* The single PrincipledBsdfNode a gltf_pbr lowering produces. */
 PrincipledBsdfNode *gltf_principled(ShaderGraph &graph)
 {
   PrincipledBsdfNode *principled = nullptr;
@@ -2862,7 +2862,7 @@ PrincipledBsdfNode *gltf_principled(ShaderGraph &graph)
   return principled;
 }
 
-/* Batch 49's kernel-function evaluator (defined below, same unnamed
+/* The kernel-function evaluator (defined below, same unnamed
  * namespace): svm_math() per MathNode, ValueNode literal. */
 float if_select_eval(ShaderOutput *output);
 
@@ -3198,7 +3198,7 @@ class BaseContractFoldGraph : public ShaderGraph {
 
 namespace {
 
-/* Batch 49: evaluate the UNFOLDED lowered graph with the kernel's own scalar
+/* Evaluate the UNFOLDED lowered graph with the kernel's own scalar
  * functions -- svm_math() for every MathNode, and saturatef() +
  * endvalue_preserving_mix() exactly as svm_node_mix_float() does -- so the
  * runtime selection is observed, not ConstantFolder shortcuts. */
@@ -4683,12 +4683,12 @@ TEST(materialx_graph, transformmatrix_vector4_runtime_creatematrix_and_inverse)
 
   /* A runtime matrix has no static value: carrier consumers reject it
    * (rather than throwing on the missing literal row). A runtime product is
-   * itself a runtime matrix (element-wise route, t2v2-20261114), so a
+   * itself a runtime matrix (element-wise route), so a
    * carrier consumer of the product is rejected the same way.
-   * ND_determinant_matrix44 is no longer a carrier consumer (batch 40: it is
+   * ND_determinant_matrix44 is no longer a carrier consumer (it is
    * built in the runtime Matrix44 pass, see
    * determinant_matrix44_runtime_connected_matrix_and_static_fold), and
-   * ND_transformmatrix_vector3M4 accepts a runtime 'mat' since batch 42 (see
+   * ND_transformmatrix_vector3M4 accepts a runtime 'mat' (see
    * transformmatrix_vector3m4_runtime_mat_lowers_homogeneous_point). The
    * static-only consumer is now the 'in2' divisor of ND_divide_matrix44,
    * whose validate() requires a static nonsingular divisor; the static
@@ -4713,7 +4713,7 @@ TEST(materialx_graph, transformmatrix_vector4_runtime_creatematrix_and_inverse)
   EXPECT_FALSE(materialx::validate({{row, create, carrier_consumer("Probe", "VMat")}}));
 }
 
-/* Batch 40 (cx48 det V0): ND_determinant_matrix44 over a connected Matrix44
+/* ND_determinant_matrix44 over a connected Matrix44
  * was rejected by validate() whenever the source was runtime (creatematrix
  * rows from POINT primvars). It is now built in the runtime Matrix44 pass:
  * a runtime source (creatematrix with connected rows, its general inverse,
@@ -4866,9 +4866,9 @@ TEST(materialx_graph, determinant_matrix44_runtime_connected_matrix_and_static_f
   EXPECT_FALSE(materialx::validate({{matrix33, mistyped}}));
 }
 
-/* t2v2-20261114 regression (certified on f376839a): ND_add/subtract/
+/* Regression pinned 2026-11-14: ND_add/subtract/
  * multiply/transpose_matrix44 over runtime ND_creatematrix_vector4_matrix44
- * operands are rejected by validate() at Sync on the lineage host. They lower
+ * operands were rejected by validate() at Sync on the original host. They lower
  * element-wise into the ND_transformmatrix_vector4 runtime pass with the
  * static path's row-major semantics (multiply = in1 * in2). */
 TEST(materialx_graph, matrix44_arithmetic_runtime_operands_lower_elementwise)
@@ -4975,8 +4975,8 @@ TEST(materialx_graph, matrix44_arithmetic_runtime_operands_lower_elementwise)
           mx44_lowered_vector4(graph, "ThroughInverse"), v, "v*op*inverse(op)");
 
       /* A carrier (static-only) consumer of the runtime result still fails
-       * closed (ND_determinant_matrix44 is runtime since batch 40 and
-       * ND_transformmatrix_vector3M4 'mat' since batch 42): the 'in2'
+       * closed (ND_determinant_matrix44 is now runtime and
+       * ND_transformmatrix_vector3M4 'mat' likewise): the 'in2'
        * divisor of ND_divide_matrix44 requires a static nonsingular value. */
       materialx::Node carrier{"Carrier", "ND_divide_matrix44"};
       carrier.matrix44_inputs["in1"] = {2, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 4, 0, 1, 2, 3, 1};
@@ -5006,7 +5006,7 @@ TEST(materialx_graph, matrix44_arithmetic_runtime_operands_lower_elementwise)
       {{constant_row("RowA", row_a), create("MatA", "in4", "RowA", a), bad, transform}}));
 }
 
-/* t2v2-20261114 regression (certified on f376839a): ND_ifequal_floatI and the
+/* Regression pinned 2026-11-14: ND_ifequal_floatI and the
  * other arm-mixing integer-predicate conditionals accept a connected
  * value1/value2 and compare at shader evaluation. Boolean/Integer/Matrix
  * outputs still fold statically and keep requiring literal predicates. */
@@ -5096,12 +5096,12 @@ float materialx_eval_cell_range(const float2 coordinate,
 
 
 
-/* Batch 9: runtime Matrix33. ND_creatematrix_vector3_matrix33 with a connected
- * row (b2r2 V0, transpose-matrix33-full8 V0) is a runtime matrix: its
+/* Runtime Matrix33. ND_creatematrix_vector3_matrix33 with a connected
+ * row is a runtime matrix: its
  * invertmatrix/transpose and the transformmatrix_vector3 / vector2M3 /
  * determinant_matrix33 consumers lower through per-element math with
  * MaterialX row-vector, row-major semantics. A determinant of a connected
- * static Matrix33 (b2r2 K0-K2) folds to its constant. */
+ * static Matrix33 folds to its constant. */
 TEST(materialx_graph, matrix33_runtime_creatematrix_inverse_transpose_and_determinant)
 {
   const double m[9] = {1, 0.5, 0, 0, 3, 0, 5, 7, 1};
@@ -5205,7 +5205,7 @@ TEST(materialx_graph, matrix33_runtime_creatematrix_inverse_transpose_and_determ
   EXPECT_FALSE(materialx::validate({{row0, both}}));
 }
 
-/* Batch 41 (b35x rig35 ND_divide_matrix33 V0): a divide whose in1 is a
+/* A divide whose in1 is a
  * runtime Matrix33 (creatematrix row from a primvar) was rejected by
  * validate(). MaterialX 1.39.4 genglsl IM_divide_matrix33 is
  * mx_inverse(in2) * in1 (column-major GLSL), i.e. in1 * inverse(in2) in the
@@ -5215,7 +5215,7 @@ TEST(materialx_graph, matrix33_runtime_creatematrix_inverse_transpose_and_determ
  * divide still folds. */
 TEST(materialx_graph, divide_matrix33_runtime_operands_lower_as_inverse_product)
 {
-  /* b35x packet-x L0 operands. */
+  /* Reference operands. */
   const double a[9] = {1, 2, 0, 0, 1, 3, 4, 0, 1};
   const double b[9] = {2, 1, 0, 0, 4, 2, 0, 0, 0.5};
   /* Independent double reference: in1 * adjugate(in2) / det(in2). */
@@ -5235,7 +5235,7 @@ TEST(materialx_graph, divide_matrix33_runtime_operands_lower_as_inverse_product)
   };
   double expected[9];
   reference(a, b, expected);
-  /* The packet's own observer values (rows of in1 * inverse(in2)). */
+  /* The independent reference observer values (rows of in1 * inverse(in2)). */
   const double packet[9] = {0.5, 0.375, -1.5, 0, 0.25, 5, 2, -0.5, 4};
   for (int i = 0; i < 9; i++) {
     ASSERT_NEAR(expected[i], packet[i], 1e-12) << i;
@@ -5398,13 +5398,13 @@ TEST(materialx_graph, divide_matrix33_runtime_operands_lower_as_inverse_product)
   EXPECT_FALSE(materialx::validate({{row_a, mat_a, div_v0, product}}));
 }
 
-/* Batch 41 (b51x tf2 K0-K2): ND_transformmatrix_vector3M4 with a connected
+/* ND_transformmatrix_vector3M4 with a connected
  * 'in' was refused by the reader ("requires literal finite vector3 input
  * 'in'") and had no graph route. It now lowers per element as the homogeneous
  * point transform [x, y, z, 1] * M (MaterialX genglsl
  * mx_transformmatrix_vector3M4: (transform * vec4(val, 1)).xyz), with a
- * literal or static-linked 'mat'. (A runtime 'mat' is accepted since batch
- * 42, see transformmatrix_vector3m4_runtime_mat_lowers_homogeneous_point.) */
+ * literal or static-linked 'mat'. (A runtime 'mat' is also accepted,
+ * see transformmatrix_vector3m4_runtime_mat_lowers_homogeneous_point.) */
 TEST(materialx_graph, transformmatrix_vector3m4_connected_in_lowers_homogeneous_point)
 {
   /* Projective, every cell distinct, translation in the last row. */
@@ -5476,7 +5476,7 @@ TEST(materialx_graph, transformmatrix_vector3m4_connected_in_lowers_homogeneous_
   /* Fail closed: link plus literal 'in', a mistyped 'in' link, a missing
    * 'mat', a non-finite literal 'mat', a Matrix33 'mat' link, and a
    * malformed runtime 'mat' (creatematrix row that is both a link and a
-   * literal). A well-formed runtime 'mat' validates since batch 42. */
+   * literal). A well-formed runtime 'mat' also validates. */
   materialx::Node both = transform("Both", false);
   both.vector3_inputs["in"] = v;
   EXPECT_FALSE(materialx::validate({{in, both}}));
@@ -5517,7 +5517,7 @@ TEST(materialx_graph, transformmatrix_vector3m4_connected_in_lowers_homogeneous_
   EXPECT_FALSE(materialx::validate({{in, row, malformed_mat, runtime}}));
 }
 
-/* Batch 42 (b51x tf2 V0-V2): ND_transformmatrix_vector3M4 whose 'mat' is a
+/* ND_transformmatrix_vector3M4 whose 'mat' is a
  * runtime Matrix44 (V0: ND_creatematrix_vector4_matrix44 of four combine4
  * rows of sixteen primvar cells) was refused by validate(): only a static
  * 'mat' was admitted. It now lowers per element in the runtime Matrix44 pass
@@ -5679,7 +5679,7 @@ TEST(materialx_graph, transformmatrix_vector3m4_runtime_mat_lowers_homogeneous_p
 
 
 
-/* Batch 11 (b9x L2): transformnormal X->X still normalizes (MaterialX
+/* Transformnormal X->X still normalizes (MaterialX
  * genglsl always normalizes transformnormal). */
 
 
@@ -5689,7 +5689,7 @@ TEST(materialx_graph, transformmatrix_vector3m4_runtime_mat_lowers_homogeneous_p
 
 
 namespace {
-/* Batch 51 item 1 fixtures: a chiang_hair_bsdf whose `normal` is linked to a vector3
+/* Fixtures: a chiang_hair_bsdf whose `normal` is linked to a vector3
  * source, in both IR flavours (standalone BSDF and SurfaceShader-typed under a
  * generic <surface>). */
 materialx::Node b51_chiang_with_linked_normal(const materialx::Type output_type)

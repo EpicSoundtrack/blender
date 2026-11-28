@@ -130,10 +130,10 @@ bool is_bsdf_combinator(const string &nodedef)
  * fixed inputs like standard_surface_id above. Its own admitted upstream
  * closure set is deliberately scoped to what has been verified end-to-end
  * (oren_nayar_diffuse_bsdf/uniform_edf plus their mix/add/multiply
- * combinators) -- not the full is_bsdf_producer/is_bsdf_combinator sets
- * above, which include producers (translucent, sheen, subsurface,
- * conductor, dielectric) not yet verified as generic_surface upstream
- * links. */
+ * combinators) -- not the full is_bsdf_producer (lower_closures_leaf.cpp) or
+ * is_bsdf_combinator (above) sets, which include producers (translucent,
+ * sheen, subsurface, conductor, dielectric) not yet verified as
+ * generic_surface upstream links. */
 constexpr const char *generic_surface_id = "ND_surface";
 constexpr const char *mix_surfaceshader_id = "ND_mix_surfaceshader";
 constexpr const char *lama_surface_id = "ND_lama_surface";

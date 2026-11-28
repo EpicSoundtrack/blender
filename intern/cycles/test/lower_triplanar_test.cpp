@@ -180,7 +180,7 @@ TEST(materialx_graph, rejects_unsupported_triplanarprojection_forms_atomically)
   }
 }
 
-/* Batch 9: stdlib_ng's per-axis <image> returns `default` for an empty
+/* stdlib_ng's per-axis <image> returns `default` for an empty
  * filename. An empty-file triplanar axis lowers to the seeded literal default
  * (ColorNode, plus ".alpha" for four-component outputs) or to the linked
  * default, and only non-empty axes create ImageTextureNodes. */

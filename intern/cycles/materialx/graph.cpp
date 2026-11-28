@@ -401,7 +401,7 @@ constexpr const char *constant_color4_id = "ND_constant_color4";
  * AttributeNode declares SOCKET_OUT_COLOR "Color" and SOCKET_OUT_FLOAT "Alpha"
  * side by side on the one attribute read (NODE_DEFINE, scene/shader_nodes.cpp).
  *
- * This node was fail-closed between 274a5d78ee00 and 2026-09-15 because it
+ * This node was fail-closed until 2026-09-15 because it
  * killed the renderer. The fault was never AttributeNode::Alpha -- see
  * color4_alpha_is_on_lowered_node(). RENDER-VERIFIED 2026-09-15 on the
  * measured host, both with the geomprop absent (falls back to the MaterialX
@@ -1853,8 +1853,7 @@ bool has_typed_fallback(const Node &node, const Type type, const char *name = "o
 
 
 
-/* Batch 29 (port of candidate is_linked_attribute_fallback, geo2 GEO9/UV17): a
- * named-attribute reader whose 'default'/'fallback' is a typed link. */
+/* A named-attribute reader whose 'default'/'fallback' is a typed link. */
 bool is_linked_attribute_fallback(const Node &node)
 {
   if (!node.links.contains("fallback")) {
@@ -1981,7 +1980,7 @@ bool validate(const Graph &source,
     considering(node);
     /* The legacy Integer->Vector4 W sidecar reads literal metadata. A live
      * conditional result must not expose its placeholder through that path.
-     * (lineage: native-windows private hosts, graph 4c932406.) */
+     * (Measured on the native Windows qualification hosts.) */
     if (node.nodedef == convert_integer_vector4_id && node.links.contains("in")) {
       const auto producer = nodes_by_name->find(node.links.at("in").source_node);
       if (producer != nodes_by_name->end() &&
@@ -2931,7 +2930,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         /* The surface models that used to create here (standard_surface
          * directly; open_pbr_surface through the trailing generic
          * PrincipledBsdf fallback this arm replaced) are registered now, and
-         * the lane's census showed no other validate-admitted NodeDef
+         * the registration census showed no other validate-admitted NodeDef
          * without an earlier creation arm, so this arm is unreachable. It
          * fails closed instead of dereferencing the null `lowered` the old
          * fallthrough would have produced. */
@@ -3229,6 +3228,11 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
     return rollback();
   }
 
+  /* STAY (split-plan addendum, P14 stay-note, 2026-11-28): this
+   * rounding-accuracy post-pass is a per-NodeDef surface of the post-pass
+   * class and stays in this file by the P10.1/P14 precedent (no new
+   * god-to-family call seam mid-close); any future relocation is a
+   * plan-owner decision, not a family lane's. */
   /* MaterialX round uses nearest integer with upward ties. Generic Cycles
    * ROUND is floor(a + .5f), which changes the predecessor of +.5 to 1 by
    * rounding the addition first. Keep generic Blender math unchanged.

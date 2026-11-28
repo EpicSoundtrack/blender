@@ -1399,7 +1399,7 @@ TEST(materialx_usdshade_reader, reads_lama_conductor_artistic_via_artistic_ior_c
 
 TEST(materialx_usdshade_reader, reads_dielectric_original_candidate_anisotropic_rt)
 {
-  /* Existing original candidate literals. This catches admission-only fixes that
+  /* The original verified literals. This catches admission-only fixes that
    * discard the two physical alpha axes or the SDK tangent-frame rotation. */
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage);
@@ -1471,7 +1471,7 @@ TEST(materialx_usdshade_reader, reads_dielectric_original_candidate_anisotropic_
 
 TEST(materialx_usdshade_reader, reads_lama_iridescence_original_candidate_anisotropic_controls)
 {
-  /* Existing original candidate literals. This catches admission-only fixes that
+  /* The original verified literals. This catches admission-only fixes that
    * discard the two physical alpha axes or the SDK tangent-frame rotation. */
   struct Case { float roughness, anisotropy, x, y; };
   for (const Case c : {Case{.16f, .25f, .0256f, .1369f},
@@ -3311,7 +3311,7 @@ TEST(materialx_usdshade_reader, b51_reads_lama_diffuse_default_energy_compensati
  * bsdf_oren_nayar.h always adds the multi-scatter term), so 0 at roughness > 0 lowered to
  * the compensated lobe -- refused by name now. At roughness 0 both MaterialX lobes are
  * Lambert and Cycles also dispatches to Lambert, so 0 stays exact and admitted (the
- * certified q8ec0 contracts all use the unauthored roughness 0). */
+ * verified contracts all use the unauthored roughness 0). */
 TEST(materialx_usdshade_reader, b54_lama_diffuse_energy_compensation_zero_refused_when_rough)
 {
   for (const char *roughness : {"1", "0.6", "0.001"}) {

@@ -985,7 +985,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_normalmap_vector2_equal_scale_s
                                                           native_normalmap;
   }
   ASSERT_NE(native_normalmap, nullptr);
-  /* Batch 16: scale pre-applied to the sample; UV-tangent path, unit strength. */
+  /* Scale pre-applied to the sample; UV-tangent path, unit strength. */
   EXPECT_FLOAT_EQ(native_normalmap->get_strength(), 1.0f);
   EXPECT_EQ(native_normalmap->get_space(), NODE_NORMAL_MAP_TANGENT);
   EXPECT_EQ(native_normalmap->get_color(), make_float3(0.625f, 0.375f, 0.75f));
@@ -1507,8 +1507,8 @@ TEST(materialx_usdshade_reader, rejects_unsupported_normalmap_semantics_without_
   scale.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float);
   ASSERT_TRUE(normalmap.GetInput(pxr::TfToken("scale"))
                   .ConnectToSource(scale.ConnectableAPI(), pxr::TfToken("out")));
-  /* Batch 18 (b16x packet m K1): a static literal ND_constant_float scale is
-   * that literal (mirrors the batch-16 ND_normalmap_vector2 contract). */
+  /* A static literal ND_constant_float scale is
+   * that literal (mirrors the ND_normalmap_vector2 contract). */
   {
     materialx::Graph accepted;
     error.clear();
@@ -2328,7 +2328,7 @@ TEST(materialx_usdshade_reader, rejects_linked_color4_extract_index_without_muta
 
 
 
-/* Batch 29 (port of the candidate ND_UsdTransform2d SDK decomposition): the
+/* Ported ND_UsdTransform2d SDK decomposition: the
  * MaterialX ND_UsdTransform2d NodeDef is IMP_UsdTransform2d, i.e.
  * rotate2d(in / scale, rotation) - translation, with linked or defaulted inputs. */
 
@@ -2850,7 +2850,7 @@ TEST(materialx_usdshade_reader, reads_generic_convert_from_geompropvalue_boolean
                                              "isWet");
 }
 
-/* t2v2-20261114 regression: the retained ND_constant_integer tile00 predicate
+/* Regression pinned 2026-11-14: the retained ND_constant_integer tile00 predicate
  * graph (ND_ifequal_floatI with value1 connected to ND_constant_integer
  * 2147483647 and value2 to ND_geompropvalue_integer) was refused with
  * "requires literal integer input 'value1'". */
@@ -3691,7 +3691,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_scalar_displacement_terminal)
   EXPECT_EQ(lowered.output()->input("Displacement")->link->parent, native_displacement);
 }
 
-/* Batch 15: the add-on and OVRTX transports author ND_displacement_vector3's
+/* The add-on and OVRTX transports author ND_displacement_vector3's
  * 'displacement' as vector3f (next-displacement-current555 case1/case2 were
  * 0/6); literal and connected vector3f both lower to VectorDisplacement. */
 TEST(materialx_usdshade_reader, vector3_displacement_accepts_vector3f_input)
@@ -3750,7 +3750,7 @@ TEST(materialx_usdshade_reader, vector3_displacement_accepts_vector3f_input)
   }
 }
 
-/* Batch 15 (next-dot-displacement linked-note): a dot's note connected to a
+/* A dot's note connected to a
  * string output is an organisation hint and is ignored; a note connected to
  * a non-string output stays refused. */
 TEST(materialx_usdshade_reader, dot_note_connected_to_a_string_output_is_ignored)
@@ -3926,7 +3926,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_linked_vector3_displacement_ter
   EXPECT_EQ(native_displacement->get_space(), NODE_NORMAL_MAP_TANGENT);
   EXPECT_FLOAT_EQ(native_displacement->get_midlevel(), 0.0f);
   EXPECT_FLOAT_EQ(native_displacement->get_scale(), 3.0f);
-  /* Batch 20: the MaterialX (dPdu, dPdv, N) vector reaches Cycles' (tangent,
+  /* The MaterialX (dPdu, dPdv, N) vector reaches Cycles' (tangent,
    * normal, bitangent) socket through the Y/Z swizzle; the MaterialX source
    * itself is unchanged. VectorDisplacementNode's "Vector" socket is Cycles'
    * generic COLOR type, so ShaderGraph inserts convert_vector_to_color. */
@@ -3986,7 +3986,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_literal_vector3_displacement_te
     }
   }
   ASSERT_NE(native_displacement, nullptr);
-  /* Batch 20: MaterialX z (along N) is Cycles' tangent-space Y (normal). */
+  /* MaterialX z (along N) is Cycles' tangent-space Y (normal). */
   EXPECT_EQ(native_displacement->get_space(), NODE_NORMAL_MAP_TANGENT);
   EXPECT_EQ(native_displacement->get_vector(), make_float3(0.0f, 0.5f, 0.0f));
   EXPECT_FLOAT_EQ(native_displacement->get_scale(), 1.0f);
@@ -4055,7 +4055,7 @@ TEST(materialx_usdshade_reader, vector3_displacement_maps_materialx_tangent_axes
   }
 }
 
-/* Batch 20: ND_displacement_float (scalar along the normal) behind an
+/* ND_displacement_float (scalar along the normal) behind an
  * identity ND_dot_displacementshader keeps lowering to Cycles'
  * DisplacementNode with no tangent-space swizzle; the same dot around
  * ND_displacement_vector3 gets the constructor's swizzle. */
@@ -4355,7 +4355,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_vector3_mix_displacementshader_
   }
   ASSERT_NE(native_displacement, nullptr);
   EXPECT_FLOAT_EQ(native_displacement->get_scale(), 1.0f);
-  /* Batch 20: the mix runs in MaterialX (dPdu, dPdv, N) space -- the swizzle
+  /* The mix runs in MaterialX (dPdu, dPdv, N) space -- the swizzle
    * is linear, so applying it once after the mix is exact. */
   ShaderNode *materialx_vector = expect_materialx_to_cycles_tangent_swizzle(native_displacement);
   ASSERT_NE(materialx_vector, nullptr);
@@ -4965,7 +4965,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_identity_gltf_image_helpers)
             lowered.nodes.end());
 }
 
-/* Batch 15: NG_gltf_image_{color3,color4,float} is multiply(factor, image).
+/* NG_gltf_image_{color3,color4,float} is multiply(factor, image).
  * A non-identity literal or a connected factor lowers as that multiply after
  * the sample; an unvalued declaration is the NodeDef default (identity). */
 TEST(materialx_usdshade_reader, gltf_image_non_identity_and_connected_factor_lower_as_multiply)
@@ -5148,7 +5148,7 @@ TEST(materialx_usdshade_reader, gltf_image_rejects_non_finite_or_mistyped_factor
   }
 }
 
-/* Batch 15: the add-on's native transport authors MaterialX vector3 outputs as
+/* The add-on's native transport authors MaterialX vector3 outputs as
  * vector3f; gltf_image_vector3 and gltf_normalmap accept it like float3. */
 TEST(materialx_usdshade_reader, gltf_vector3_image_and_normalmap_accept_vector3f_output)
 {
@@ -5224,7 +5224,7 @@ TEST(materialx_usdshade_reader, gltf_vector3_image_and_normalmap_accept_vector3f
   ShaderGraph lowered;
   ASSERT_TRUE(materialx::lower(graph, &lowered));
 
-  /* Batch 16 (b15x packet i L2): the glTF 'scale' is the place2d texture
+  /* The glTF 'scale' is the place2d texture
    * scale only; NG_gltf_normalmap's <normalmap> keeps the NodeDef unit scale,
    * so the lowered normal map has no (or unit) scale even for scale (2, 0.5). */
   normalmap.GetInput(pxr::TfToken("scale")).Set(pxr::GfVec2f(2.0f, 0.5f));
@@ -5251,7 +5251,7 @@ TEST(materialx_usdshade_reader, gltf_vector3_image_and_normalmap_accept_vector3f
   EXPECT_FALSE(materialx::read_usdshade_graph(material, &refused, &error));
 }
 
-/* Batch 15 (b11x packet i colorimage / anisotropy_image): a multi-output
+/* A multi-output
  * shader emitted as a single-output adapter (colorimage 'outa' ->
  * extract_color4 'out', anisotropy 'anisotropy_strength_out' -> multiply
  * 'out') is cached per output. A second float consumer of the same output
@@ -5307,7 +5307,7 @@ TEST(materialx_usdshade_reader, gltf_multi_output_adapter_serves_a_second_float_
   anisotropy.CreateInput(pxr::TfToken("anisotropy_rotation"), pxr::SdfValueTypeNames->Float)
       .Set(0.25f);
 
-  /* Two ifgreater observers per output (value1 then value2), as the b11x
+  /* Two ifgreater observers per output (value1 then value2), as the reference
    * observer windows author them. */
   const auto observe = [&](const char *name,
                            const pxr::UsdShadeShader &producer,
@@ -5371,7 +5371,7 @@ TEST(materialx_usdshade_reader, gltf_multi_output_adapter_serves_a_second_float_
   ASSERT_TRUE(materialx::lower(graph, &lowered, &lower_error)) << lower_error;
 }
 
-/* Batch 15 (b11x packet i K2): a connected gltf_image offset. NG_gltf_image
+/* A connected gltf_image offset. NG_gltf_image
  * feeds place2d `offset * (-1, 1)`; NG_place2d_vector2 subtracts it last for
  * operationorder 0 and first for 1, so the reader adds d = offset * (1, -1)
  * to the place2d output (0) or to its texcoord (1). */
@@ -5459,7 +5459,7 @@ TEST(materialx_usdshade_reader, gltf_image_connected_offset_adds_signed_delta_pe
   }
 }
 
-/* Batch 15 (b11x packet i K1/V1): ND_gltf_colorimage accepts a connected
+/* ND_gltf_colorimage accepts a connected
  * color / geomcolor modulator, multiplied after the sample as in the NG. */
 TEST(materialx_usdshade_reader, gltf_colorimage_connected_modulators_multiply_the_sample)
 {
@@ -5538,7 +5538,7 @@ TEST(materialx_usdshade_reader, gltf_colorimage_connected_modulators_multiply_th
   ASSERT_TRUE(materialx::lower(graph, &lowered, &lower_error)) << lower_error;
 }
 
-/* Batch 15 (b11x packet i D0): an unvalued glTF texture file samples
+/* An unvalued glTF texture file samples
  * nothing; the NG image returns its literal default (as ND_image does). */
 TEST(materialx_usdshade_reader, gltf_textures_with_unvalued_file_lower_to_their_default)
 {
@@ -8558,7 +8558,7 @@ TwoSidedSurfaceMaterial make_two_sided_surface_material()
   return f;
 }
 
-/* Batch 53 (user ruling 2026-11-22 Q9): no Geometry node, no ".geometry"/".side"
+/* No Geometry node, no ".geometry"/".side"
  * node and no input driven by a Backfacing output anywhere in the lowered graph. */
 void b53_expect_no_backfacing_split(ShaderGraph &graph)
 {
@@ -8946,8 +8946,8 @@ TEST(materialx_usdshade_reader, rejects_convert_color3_surfaceshader_with_no_in)
 
 namespace {
 
-/* Batch 50: gltf_pbr sheen fixtures. A standard_surface_to_gltf_pbr "t"
- * optionally feeds gltf_pbr "g" (b80x W shape: base_color/metallic/roughness
+/* gltf_pbr sheen fixtures. A standard_surface_to_gltf_pbr "t"
+ * optionally feeds gltf_pbr "g" (base_color/metallic/roughness
  * and sheen_color wired to the translation outputs). */
 struct GltfSheenStage {
   pxr::UsdStageRefPtr stage;
@@ -9639,7 +9639,7 @@ TEST(materialx_usdshade_reader, reads_and_lowers_mix_vdf_of_absorption_vdfs)
  * the ND_transformmatrix_vector4 literal; a constant-connected projective
  * 'mat' and constant-connected 'in' (transformmatrix K2) also reach lowering.
  * The reference is an independent double Gauss-Jordan inverse. */
-/* b2r2 ND_transpose_matrix44 L1/L2/K1/K2: a static (literal or
+/* ND_transpose_matrix44 L1/L2/K1/K2: a static (literal or
  * constant-connected) matrix, affine or projective, transposes to a projective
  * matrix. It folds exactly into the ND_transformmatrix_vector4 literal. */
 /* rem8 V0 shape: varying vector4 rows/inputs (geompropvalue -> combine4) reach
@@ -9957,7 +9957,7 @@ TEST(materialx_usdshade_reader, rejects_add_vdf_of_two_differently_anisotropic_v
   EXPECT_EQ(source.nodes[0].name, "sentinel");
 }
 
-/* Batch 33 contract-K helpers: a varying float weight reader and the lowered
+/* Connected-weight contract helpers: a varying float weight reader and the lowered
  * check that the attribute actually feeds the native graph. */
 static pxr::UsdShadeShader define_geomprop_float_weight(const pxr::UsdStageRefPtr &stage,
                                                         const pxr::SdfPath &path,
@@ -10040,7 +10040,7 @@ TEST(materialx_usdshade_reader, multiply_vdff_connected_weight_links_into_scale)
       << "the varying weight must reach the lowered coefficient scale";
 }
 
-/* Contract K for ND_multiply_vdfC: a connected color3 weight (the b34x K
+/* Contract K for ND_multiply_vdfC: a connected color3 weight (the K
  * shape: ND_constant_color3) is converted to vector3 and linked into the
  * per-component ND_multiply_vector3 coefficient scales. */
 TEST(materialx_usdshade_reader, multiply_vdfc_connected_weight_links_into_scale)
@@ -10191,7 +10191,7 @@ TEST(materialx_usdshade_reader, mix_volumeshader_connected_weight_links_into_ler
 
 TEST(materialx_usdshade_reader, multiply_vdff_constant_weight_lowers_as_contract_k)
 {
-  /* The b34x K shape (ND_constant_float weight): formerly refused as a
+  /* The K shape (ND_constant_float weight): formerly refused as a
    * literal-weight boundary, now linked into the coefficient scale. */
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage);
@@ -10244,7 +10244,7 @@ TEST(materialx_usdshade_reader, multiply_vdff_constant_weight_lowers_as_contract
   EXPECT_NE(native_volume->input("Absorption Coefficients")->link, nullptr);
 }
 
-/* Batch 34 (next-vdf-multiply-fullscope-v1 *-raw-all-omitted): ND_multiply_vdfF/C
+/* ND_multiply_vdfF/C
  * with 'in1' omitted (mode 0) or the authored empty VDF token (mode 1) is the
  * MaterialX empty closure scaled -- still the empty VDF, consistent with
  * ND_add_vdf's unconnected operand. A dangling 'in1' (mode 2) and a non-empty
@@ -10323,7 +10323,7 @@ TEST(materialx_usdshade_reader, multiply_vdf_omitted_in1_is_empty_closure)
   }
 }
 
-/* Batch 34: ND_mix_vdf 'fg'/'bg' and ND_mix_volumeshader 'fg'/'bg' (plus
+/* ND_mix_vdf 'fg'/'bg' and ND_mix_volumeshader 'fg'/'bg' (plus
  * ND_dot_volumeshader 'in') omitted is the empty closure (NodeDef value=""),
  * lerped as literal zero coefficients/emission. */
 TEST(materialx_usdshade_reader, mix_vdf_and_mix_volumeshader_omitted_operand_is_empty_closure)
@@ -10444,7 +10444,7 @@ TEST(materialx_usdshade_reader, rejects_unsupportable_requested_closures_by_name
 
 
 namespace {
-/* Batch 38: read a USDShade graph whose color3 observer feeds an unlit emission,
+/* Read a USDShade graph whose color3 observer feeds an unlit emission,
  * lower it, constant-fold, and return the folded emission color. */
 class Batch38FoldGraph : public ShaderGraph {
  public:
@@ -10454,12 +10454,12 @@ class Batch38FoldGraph : public ShaderGraph {
   }
 };
 
-/* Minimal CPU interpreter for the lowered node kinds the batch-38 tests read
+/* Minimal CPU interpreter for the lowered node kinds the contract tests read
  * (no constant folding needed). Unknown node kinds fail the test by name. */
 float3 batch38_eval(ShaderOutput *output);
 
-/* Batch 39: per-shading-point attribute values (by attribute name) for
- * AttributeNode; null outside the batch-39 tests. */
+/* Per-shading-point attribute values (by attribute name) for
+ * AttributeNode; null outside the attribute-driven tests. */
 const std::map<string, float3> *batch39_attributes = nullptr;
 
 float3 batch38_input(ShaderNode *node, const char *name)
@@ -10710,14 +10710,14 @@ struct Batch38EmissionProbe {
 };
 }  // namespace
 
-/* Batch 38 port (certified private host d5a060ca reflect-refract-nworld-v1): a
+/* A
  * declared, unvalued ND_reflect/refract_vector3 'normal' is the NodeDef's
  * defaultgeomprop Nworld (the shading normal), not a refusal. */
-/* Batch 38 port (certified private host 8191182a norm2-bf4-v2): ND_hsvadjust
+/* ND_hsvadjust
  * 'amount' connected to a vector3 producer is applied at shader evaluation and
  * matches the literal-amount result. */
 
-/* Batch 38 port (certified private host 737e664d windows-range4-v5): ND_range/remap
+/* ND_range/remap
  * color4(FA) with every operand connected to a constant producer lower per channel
  * at shader evaluation and match the literal-operand lowering, RGB and alpha. */
 TEST(materialx_usdshade_reader, range_remap_color4_linked_operands_match_literal)
@@ -10833,7 +10833,7 @@ TEST(materialx_usdshade_reader, range_remap_color4_linked_operands_match_literal
   }
 }
 
-/* Batch 38 partial port (certified private host 1d8236a9 add-wrap-shapes-disconnect):
+/* Ported subset:
  * ND_add_integer operands may be absent/unvalued (0), a static ND_constant_integer,
  * or an all-literal ND_add_integer; the Int32 sum wraps. Varying operands stay
  * refused. */
@@ -10948,7 +10948,7 @@ TEST(materialx_usdshade_reader, standard_surface_bump_uses_materialx_default_bas
   bool found_normalmap = false;
   for (ShaderNode *node : lowered.nodes) {
     found_height |= dynamic_cast<MaterialXHeightToNormalNode *>(node) != nullptr;
-    /* Batch 43: bump's normalmap is on the stock UV-tangent path. */
+    /* bump's normalmap is on the stock UV-tangent path. */
     const NormalMapNode *normalmap = dynamic_cast<NormalMapNode *>(node);
     found_normalmap |= normalmap && normalmap->get_space() == NODE_NORMAL_MAP_TANGENT;
     EXPECT_EQ(dynamic_cast<MaterialXNormalMapNode *>(node), nullptr) << node->name;
@@ -11093,7 +11093,7 @@ TEST(materialx_usdshade_reader, amber_joined_noise_height_survives_reader_and_lo
   }
 }
 
-/* Batch 32: ND_bump_vector3 is stdlib_ng.mtlx NG_bump_vector3 =
+/* ND_bump_vector3 is stdlib_ng.mtlx NG_bump_vector3 =
  * normalmap(heighttonormal(height), scale) with the default basis. It used to
  * be refused outside standard_surface normal terminals ("no verified honest
  * native Cycles equivalent"); it is now admitted in the general vector3
@@ -11215,7 +11215,7 @@ TEST(materialx_usdshade_reader, bump_lowers_as_ng_normalmap_of_heighttonormal_in
 
       ShaderGraph lowered;
       ASSERT_TRUE(materialx::lower(graph, &lowered, &error)) << error;
-      /* Batch 43: stock UV-tangent normal map, never the barycentric
+      /* Stock UV-tangent normal map, never the barycentric
        * dPdu/dPdv MaterialX-only node. */
       bool found_normalmap = false;
       for (ShaderNode *node : lowered.nodes) {
@@ -11248,7 +11248,7 @@ TEST(materialx_usdshade_reader, bump_with_authored_basis_is_refused_without_muta
   }
 }
 
-/* Batch 43 (b49x packet n K1): NG_bump_vector3 forwards 'scale' to
+/* NG_bump_vector3 forwards 'scale' to
  * normalmap.scale, so a connected scale is legal. It is read as a runtime
  * float link on the expanded normalmap (no literal scale) and lowers through
  * the runtime pre-scale helpers on the stock UV-tangent normal map. A
@@ -11921,7 +11921,7 @@ TEST(materialx_usdshade_reader, normalmap_float_rejects_time_sampled_scale_trans
 
 TEST(materialx_usdshade_reader, normalmap_float_constant_connected_scale_contract)
 {
-  /* Batch 18 (b16x packet m K1): a scale connected to a static literal
+  /* A scale connected to a static literal
    * ND_constant_float is that literal; dangling, non-finite, time-sampled or
    * linked constants stay refused without mutation. */
   for (auto &type : {pxr::SdfValueTypeNames->Float3, pxr::SdfValueTypeNames->Vector3f}) {
@@ -12013,7 +12013,7 @@ TEST(materialx_usdshade_reader, normalmap_vector2_implicit_basis_scale_contract)
       else if (mode == "nonfinite") {
         scale.Set(pxr::GfVec2f(std::numeric_limits<float>::infinity()));
       }
-      /* Batch 16: unequal components and a static literal ND_constant_vector2
+      /* Unequal components and a static literal ND_constant_vector2
        * scale are exact; dangling and non-finite scales stay refused. */
       if (mode == "dangling" || mode == "nonfinite") {
         expect_vector3_rejection_without_mutation(fixture);
@@ -14929,7 +14929,7 @@ static std::pair<pxr::UsdStageRefPtr, pxr::UsdShadeMaterial> remap4_contract_fix
 
 
 
-/* Matrix conditionals/switches with a CONNECTED condition (geo2 V-which and
+/* Matrix conditionals/switches with a CONNECTED condition (V-which and
  * connected-predicate contracts): the transformmatrix consumer is distributed
  * over the arms and the vector results are selected at runtime, so a varying
  * condition picks a matrix per shading point instead of failing closed. */
@@ -15508,7 +15508,7 @@ TEST(materialx_usdshade_reader, dangling_terminal_is_not_treated_as_empty)
   }
 }
 
-/* Batch 19 (b17x packet v contracts D/K): ND_volume's 'vdf' and 'edf' NodeDef
+/* ND_volume's 'vdf' and 'edf' NodeDef
  * defaults are value="" (pbrlib_defs.mtlx) -- the empty VDF and empty EDF. An
  * omitted or authored-empty 'vdf' lowers to zero absorption and scattering
  * (exactly the empty <volumematerial/> terminal), keeping any uniform_edf
@@ -15898,8 +15898,7 @@ const materialx::Node *find_ir_node(const materialx::Graph &graph, const char *n
 
 
 namespace {
-/* Structure of the retained esweep-surface3 / nb2-20261113 fixtures
- * (surface8-full64.<type>.L0 and surface6-direct48 / surface8 V0 canonical-v3.usda):
+/* Structure of the retained 2026-11-13 conversion fixtures:
  * a convert terminal inside a nested nodegraph, fed by a literal or by
  * ND_geompropvalue_<type> on the named POINT primvar. */
 string convert_surfaceshader_usda(const string &type, const string &in_value, const bool varying)
@@ -16143,34 +16142,33 @@ TEST(materialx_usdshade_reader, lineage_constant_float_explicit_empty_connection
 }
 
 
-/* Batch 9: reader side of the runtime Matrix33 route and the full16
- * determinant fold. b2r2 V0: a creatematrix33 row connected to a combine3
- * feeds invertmatrix33 -> transformmatrix_vector3; next-divide44: a static
+/* Reader side of the runtime Matrix33 route and the full16
+ * determinant fold. One contract: a creatematrix33 row connected to a combine3
+ * feeds invertmatrix33 -> transformmatrix_vector3; another: a static
  * projective divide feeds determinant44. */
-/* Batch 40: cx48 ND_determinant_matrix44 contract V0
- * (determinant2-observer-v2.ND_determinant_matrix44.V0.public.usda, sha256
- * a6b8e1d0...732c9): a creatematrix_vector4_matrix44 whose four rows are combine4s of
+/* ND_determinant_matrix44 runtime-determinant contract:
+ * a creatematrix_vector4_matrix44 whose four rows are combine4s of
  * sixteen ND_geompropvalue_float primvars feeds the determinant, observed by
  * the ifgreatereq/combine3 frame. The reader keeps the runtime link, and
  * validate() used to reject it ("MaterialX node 'determinant'
  * (ND_determinant_matrix44) was rejected by validate()"). The same graph
  * shape is generated here, authored defaults beside every connection. */
-/* Batch 41: b35x rig35 ND_divide_matrix33 contract V0
- * (src/ND_divide_matrix33.V0.mtlx): a creatematrix_vector3_matrix33 whose
+/* ND_divide_matrix33 runtime-divide contract:
+ * a creatematrix_vector3_matrix33 whose
  * in1 row is a ND_geompropvalue_vector3 primvar feeds divide in1, in2 is a
  * literal, and three ND_transformmatrix_vector3 basis observers read the
- * rows. On host 596770bf1bc4 it was SYNC_REFUSED ("ND_divide_matrix33 was
+ * rows. It was previously refused at Sync ("ND_divide_matrix33 was
  * rejected by validate()"). The same graph shape is generated here, with
  * authored defaults beside the connections. */
-/* Batch 41: b51x tf2 ND_transformmatrix_vector3M4 contracts K0-K2
- * (transform-v3m4-full10-v1.K0.usda shape): 'in' connected to an
+/* ND_transformmatrix_vector3M4 contracts K0-K2:
+ * 'in' connected to an
  * ND_constant_vector3 and 'mat' to an ND_constant_matrix44. The reader
  * required a literal 'in' ("ND_transformmatrix_vector3M4 requires literal
  * finite vector3 input 'in'"). It now keeps the 'in' link, and the graph
  * lowers it per element against the static 'mat'. */
 
-/* Batch 42: b51x tf2 ND_transformmatrix_vector3M4 contract V0
- * (transform-v3m4-full10-v1.V0.usda; V1/V2 differ only in the extract
+/* ND_transformmatrix_vector3M4 contract V0
+ * (V1/V2 differ only in the extract
  * index): 'in' is an ND_geompropvalue_vector3 primvar and 'mat' an
  * ND_creatematrix_vector4_matrix44 whose four rows are combine4s of sixteen
  * ND_geompropvalue_float primvar cells, observed through extract_vector3 and
@@ -16179,10 +16177,7 @@ TEST(materialx_usdshade_reader, lineage_constant_float_explicit_empty_connection
  * and geomprops). */
 
 
-
-
-
-/* Batch 11: LAMA add weights may be connected floats; each drives its
+/* LAMA add weights may be connected floats; each drives its
  * MixClosureNode factor per shading point (BSDF and EDF flavors). */
 TEST(materialx_usdshade_reader, lama_add_connected_weights_drive_mix_closure_factors)
 {
@@ -16266,7 +16261,7 @@ TEST(materialx_usdshade_reader, lama_add_connected_weights_drive_mix_closure_fac
   EXPECT_FLOAT_EQ(mix("EdfAdd.weight2")->get_fac(), 0.25f);
 }
 
-/* Batch 11: MaterialX's empty EDF ("" / unconnected) is no emission: an
+/* MaterialX's empty EDF ("" / unconnected) is no emission: an
  * unconnected EDF operand of a combinator lowers as a zero-color uniform EDF,
  * and an ND_light without an edf is an authenticated (dark) light terminal. */
 TEST(materialx_usdshade_reader, empty_edf_operands_and_light_edf_are_no_emission)
@@ -16327,7 +16322,7 @@ TEST(materialx_usdshade_reader, empty_edf_operands_and_light_edf_are_no_emission
   }
 }
 
-/* Batch 11: connected color0/color90 drive the Schlick factor colors. */
+/* Connected color0/color90 drive the Schlick factor colors. */
 TEST(materialx_usdshade_reader, generalized_schlick_edf_connected_colors_over_uniform_edf)
 {
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
@@ -16385,7 +16380,7 @@ TEST(materialx_usdshade_reader, generalized_schlick_edf_connected_colors_over_un
   EXPECT_EQ(factor->get_color2(), make_float3(1.0f, 1.0f, 1.0f));
 }
 
-/* Batch 11: connected LamaIridescence film controls: filmIOR feeds the thin
+/* Connected LamaIridescence film controls: filmIOR feeds the thin
  * film IOR socket and a connected thickness operand lowers
  * IMPL_lama_iridescence's mix(min, max, relative) per pixel. */
 TEST(materialx_usdshade_reader, lama_iridescence_connected_film_controls)
@@ -16587,12 +16582,12 @@ TEST(materialx_usdshade_reader, gltf_image_helpers_honour_matching_address_modes
   }
 }
 
-/* Batch 11 comment: NG_gltf_image's address modes map onto Cycles' image
+/* NG_gltf_image's address modes map onto Cycles' image
  * extension (periodic/clamp/mirror -> REPEAT/EXTEND/MIRROR) and closest
  * filtering onto CLOSEST; "constant" and mixed u/v modes stay refused. */
 
 
-/* Batch 11: glTF anisotropy/iridescence-thickness helpers with an empty file
+/* glTF anisotropy/iridescence-thickness helpers with an empty file
  * use the inner image's literal 'default' (MaterialX missing-texture
  * semantics), authored here as vector3f as OVRTX exports do. */
 TEST(materialx_usdshade_reader, gltf_texture_helpers_with_empty_file_use_default)
@@ -16666,7 +16661,7 @@ TEST(materialx_usdshade_reader, gltf_texture_helpers_with_empty_file_use_default
   }
 }
 
-/* Batch 11 (b9x K0): ND_constant_matrix44 with a connected value forwards
+/* ND_constant_matrix44 with a connected value forwards
  * its Matrix44 source (constant-of-constant). */
 TEST(materialx_usdshade_reader, constant_matrix44_forwards_connected_value)
 {
@@ -16715,9 +16710,9 @@ TEST(materialx_usdshade_reader, constant_matrix44_forwards_connected_value)
   ASSERT_TRUE(materialx::lower(graph, &lowered, &error)) << error;
 }
 
-/* Batch 11 (b9x V0): divide_matrix44 with a runtime in1 and a literal in2 is
+/* divide_matrix44 with a runtime in1 and a literal in2 is
  * multiply(in1, inverse(in2)) (genglsl: mx_inverse(in2) * in1 vs in2 * in1). */
-/* Batch 13: a document-relative asset path resolves against the directory of
+/* A document-relative asset path resolves against the directory of
  * the file-backed USD layer that authored it, with the add-on's
  * asset_resolution escape refusal ('..', '.', empty components, URI schemes,
  * backslashes, percent-encoded separators/dots). Refused paths stay relative
@@ -16813,7 +16808,7 @@ TEST(materialx_usdshade_reader, resolves_document_relative_asset_against_layer_d
   std::filesystem::remove_all(root, fs_error);
 }
 
-/* Batch 14 (b11x K0): a projective ND_constant_matrix44 whose 'value' is
+/* A projective ND_constant_matrix44 whose 'value' is
  * connected to another (projective literal) ND_constant_matrix44 folds into
  * the ND_transformmatrix_vector4 literal exactly like the direct constant
  * (L0); no projective Matrix44 carrier node is emitted. */
@@ -16877,12 +16872,12 @@ TEST(materialx_usdshade_reader, projective_constant_of_constant_matrix44_folds_i
   ASSERT_TRUE(materialx::lower(graph, &lowered, &error)) << error;
 }
 
-/* Batch 14 (b11x V1): divide_matrix44 with a runtime in1 and an in2 connected
- * to a static affine ND_constant_matrix44 takes the b9x V0 route
+/* divide_matrix44 with a runtime in1 and an in2 connected
+ * to a static affine ND_constant_matrix44 takes the same static-inverse route
  * (multiply by the float32 inverse); a projective constant in2 keeps the
  * honest affine-carrier refusal. */
 
-/* Batch 16: ND_dot_displacementshader declares in value=""; the SDK GenOsl
+/* ND_dot_displacementshader declares in value=""; the SDK GenOsl
  * emits that null default as `displacementshader Dot_in_tmp = vector(0.0)`.
  * An absent, unvalued or empty-token 'in' on the material displacement
  * terminal lowers to an exact zero vector displacement;
@@ -16958,7 +16953,7 @@ TEST(materialx_usdshade_reader, dot_displacementshader_null_default_is_zero_vect
 
 namespace {
 
-/* Batch 39: the add-on's private Int32 projection (native_cycles_i21_projection)
+/* The add-on's private Int32 projection (native_cycles_i21_projection)
  * words: high = v >> 16 (floor), low = v & 0xFFFF. */
 float3 batch39_words(const int value)
 {
@@ -16970,8 +16965,8 @@ int batch39_wrap_add(const int a, const int b)
   return int32_t(uint32_t(a) + uint32_t(b));
 }
 
-/* Certified b41x bsai add_integer contract graph (add-integer-current-public-v2 /
- * add-integer-overflow-full-v4): the sum under test is observed only through
+/* The verified add_integer contract graph shape: the sum under test is
+ * observed only through
  * three ND_ifequal_floatI masks against the private-word bounds lower (== sum),
  * upper (== sum, operand order swapped) and negative (sum +- 1); expected mask
  * (1, 1, 0). Varying operands carry the projection's leaf descriptor. */
@@ -17081,7 +17076,7 @@ struct Batch39AddIntegerContract {
   }
 };
 
-/* Word attributes of one certified region: operands and the exact wrapped sum
+/* Word attributes of one verified region: operands and the exact wrapped sum
  * as the three bounds (negative = sum + 1, or sum - 1 at INT_MAX). */
 std::map<string, float3> batch39_region(const int in1, const int in2, const int in3 = 0)
 {
@@ -17104,10 +17099,10 @@ bool batch39_ends_with(const string &name, const char *suffix)
 
 }  // namespace
 
-/* Batch 39 port (certified private host 1d8236a9 exact-words add + overflow wrap):
- * all 13 certified ND_add_integer contracts (b41x bsai: K x3, D, V, B_precision,
+/* Exact-words add + overflow wrap:
+ * all 13 verified ND_add_integer contracts (K x3, D, V, B_precision,
  * B_endpoints, B_cancellation, WRAP L/K max+1 and min-1, WRAP V_three_wraps) with
- * their certified operand sets, read -> lower -> CPU interpretation of the
+ * their verified operand sets, read -> lower -> CPU interpretation of the
  * unfolded lowered network with the projection's word attributes per region.
  * Every region must give mask (1, 1, 0): the sum equals its bound exactly and
  * differs from bound +- 1, across the full Int32 range including wraparound. */
@@ -17169,7 +17164,7 @@ TEST(materialx_usdshade_reader, add_integer_certified_contracts_exact_words)
   EXPECT_EQ(contracts, 13);
 }
 
-/* Batch 39: the varying word network over an Int32 edge battery (both operand
+/* The varying word network over an Int32 edge battery (both operand
  * orders, carries, high-word wraps at both ends), read directly from the add's
  * exact words and its single-rounding ".float" route; a nested varying add
  * (wraps through two adds); a reader without the projection's leaf descriptor
@@ -17277,7 +17272,7 @@ class Batch49FoldGraph : public ShaderGraph {
 
 
 namespace {
-/* Batch 51 fixtures: chiang_hair_bsdf under a generic <surface>, with caller-supplied
+/* Fixtures: chiang_hair_bsdf under a generic <surface>, with caller-supplied
  * roughness/normal wiring, in the importer's USDA shape. */
 string b51_chiang_usda(const string &hair_inputs, const string &extra_shaders)
 {
@@ -17332,10 +17327,9 @@ PrincipledHairBsdfNode *b51_find_hair(ShaderGraph &graph)
 
 
 
-/* Batch 54 fixtures: the importer's canonical USDA shape (Material -> Root -> Nested
+/* Fixtures: the importer's canonical USDA shape (Material -> Root -> Nested
  * NodeGraph outputs, shaders named root__<node>, every nodedef input declared and
- * literal defaults authored), as retained in the b85x-20261122 GPU lane
- * (r/p3/b85x-20261122.e1.usda-readback.json). */
+ * literal defaults authored), as retained from a 2026-11-22 GPU USDA readback. */
 namespace {
 string b54_material(const string &shaders, const string &terminal_node = "root__srf")
 {
@@ -17365,7 +17359,7 @@ string b54_generic_surface(const string &bsdf_node)
          "    }\n";
 }
 
-/* b85x P1 K5_hi / K5_lo: chiang_hair_absorption_from_color -> chiang_hair_bsdf
+/* K5_hi / K5_lo: chiang_hair_absorption_from_color -> chiang_hair_bsdf
  * absorption_coefficient, every other chiang input at its authored nodedef default. */
 string b54_chiang_absorption_usda(const float color, const float azimuthal_roughness)
 {
@@ -17423,7 +17417,7 @@ struct B54Scene {
 
 
 namespace {
-/* b85x gltf rows (r/gl/src): the gltf_pbr surface is the terminal shader; the importer
+/* The glTF rows: the gltf_pbr surface is the terminal shader; the importer
  * declares normal/tangent/clearcoat_normal (defaultgeomprop, no value) and authors
  * every other nodedef default. `extra` overrides or adds inputs. */
 string b54_gltf_usda(const string &extra, const string &sheen_roughness = "0")
@@ -17497,7 +17491,7 @@ std::optional<float3> b54_folded_normal(ShaderInput *input)
 
 
 namespace {
-/* b85x P3 E-tiles (r/p3/src): ND_lama_diffuse under a generic <surface>. */
+/* ND_lama_diffuse under a generic <surface>. */
 string b54_lama_diffuse_usda(const string &energy, const string &roughness)
 {
   return b54_material(

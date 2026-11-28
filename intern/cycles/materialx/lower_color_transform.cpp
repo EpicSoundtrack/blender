@@ -568,8 +568,8 @@ bool lower_create_color_transform(const Node &node, const LowerContext &ctx)
        *   v*M = [-0.36570, 0.04045, 0.51972]   <- what MaterialX expects
        * matching expected on all three components.
        *
-       * Same root cause as the transformmatrix family (12ad465a2b22) and the
-       * affine gate (8e6adcc40892): one convention, three places. */
+       * Same root cause as the transformmatrix family and the
+       * affine gate: one convention, three places. */
       const float3 matrix_rows[3] = {row0, row1, row2};
       const auto channel_index = [](const char *channel) {
         return channel[0] == 'R' ? 0 : channel[0] == 'G' ? 1 : 2;

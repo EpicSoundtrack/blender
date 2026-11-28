@@ -281,7 +281,7 @@ void core_connect_sheen_conty_kulla_roughness(ShaderGraph *graph,
  * (graph.cpp) for every id registered with a null resolve_output hook: the
  * closure families (phase3m) and the surface models (phase3n) ride these by
  * design, so the mapping is cross-cutting core machinery, not family code
- * (the step-15 P6 ruling; the measured argument is in the lane's
+ * (the step-15 P6 ruling; the measured argument is in the split
  * verification notes). */
 bool core_is_bsdf_combinator(const string &nodedef);
 const char *core_generic_surface_closure_output_name(const Node &source);

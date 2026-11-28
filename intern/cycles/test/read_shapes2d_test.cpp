@@ -45,12 +45,12 @@ class EmissionProbeFoldGraph : public ShaderGraph {
   }
 };
 
-/* Minimal CPU interpreter for the lowered node kinds the batch-38 tests read
+/* Minimal CPU interpreter for the lowered node kinds the contract tests read
  * (no constant folding needed). Unknown node kinds fail the test by name. */
 float3 emission_probe_eval(ShaderOutput *output);
 
 /* per-shading-point attribute values (by attribute name) for
- * AttributeNode; null outside the batch-39 tests. */
+ * AttributeNode; null outside the attribute-driven tests. */
 const std::map<string, float3> *emission_probe_attributes = nullptr;
 
 float3 emission_probe_input(ShaderNode *node, const char *name)

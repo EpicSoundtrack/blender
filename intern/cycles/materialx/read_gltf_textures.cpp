@@ -1392,8 +1392,7 @@ bool read_vector3_gltf_shader(const pxr::UsdShadeShader &source,
       /* NG_gltf_normalmap_vector3_1_0's 'scale' is the place2d
        * texture scale (scale = 1 / scale, already applied by
        * read_gltf_texture_texcoord); its <normalmap> has the NodeDef's unit
-       * scale. Passing it on as the normal-map scale applied it twice
-       *). */
+       * scale. Passing it on as the normal-map scale applied it twice. */
       (void)normalmap_scale;
       graph->nodes.push_back(std::move(image));
     }

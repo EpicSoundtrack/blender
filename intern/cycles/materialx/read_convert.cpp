@@ -98,7 +98,7 @@ bool read_frame_time_float_shader(const pxr::UsdShadeShader &source,
     std::unordered_set<string> active_fps_shaders;
     std::unordered_map<string, string> emitted_fps_shaders;
     std::unordered_map<string, string> emitted_fps_color4_shaders;
-    /* 'fps' is a finite literal XOR a connected float (batch 9). */
+    /* 'fps' is a finite literal XOR a connected float. */
     if (!fps || fps.GetTypeName() != pxr::SdfValueTypeNames->Float ||
         !core_read_float_operand(source,
                                  nodedef,

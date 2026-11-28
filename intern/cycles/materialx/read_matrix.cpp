@@ -19,8 +19,8 @@ namespace {
  * and the determinant branch of the float chain. The matrix family's
  * LOWERING stays in graph.cpp for now: its validate/creation branches and
  * lower()'s runtime matrix passes share one recursive fold surface that the
- * current registry hooks cannot carry (measured by this lane; see the
- * handback). The shared fold and operand-reader services
+ * current registry hooks cannot carry (measured at the split; see the
+ * verification records). The shared fold and operand-reader services
  * (fold_full16_matrix44_input, the runtime-select consumer, the matrix
  * conditional-operand readers) also stay in usdshade_reader.cpp -- the
  * staying matrix-conditional chain branches call them there -- and are

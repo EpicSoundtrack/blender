@@ -690,7 +690,7 @@ TEST(materialx_usdshade_reader, usd_uv_texture_v22_literal_st_survives_default_u
 /* Companion fail-closed test: Cycles has one extension per image, so an asymmetric
  * wrapS/wrapT (clamp with the default periodic wrapT) has no exact Cycles equivalent
  * and must be rejected with a clear diagnostic without mutating the caller's graph.
- * Symmetric periodic/clamp/mirror lower (batch 16; see
+ * Symmetric periodic/clamp/mirror lower (see
  * usd_uv_texture_wrap_modes_connected_scale_and_empty_file). */
 TEST(materialx_usdshade_reader, rejects_usd_uv_texture_non_default_wrap_mode_without_mutating_graph)
 {

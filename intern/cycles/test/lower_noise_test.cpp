@@ -975,7 +975,7 @@ TEST(materialx_graph, lowers_worleynoise_distance_subset_with_literal_coordinate
     for (MaterialXWorleyNode *voronoi : voronoi_nodes) {
       EXPECT_EQ(voronoi->get_dimensions(), test.dimensions) << test.id;
       EXPECT_FLOAT_EQ(voronoi->get_randomness(), 0.625f) << test.id;
-      /* b7x L0/L1: an unlinked Vector is LINK_TEXTURE_GENERATED, so
+      /* An unlinked Vector is LINK_TEXTURE_GENERATED, so
        * ShaderGraph::default_inputs() would replace a set_vector() literal by
        * the default geometry. The literal must arrive through a link. */
       EXPECT_TRUE(voronoi->input("Vector")->flags() & SocketType::LINK_TEXTURE_GENERATED);

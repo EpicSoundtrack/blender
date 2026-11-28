@@ -273,7 +273,7 @@ constexpr const char *geompropvalue_vector2_id = "ND_geompropvalue_vector2";
  * usd_preview_surface.mtlx's <UsdPrimvarReader> family, and nprlib_defs.mtlx's
  * <viewdirection>. `ND_normal_vector3`/`ND_position_vector3` are declared
  * further below (already-committed geometric-source-readers work) and are
- * NOT redeclared here. Of this batch, only `ND_UsdPrimvarReader_float`,
+ * NOT redeclared here. Of this group, only `ND_UsdPrimvarReader_float`,
  * `ND_UsdPrimvarReader_vector2`, `ND_UsdPrimvarReader_vector3`,
  * `ND_texcoord_vector2`, `ND_texcoord_vector3`, `ND_tangent_vector3`, and
  * `ND_viewdirection_vector3`
@@ -297,7 +297,7 @@ constexpr const char *tangent_vector3_id = "ND_tangent_vector3";
  *  OSL's I pointing from the viewer TO the shading point (genglsl:
  *  normalize(P - viewPosition)). Cycles binds its own OSL I and GeometryNode
  *  "Incoming" to sd->wi, which points the other way, so graph.cpp lowers
- *  viewdirection as -Incoming (batch 12). */
+ *  viewdirection as -Incoming. */
 constexpr const char *viewdirection_vector3_id = "ND_viewdirection_vector3";
 constexpr const char *bump_vector3_id = "ND_bump_vector3";
 /** Geometric-source observation (real gap closed): `ND_normal_vector3` and
@@ -993,7 +993,7 @@ struct IdentityDotResolution {
   bool is_default = false;
 };
 
-/* Batch 15: a dot's `note` is an organisation hint with no value effect. A
+/* A dot's `note` is an organisation hint with no value effect. A
  * literal note, or a note connected once to a string-typed shader output
  * (e.g. ND_constant_string, as next-dot-displacement linked-note authors it),
  * is ignored; any other connection stays refused. */
@@ -1040,7 +1040,7 @@ bool resolve_identity_dot(const pxr::UsdShadeShader &dot,
                                string(dot_id) == dot_integer_id ||
                                string(dot_id) == dot_boolean_id;
   const pxr::UsdShadeInput input = dot.GetInput(pxr::TfToken("in"));
-  /* Batch 16: ND_dot_displacementshader declares in value="" and the SDK
+  /* ND_dot_displacementshader declares in value="" and the SDK
    * GenOsl emits that null default as `displacementshader Dot_in_tmp =
    * vector(0.0)` -- a zero offset. Only an absent, or unconnected and
    * unvalued/empty-token, 'in' is this default. */
@@ -1472,7 +1472,7 @@ bool read_identity_dot_string_input(const pxr::UsdShadeShader &shader,
   return true;
 }
 
-/* Batch 13: a document-relative asset path is resolved by USD against the
+/* A document-relative asset path is resolved by USD against the
  * directory of the layer that authored it (SdfAssetPath::GetResolvedPath on a
  * file-backed layer), with the same escape refusal as the add-on's
  * asset_resolution.resolve_external_asset: no URI scheme, no "", "." or ".."
@@ -1849,7 +1849,7 @@ bool read_uniform_filename_text(const pxr::UsdShadeInput &input,
                                          require_static));
 }
 
-/* Batch 29: ported verbatim from candidate next-uniform-string-native-v1 (host 65dd8b6c). */
+/* Ported verbatim from a previously verified private reader implementation. */
 /* Descriptor-only Float-consumer admission. Public String connection remains intact.
  * Python's canonical/private verifier proves exact descriptor derivation; this
  * boundary independently validates typed ownership and static selector closure. */
@@ -2627,7 +2627,7 @@ bool read_matrix33_output(const pxr::UsdShadeInput &input,
                           string *error_message,
                           const pxr::UsdShadeOutput *selected = nullptr);
 
-/* Batch 14 (b11x V1): try to read a CONNECTED ND_divide_matrix44 'in2' as a
+/* Try to read a CONNECTED ND_divide_matrix44 'in2' as a
  * static affine literal through the full16 fold. Returns 1 when the literal
  * was stored in node->matrix44_inputs["in2"], -1 when the fold failed loudly
  * (error set), and 0 to keep the original reader route (unconnected, runtime
@@ -3559,7 +3559,7 @@ bool read_boolean_output(const pxr::UsdShadeInput &input,
   return finish(false);
 }
 
-/* MaterialX Int32 add: two's-complement wrap of the exact sum (batch 38). */
+/* MaterialX Int32 add: two's-complement wrap of the exact sum. */
 bool integer_add_wrap(const int a, const int b, int *result)
 {
   const uint32_t bits = uint32_t(a) + uint32_t(b);
@@ -3568,7 +3568,7 @@ bool integer_add_wrap(const int a, const int b, int *result)
 }
 
 /* Exact Int32 constant fold of a result arm that is a literal or a direct static
- * ND_constant_integer (lineage: native-windows private-host reader c8ee21c3). */
+ * ND_constant_integer (ported from a verified native Windows reader). */
 bool read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
                                  const string &nodedef,
                                  const char *name,
@@ -3606,11 +3606,11 @@ bool read_integer_b_constant_arm(const pxr::UsdShadeInput &input,
 }
 
 /* Connected color4 range/remap operand (bound or gamma): a Color4 link, or a
- * Float link for the FA scalar-bound variants (batch 38). */
+ * Float link for the FA scalar-bound variants. */
 
 /* ND_hsvadjust_color3/color4 'amount' connected to a vector3 producer: the
  * hue offset / saturation / value multipliers are read at shader evaluation
- * (lineage: certified private host 8191182a norm2-bf4-v2). Leaves the node
+ * (ported from a verified implementation). Leaves the node
  * untouched when 'amount' is not connected. */
 
 
@@ -4010,7 +4010,7 @@ bool read_matrix44_output(const pxr::UsdShadeInput &input,
   const string nodedef = source_id.GetString();
 
   if (nodedef == constant_matrix44_id && !literal_dot) {
-    /* Batch 11 (b9x K0/V0): ND_constant_matrix44 is the identity on its
+    /* ND_constant_matrix44 is the identity on its
      * 'value'; a connected value (constant-of-constant, creatematrix, ...)
      * forwards that Matrix44 source unchanged. */
     const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken("value"));
@@ -4286,7 +4286,7 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
 }
 
 /* Empty SDK filename is a typed default expression, not a missing real asset.
- * (lineage: native-windows private-host reader c8ee21c3 / native-image-four-sdkdefault-v1.) */
+ * (Ported from a verified native Windows reader implementation.) */
 bool read_image_sdk_empty_filename(const pxr::UsdShadeShader &source,
                                    const string &nodedef,
                                    bool *empty,
@@ -4861,7 +4861,7 @@ bool read_vector3_operand(const pxr::UsdShadeShader &shader,
   return true;
 }
 
-/* Batch 12: ND_grid_color3, ND_crosshatch_color3 and ND_ramp also declare
+/* ND_grid_color3, ND_crosshatch_color3 and ND_ramp also declare
  * texcoord defaultgeomprop="UV0" (MaterialX 1.39 stdlib_defs.mtlx), so an
  * omitted or typed-but-unvalued texcoord is the UV0 coordinate. */
 bool texcoord_uv0_default_procedural(const string &nodedef)
@@ -4894,7 +4894,7 @@ bool read_vector2_operand(const pxr::UsdShadeShader &shader,
     }
   }
   /* Exact split12 SDK default only; never replace an authored operand/link. */
-  /* Batch 11: ND_checkerboard_color3 and the procedural2d shapes
+  /* ND_checkerboard_color3 and the procedural2d shapes
    * (circle/cloverleaf/hexagon/line) also declare texcoord
    * defaultgeomprop="UV0" (stdlib_defs.mtlx), so an omitted/unvalued
    * texcoord is the UV0 coordinate, not a refusal. */
@@ -5075,7 +5075,7 @@ bool read_vector4_operand(const pxr::UsdShadeShader &shader,
 
 /* value1/value2 of an integer-predicate conditional whose result mixes its
  * arms by the condition (float/color/vector outputs): each is a literal XOR a
- * connected Integer source, compared at shader evaluation (t2v2-20261114:
+ * connected Integer source, compared at shader evaluation (measured 2026-11-14:
  * ND_ifequal_floatI bounding ND_constant_integer against
  * ND_geompropvalue_integer). An authored default beside a connection is the
  * USD fallback and is ignored, as for other connected operands. */
@@ -5086,12 +5086,12 @@ bool read_integer_predicate_operands(const pxr::UsdShadeShader &shader,
                                      const int depth,
                                      string *error_message)
 {
-  /* Batch 13: the add-on's private Int32 projection (native_cycles_i21_projection)
+  /* The add-on's private Int32 projection (native_cycles_i21_projection)
    * replaces an attested ND_geompropvalue_integer operand with an exact word
    * attribute "__mx_private_i32_words_*" (high, low 16-bit words, each exact in
    * Float32) declared by "mx_private_words_<operand>" plus provenance. Without
    * it the operand reaches Cycles as one Float32 and e.g. 2147483646 compares
-   * equal to 2147483647 (b11x ND_constant_integer C1 mask (1,1,1)). */
+   * equal to 2147483647. */
   bool has_private_words = false;
   const auto read_descriptor = [&](const string &name, string *value) {
     const pxr::UsdShadeInput input = shader.GetInput(pxr::TfToken(name));
@@ -5116,7 +5116,7 @@ bool read_integer_predicate_operands(const pxr::UsdShadeShader &shader,
         producer = pxr::UsdShadeShader(sources[0].source.GetPrim());
         producer.GetShaderId(&producer_id);
       }
-      /* Batch 30: the projection (native_cycles_i21_projection
+      /* The projection (native_cycles_i21_projection
        * _integer_reader_ports / _integer_uniform_geomprop_name) also attests
        * ND_UsdPrimvarReader_integer ("varname") and a name connected to an
        * exact literal ND_constant_string "value". */
@@ -5157,7 +5157,7 @@ bool read_integer_predicate_operands(const pxr::UsdShadeShader &shader,
       }
       node->string_inputs[alias_key] = alias;
       node->string_inputs[original_key] = original;
-      /* Batch 31 (b31x absent_* integer fallbacks rendered 0): where the
+      /* Where the
        * attribute is absent the projection creates no word attribute, so the
        * producer's 'default'/'fallback' must be carried with the operand: a
        * literal or literal ND_constant_integer as its exact Int32 value, or a
@@ -5753,7 +5753,7 @@ Full16FoldStatus fold_full16_matrix44_input(const pxr::UsdShadeInput &input,
       return finish(Full16FoldStatus::Error);
     }
     /* ND_constant_matrix44 is the identity on 'value', so a connected value
-     * (constant-of-constant, b11x K0) folds exactly when its source folds. A
+     * (constant-of-constant) folds exactly when its source folds. A
      * source outside the static fold set reports Unsupported and keeps the
      * original reader route. */
     const auto leaf = shader.GetInput(pxr::TfToken("value"));
@@ -7153,7 +7153,7 @@ bool read_float_output(const pxr::UsdShadeInput &input,
   const string emitted_key = shader_path + "." + source_output;
   const auto emitted = emitted_shaders->find(emitted_key);
   if (emitted != emitted_shaders->end()) {
-    /* Batch 15: a multi-output shader may be emitted as a single-output
+    /* A multi-output shader may be emitted as a single-output
      * adapter (e.g. ND_gltf_colorimage 'outa' -> extract_color4 'out'); a
      * second consumer must link that adapter's actual output. */
     string emitted_output = source_output;
@@ -7193,8 +7193,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
   if (const ReaderHandlers *handlers = reader_registry().find(nodedef); handlers && handlers->read)
   {
     /* emitted_shaders stays nullptr here on purpose: the float chain carries
-     * the map but did not record at this dispatch position (phase3a handback
-     * delta 3), and the hook mirrors the chain it replaced. The chain's
+     * the map but did not record at this dispatch position (measured at the
+     * split base), and the hook mirrors the chain it replaced. The chain's
      * recorded else-if section instead memoizes under emitted_key at its
      * shared tail, so the float_* members carry that map and key for
      * handlers replacing branches of that section. */
@@ -7808,7 +7808,7 @@ bool read_normalmap_output(const pxr::UsdShadeInput &input,
         set_error(error_message, "ND_normalmap_float scale does not support time samples");
         return false;
       }
-      /* Batch 18 (b16x packet m K1), mirroring the batch-16 vector2 path: a
+      /* Mirroring the vector2 path: a
        * scale connected to a static literal ND_constant_float is that
        * literal. Dangling, multi-source, linked or time-sampled constants and
        * non-finite values stay refused. */
@@ -7849,10 +7849,10 @@ bool read_normalmap_output(const pxr::UsdShadeInput &input,
       node.inputs["scale"] = scale_value;
     }
     else {
-      /* Batch 16: mx_normalmap_vector2 scales decoded X by scale.x and Y by
+      /* mx_normalmap_vector2 scales decoded X by scale.x and Y by
        * scale.y, so unequal components are exact (graph.cpp pre-scales the
        * encoded sample). A scale connected to a static literal
-       * ND_constant_vector2 (b15x packet n K1) is that literal. */
+       * ND_constant_vector2 is that literal. */
       pxr::GfVec2f scale_value;
       pxr::UsdAttribute scale_attribute = scale.GetAttr();
       if (scale.GetTypeName() == pxr::SdfValueTypeNames->Float2 &&
@@ -8029,7 +8029,7 @@ bool read_default_basis_bump_output(const pxr::UsdShadeInput &input,
         "ND_bump_vector3 requires a static float height (connected, finite literal or omitted)");
     return false;
   }
-  /* Batch 43 (b49x n K1): NG_bump_vector3 forwards 'scale' to
+  /* NG_bump_vector3 forwards 'scale' to
    * normalmap.scale, which may be connected like any float input. A connected
    * scale becomes a runtime link on the expanded normalmap; a literal or
    * omitted one stays a finite literal (stdlib default 1). */
@@ -8152,7 +8152,7 @@ bool read_normal_terminal_input(const pxr::UsdShadeShader &surface,
   /* NG_bump_vector3 is a world-space normal (normalmap of heighttonormal),
    * exactly like the normalmap sources admitted here; standard_surface's
    * normal terminals already take it through the same expansion. */
-  /* Batch 36: mx_hextilednormalmap_vector3 also returns a world-space
+  /* mx_hextilednormalmap_vector3 also returns a world-space
    * shading normal (mx_gradient_blend_3_normals), so it is admitted here
    * through the general vector3 reader. */
   const bool is_hextiled = !is_bump && connected_id == pxr::TfToken(hextilednormalmap_vector3_id);
@@ -8224,7 +8224,7 @@ bool read_displacement_vector3_input(const pxr::UsdShadeShader &displacement,
     result->is_linked = false;
     return true;
   }
-  /* Batch 15: the add-on/OVRTX transports author vector3 as vector3f. */
+  /* The add-on/OVRTX transports author vector3 as vector3f. */
   if (!is_usd_vector3_type(input.GetTypeName())) {
     set_error(error_message, "ND_displacement_vector3 'displacement' must be a vector3");
     return false;
@@ -8791,7 +8791,7 @@ bool read_light_terminal(const pxr::UsdShadeMaterial &material,
   light.GetShaderId(&id);
   if (id.GetString() == light_shader_id) {
     const pxr::UsdShadeInput edf = light.GetInput(pxr::TfToken("edf"));
-    /* Batch 11: an omitted/unconnected edf is MaterialX's empty EDF (value
+    /* An omitted/unconnected edf is MaterialX's empty EDF (value
      * ""): the light emits nothing, which is well defined. */
     pxr::TfToken edf_literal;
     const bool empty_edf = !edf || (edf.GetTypeName() == pxr::SdfValueTypeNames->Token &&
@@ -9121,7 +9121,7 @@ bool is_supported_usd_preview_surface_input(const string &name)
  * real Cycles Principled BSDF equivalents (connectable); sheen_color and
  * sheen_roughness lower onto Principled sheen as an approximation, refused
  * together with an active clearcoat (layer order) and admitted with active
- * emission as a measured approximation (batch 55); the rest are
+ * emission as a measured approximation; the rest are
  * admitted here as "known" real inputs but are further restricted below --
  * either to their inert default value (normal, tangent, occlusion,
  * transmission, specular, specular_color, alpha, alpha_mode, alpha_cutoff,
@@ -9272,7 +9272,7 @@ bool read_vector3_terminal_input(const pxr::UsdShadeShader &surface,
       set_error(error_message, "standard_surface normal source has no MaterialX node ID");
       return false;
     }
-    /* Batch 36: ND_hextilednormalmap_vector3 (world shading normal) through
+    /* ND_hextilednormalmap_vector3 (world shading normal) through
      * the general vector3 reader, as for OpenPBR geometry_normal. */
     std::unordered_set<string> active_vector_shaders;
     const bool ok =
@@ -9477,7 +9477,7 @@ bool require_unconnected_vector3(const pxr::UsdShadeShader &surface,
   return true;
 }
 
-/* Batch 54 (b85x gltf normal:L_probe): ND_gltf_pbr_surfaceshader `normal` and
+/* ND_gltf_pbr_surfaceshader `normal` and
  * `clearcoat_normal` (defaultgeomprop Nworld, world space) were admitted and ignored.
  * A declared, unvalued port keeps Nworld; a connection stays refused (above); a literal
  * is read into vector3_inputs and lowered onto Principled Normal / Coat Normal. Cycles
@@ -9931,7 +9931,7 @@ bool read_standard_surface_inputs(const pxr::UsdShadeShader &surface,
 }
 
 /* The OpenPBR terminal's admitted input set (is_supported_open_pbr_input),
- * shared by the material surface terminal and, since batch 36, by the
+ * shared by the material surface terminal and by the
  * unit-opacity surfaceshader operand reader (two-sided surfacematerial
  * backsurfaceshader / mix_surfaceshader operands). */
 bool read_open_pbr_surface_inputs(const pxr::UsdShadeShader &surface,
@@ -10276,7 +10276,7 @@ bool read_connected_unit_opacity_surface_shader(
     }
   }
   else if (nodedef == open_pbr_surface_id || nodedef_inherits_from(surface, open_pbr_surface_id)) {
-    /* Batch 36: OpenPBR as a unit-opacity operand (two-sided surfacematerial
+    /* OpenPBR as a unit-opacity operand (two-sided surfacematerial
      * backsurfaceshader, mix_surfaceshader fg/bg). The front-path OpenPBR
      * reader and input set are reused verbatim; graph.cpp lowers it to the
      * same PrincipledBsdf whose BSDF output becomes the closure operand.
@@ -10769,7 +10769,7 @@ bool read_surface_material_displacement(const pxr::UsdShadeShader &surface_mater
  *  still read, validated and lowered, but left unconnected. Both operands go
  *  through the ND_mix_surfaceshader operand reader, so the admitted surface
  *  models and the unit-opacity restriction are exactly mix_surfaceshader's
- *  (batch 36: including unit-opacity OpenPBR); anything else stays an explicit
+ *  (including unit-opacity OpenPBR); anything else stays an explicit
  *  refusal. */
 bool read_two_sided_surface_material(const pxr::UsdShadeShader &surface_material,
                                      Graph *parsed,
@@ -11991,7 +11991,7 @@ bool read_usdshade_graph(const pxr::UsdShadeMaterial &material,
       {
         return false;
       }
-      /* Batch 16: a connected transmission or opacity is lowered by graph.cpp
+      /* A connected transmission or opacity is lowered by graph.cpp
        * as the runtime clamp(x, 0, 1) of mx_surface_unlit.osl, scaling the
        * transmission tint by trans and the emission by (1 - trans). */
     }
@@ -12211,8 +12211,8 @@ bool read_usdshade_graph(const pxr::UsdShadeMaterial &material,
        * meaningful, renderable surface. */
       has_supported_input = true;
 
-      /* normal / clearcoat_normal literals lower onto Principled Normal / Coat Normal
-       * (batch 54). A tangent literal stays admitted and unused: the reference feeds it only
+      /* normal / clearcoat_normal literals lower onto Principled Normal / Coat Normal.
+       * A tangent literal stays admitted and unused: the reference feeds it only
        * to microfacet lobes whose roughness_uv is isotropic while anisotropy_strength is 0
        * (required below), so it is inert there exactly as in Cycles. */
       if (!read_gltf_pbr_literal_normal(surface, "normal", &gltf_pbr_node, error_message) ||

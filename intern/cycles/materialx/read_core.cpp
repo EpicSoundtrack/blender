@@ -416,7 +416,7 @@ bool resolve_vdf_shader(const pxr::UsdShadeConnectableAPI &source,
  *  with no value or the empty token -- the same predicate ND_light's empty
  *  'edf' uses. An unconnected input carrying any other opinion (a non-empty
  *  literal, a non-token type) is not the NodeDef default and fails closed.
- *  Batch 34: the same NodeDef default (value="") applies to every closure-
+ *  The same NodeDef default (value="") applies to every closure-
  *  typed combinator operand -- ND_multiply_vdfF/C 'in1', ND_mix_vdf 'fg'/'bg',
  *  ND_mix_volumeshader 'fg'/'bg', ND_dot_volumeshader 'in'. */
 bool volume_closure_input_is_empty(const pxr::UsdShadeInput &input)
@@ -593,7 +593,7 @@ bool read_vdf_coefficients(const pxr::UsdShadeConnectableAPI &source,
       core_set_error(error_message, matched_id + " requires a weight ('in2') input");
       return false;
     }
-    /* The weight may be a literal or graph-driven (batch 33): scaling Beer-
+    /* The weight may be a literal or graph-driven: scaling Beer-
      * Lambert coefficients is linear in the weight per shading point, so a
      * connected weight is the same exact multiply with its 'in2' socket
      * linked -- the ND_mix_vdf 'mix' precedent. */
@@ -649,7 +649,7 @@ bool read_vdf_coefficients(const pxr::UsdShadeConnectableAPI &source,
         return false;
       }
     }
-    /* Batch 34: an omitted/empty 'in1' is the empty VDF (NodeDef value=""),
+    /* An omitted/empty 'in1' is the empty VDF (NodeDef value=""),
      * so the scaled result is the empty VDF too -- zero coefficients through
      * the same multiply, consistent with ND_add_vdf's empty operand. */
     VdfCoefficients sub;
@@ -769,7 +769,7 @@ bool read_vdf_coefficients(const pxr::UsdShadeConnectableAPI &source,
   }
 
   if (matched_id == mix_vdf_id) {
-    /* Batch 34: an omitted/empty 'fg' or 'bg' is the empty VDF (NodeDef
+    /* An omitted/empty 'fg' or 'bg' is the empty VDF (NodeDef
      * value=""): the lerp is then against zero coefficients. */
     VdfCoefficients a;
     VdfCoefficients b;
@@ -951,7 +951,7 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
           return false;
         }
       }
-      /* Batch 34: an omitted/empty 'in' is the empty volumeshader (NodeDef
+      /* An omitted/empty 'in' is the empty volumeshader (NodeDef
        * value=""); the pass-through then yields the empty closure. */
       return read_volume_terminal_operand(
           dot, "in", dot_volumeshader_id, &expected_type, graph, depth, result, error_message);
@@ -1019,7 +1019,7 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
                                  0,
                                  nullptr))
     {
-      /* Batch 34: an omitted/empty 'fg' or 'bg' is the empty volumeshader
+      /* An omitted/empty 'fg' or 'bg' is the empty volumeshader
        * (NodeDef value=""): zero coefficients and zero emission to lerp. */
       VolumeTerminal a;
       VolumeTerminal b;
@@ -1032,7 +1032,7 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
       }
 
       /* stdlib default mix = 0.0 when omitted. A literal or a connected float
-       * weight (batch 33, the ND_mix_vdf precedent): the coefficient and
+       * weight (the ND_mix_vdf precedent): the coefficient and
        * emission lerps are linear in the weight per shading point, so a
        * graph-driven factor links the same ND_mix_vector3/ND_mix_color3
        * 'mix' sockets. */
@@ -1118,7 +1118,7 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
                                                   nullptr);
     if (matched_combinator) {
       const pxr::UsdShadeInput edf_input = combinator.GetInput(pxr::TfToken("edf"));
-      /* Batch 19: an omitted 'edf' (or the authored empty EDF) is the
+      /* An omitted 'edf' (or the authored empty EDF) is the
        * NodeDef default -- no emission; anything else unconnected is not. */
       if (!volume_closure_input_is_empty(edf_input) && !edf_input.HasConnectedSource()) {
         core_set_error(error_message,
@@ -1167,7 +1167,7 @@ bool resolve_volume_terminal_source(const pxr::UsdShadeConnectableAPI &source,
         }
       }
       const pxr::UsdShadeInput vdf_input = combinator.GetInput(pxr::TfToken("vdf"));
-      /* Batch 19 (b17x packet v contracts D/K): ND_volume's 'vdf' NodeDef
+      /* ND_volume's 'vdf' NodeDef
        * default is value="" -- the empty VDF, a medium with zero absorption,
        * zero scattering (and so no phase function). Leave result->coefficients
        * at its zero default, exactly what the empty <volumematerial/> terminal

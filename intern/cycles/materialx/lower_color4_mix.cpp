@@ -27,7 +27,7 @@ namespace {
  * genuine lerp per channel including the color4 alpha and vector4 W
  * sidecars; inside = in * mask and outside = in * (1 - mask) multiply the
  * value and the color4 alpha sidecar by the same scalar mask. The color4
- * pairs registered here first (the color4-sidecar lane); step 16 registered
+ * pairs registered here first; step 16 registered
  * the remaining mix and inside/outside ids on the same fused bodies, which
  * were already verbatim copies of the god chain's fused branches. */
 constexpr const char *mix_color4_id = "ND_mix_color4";

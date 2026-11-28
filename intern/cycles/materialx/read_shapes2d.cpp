@@ -297,7 +297,7 @@ bool read_tiled_shape_shader(const pxr::UsdShadeShader &source,
       *graph, source.GetPrim().GetName().GetString(), shader_path);
   tiled.nodedef = nodedef;
   /* tiledcircles/tiledhexagons take connected uvtiling, uvoffset, size and
-   * staggered (measured against the certified full-controls hosts). */
+   * staggered (measured against the full-controls reference hosts). */
   const bool connected_controls = nodedef == tiledcircles_color3_id ||
                                   nodedef == tiledhexagons_color3_id;
   const auto single_link = [](const pxr::UsdShadeInput &control) {

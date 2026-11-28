@@ -73,7 +73,7 @@ class CapturePrincipledSVM : public SVMCompiler {
     return words;
   }
 };
-/* Track B7 (batch 24): MaterialX conductor/subsurface/diffuse leaves compile to
+/* MaterialX conductor/subsurface/diffuse leaves compile to
  * NODE_MATERIALX_CLOSURE_BSDF; evaluate whichever closure opcode was captured. */
 template<uint node_feature_mask, ShaderType shader_type>
 static int eval_captured_closure(const uint opcode,
@@ -249,7 +249,7 @@ class materialx_principled_kernel : public testing::Test {
     return node;
   }
 };
-/* Batch 21 (b21x-20261116 q8s: ND_lama_sheen ~41x darker than Conty-Kulla).
+/* Measured: ND_lama_sheen rendered ~41x darker than Conty-Kulla.
  * MaterialX's default sheen mode is Conty-Kulla; Cycles lowers it to its
  * microfiber closure with a remapped roughness. Judge the remap by energy:
  * E_avg = 2 * int E(mu) mu dmu, with E from (a) the MaterialX genglsl
@@ -336,7 +336,7 @@ TEST_F(materialx_principled_kernel, sheen_conty_kulla_lowering_matches_materialx
     EXPECT_GT(ratio, 0.75);
     EXPECT_LT(ratio, 1.15);
   }
-  /* The defect: the b21x lama_sheen roughness passed through unchanged. */
+  /* The defect: the lama_sheen roughness passed through unchanged. */
   EXPECT_LT(microfiber_eavg(0.1369f) / conty_kulla_eavg(0.1369), 0.1);
   /* ND_lama_sheen roughness 0.3 -> LAMA pow(0.9 * 0.3 + 0.1, 2) = 0.1369. */
   {
@@ -1739,13 +1739,13 @@ TEST(materialx_glass_kernel, stock_glass_setup_stays_isotropic)
 }
 
 
-/* Batch 27 (GPU qualification b27x): ND_fractal*_vector2/vector4/color4 V0 contracts,
+/* ND_fractal*_vector2/vector4/color4 V0 contracts,
  * whose lacunarity is linked to a vertex float primvar holding 1.9 everywhere, lost
- * batch-21 parity once Track B4 restored the stock triangle_interpolate. The stock
+ * reference parity once the stock triangle_interpolate was restored. The stock
  * barycentric sum rounds an equal-corner float to a neighbouring value at some (u, v),
  * so lacunarity varied per pixel by an ulp. MaterialX attribute reads must return the
- * corner value exactly (the batch-21 behaviour) and the fractals must then match the
- * batch-21 formulation, i.e. the kernel evaluated with the literal input value. */
+ * corner value exactly (the prior measured behaviour) and the fractals must then match the
+ * prior formulation, i.e. the kernel evaluated with the literal input value. */
 TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_linked_fractal_inputs)
 {
   auto bits = [](float v) { return std::bit_cast<uint>(v); };
@@ -1848,7 +1848,7 @@ TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_lin
     }
   }
   /* The grid must exercise the regression class: some stock reads round, and a
-   * rounded lacunarity changes the fractal (what the GPU lane measured). */
+   * rounded lacunarity changes the fractal (what the GPU runs measured). */
   EXPECT_GT(stock_rounded, 0);
   EXPECT_GT(fractal_changed_by_stock, 0);
 
@@ -1875,14 +1875,14 @@ TEST_F(materialx_principled_kernel, constant_float_primvar_reads_exactly_for_lin
 }
 
 #ifdef WITH_USD
-/* Batch 45 (b59x gc4d: H_alpha1 passed, H_zero and P_component3 failed):
+/* Measured on GPU (H_alpha1 passed, H_zero and P_component3 failed):
  * ND_geomcolor_color4 with its selected color set ABSENT must read the nodedef
  * default (0, 0, 0, 0) -- stdlib_defs.mtlx 1.39.4 -- through the actual
  * reader -> lower() -> AttributeNode::compile -> svm_node_attr_* path, while a
  * PRESENT set passes its stored RGBA through bit-exactly, negative alpha
  * included. Without an explicit fallback the missing-attribute sentinel gives
  * Alpha 1 (svm_node_attr_surface_eval's final NODE_ATTR_OUTPUT_FLOAT_ALPHA
- * branch), which is what the GPU lane measured. Literal and linked
+ * branch), which is what the GPU runs measured. Literal and linked
  * uniform-constant indices both fold to the same reader. */
 TEST_F(materialx_principled_kernel, geomcolor_color4_absent_set_reads_default_present_set_raw_rgba)
 {
@@ -2051,7 +2051,7 @@ TEST_F(materialx_principled_kernel, geomcolor_color4_absent_set_reads_default_pr
   }
 }
 
-/* Batch 46: ND_geompropvalue_color4, ND_geompropvalue_vector4 and
+/* ND_geompropvalue_color4, ND_geompropvalue_vector4 and
  * ND_UsdPrimvarReader_vector4 with NO authored default must read their NodeDef
  * default (0, 0, 0, 0) for an ABSENT primvar -- stdlib_defs.mtlx 1.39.4 and
  * usd_preview_surface.mtlx -- through the actual reader -> lower() ->
@@ -2259,7 +2259,7 @@ TEST_F(materialx_principled_kernel, four_component_reader_absent_primvar_reads_n
   }
 }
 
-/* Batch 47 (b66x-20261121 gs1/gd1): ND_gooch_shade lost its specular term in
+/* ND_gooch_shade lost its specular term in
  * Cycles because the lowering fed GeometryNode "Incoming" (sd->wi, shading
  * point -> viewer) straight into unit_viewdir. MaterialX 1.39.4 NG_gooch_shade
  * (nprlib_ng.mtlx 50-112) reads <viewdirection space="world">, camera ->
@@ -2268,7 +2268,7 @@ TEST_F(materialx_principled_kernel, four_component_reader_absent_primvar_reads_n
  *   specular = specular_intensity * max(dot(-L, R), 0) ^ shininess.
  * Run the actual reader -> validate -> lower -> SVM compiler bytecode through
  * the CPU kernel node functions and compare the color3 output with the
- * analytic value and with the b66x packet references (gs G0-G7, fp32). */
+ * analytic value and with the independent references (G0-G7, fp32). */
 namespace {
 template<typename T> T read_svm_record(const std::vector<uint> &words, size_t *index)
 {
@@ -2333,7 +2333,7 @@ TEST_F(materialx_principled_kernel, gooch_shade_specular_uses_camera_to_surface_
        make_float3(-0.7904598690216583f, -0.1866086743858825f, 0.5833955760118572f),
        make_float3(0.4735826253890991f, 0.1754644364118576f, 0.5717008709907532f)},
   };
-  /* b66x camera forward (camera -> surface), identical for every tile. */
+  /* The reference camera forward (camera -> surface), identical for every tile. */
   const float3 view = make_float3(0.34618861305875415f, 0.573576436351046f, -0.7424038765061041f);
   int specular_active = 0;
   for (const Case &c : cases) {
@@ -2342,7 +2342,7 @@ TEST_F(materialx_principled_kernel, gooch_shade_specular_uses_camera_to_surface_
         c.warm, c.cool, c.specular_intensity, c.shininess, c.light, c.normal, view);
     const GoochTerms flipped = gooch_analytic(
         c.warm, c.cool, c.specular_intensity, c.shininess, c.light, c.normal, -view);
-    /* The analytic transcription reproduces the independent packet reference. */
+    /* The analytic transcription reproduces the independent reference. */
     EXPECT_NEAR(truth.color.x, c.reference.x, 2e-6f);
     EXPECT_NEAR(truth.color.y, c.reference.y, 2e-6f);
     EXPECT_NEAR(truth.color.z, c.reference.z, 2e-6f);
@@ -2534,7 +2534,7 @@ double mx_compensated_response(const double nv,
 }
 }  // namespace
 
-/* Batch 51 item 4 (ND_lama_diffuse energyCompensation): the actual CPU Oren-Nayar
+/* ND_lama_diffuse energyCompensation: the actual CPU Oren-Nayar
  * closure, set up exactly as svm_node_materialx_closure_bsdf does (closure weight =
  * colour, albedo = colour), against the transcribed MaterialX 1.39.4 compensated lobe.
  * Pins two measured facts: (1) single scattering matches the raw-L.V Fujii lobe and the

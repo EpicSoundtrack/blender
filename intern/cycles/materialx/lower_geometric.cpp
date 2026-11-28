@@ -439,7 +439,7 @@ bool validate_geometric(const Node &node, const ValidateContext &ctx)
   if (node.nodedef == geompropvalue_color4_id) {
     /* Re-admitted 2026-09-15 after the render crash was root-caused to
      * lower()'s ND_extract_color4 alpha alias, not to this node -- see
-     * color4_alpha_is_on_lowered_node(). Same clause 274a5d78ee00 removed. */
+     * color4_alpha_is_on_lowered_node(). The same clause was removed then. */
     const auto geomprop = node.string_inputs.find("geomprop");
     const auto output = node.outputs.find("out");
     if (geomprop == node.string_inputs.end() || geomprop->second.empty() ||
@@ -663,7 +663,7 @@ bool lower_create_geometric(const Node &node, const LowerContext &ctx)
      * where it is absent, so
      *   out = A0 + absent * fallback
      * is the attribute value when present and the linked fallback when not.
-     * (The earlier private candidate used a stock AttributeNode "Exists"
+     * (An earlier implementation used a stock AttributeNode "Exists"
      * output; this form keeps stock files unchanged.) */
     const Type type = primary_output_type(node);
     const bool geomprop = node.nodedef == geompropvalue_float_id ||

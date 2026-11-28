@@ -1022,7 +1022,7 @@ TEST(materialx_graph, sheen_bsdf_linked_roughness_gets_conty_kulla_remap_except_
 {
   /* A linked ND_sheen_bsdf roughness in Conty-Kulla mode (explicit or the
    * default) reaches the microfiber closure through the graph form of the
-   * batch-21 remap: max(r, 0.005) -> ln -> clamp(0.0859 * x + 0.7019). Both
+   * measured remap: max(r, 0.005) -> ln -> clamp(0.0859 * x + 0.7019). Both
    * BSDF- and surfaceshader-typed sheen outputs (two lowering paths) are
    * covered. mode="zeltner" IS microfiber: its link stays direct. */
   struct Case {
