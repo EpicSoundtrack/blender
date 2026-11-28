@@ -23,6 +23,7 @@ set(SRC
   lower_conditionals_predicate.cpp
   lower_extract.cpp
   lower_geometric.cpp
+  lower_logic.cpp
   lower_noise.cpp
   lower_ramps.cpp
   lower_shapes2d.cpp
