@@ -605,11 +605,11 @@ bool lower_connect_textures(const Node &node, const LowerContext &ctx)
       graph->connect(image_node->output("Alpha"), w->input("Value1"));
     }
     if (node.nodedef == tiledimage_float_id) {
-      ShaderNode *separate = ctx.require_lowered(node.name, node);
-      if (separate == nullptr) {
+      ShaderNode *float_separate = ctx.require_lowered(node.name, node);
+      if (float_separate == nullptr) {
         return false;
       }
-      graph->connect(image_node->output("Color"), separate->input("Color"));
+      graph->connect(image_node->output("Color"), float_separate->input("Color"));
     }
     if (node.nodedef == tiledimage_vector2_id) {
       ShaderNode *separate = ctx.require_lowered(node.name + ".separate", node);
