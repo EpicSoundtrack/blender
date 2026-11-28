@@ -240,11 +240,11 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
       w_square->set_math_type(NODE_MATH_MULTIPLY);
       VectorMathNode *scaled = graph->create_node<VectorMathNode>();
       scaled->set_math_type(NODE_VECTOR_MATH_SCALE);
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        xyz_length->set_vector1(make_float3(value->second.x, value->second.y, value->second.z));
-        scaled->set_vector1(make_float3(value->second.x, value->second.y, value->second.z));
-        w_square->set_value1(value->second.w);
-        w_square->set_value2(value->second.w);
+      if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end()) {
+        xyz_length->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
+        scaled->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
+        w_square->set_value1(input->second.w);
+        w_square->set_value2(input->second.w);
       }
       MathNode *sum = graph->create_node<MathNode>();
       sum->name = node.name + ".length_squared";
@@ -259,8 +259,8 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
       MathNode *w = graph->create_node<MathNode>();
       w->name = node.name + ".W";
       w->set_math_type(NODE_MATH_DIVIDE);
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        w->set_value1(value->second.w);
+      if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end()) {
+        w->set_value1(input->second.w);
       }
       lowered_nodes.emplace(xyz_length->name, xyz_length);
       lowered_nodes.emplace(xyz_square->name, xyz_square);
@@ -284,8 +284,8 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
         lowered_nodes.emplace(math->name, math);
         return math;
       };
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        first->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
+      if (const auto input = node.vector4_inputs.find("in"); input != node.vector4_inputs.end()) {
+        first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
       }
       for (const char *component : {"X", "Y", "Z", "W"}) {
         const string prefix = string(".") + component;
@@ -293,11 +293,11 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
         MathNode *scaled = create_math(prefix + ".scaled", NODE_MATH_DIVIDE);
         create_math(prefix + ".square", NODE_MATH_MULTIPLY);
         if (component[0] == 'W') {
-          if (const auto value = node.vector4_inputs.find("in");
-              value != node.vector4_inputs.end())
+          if (const auto input = node.vector4_inputs.find("in");
+              input != node.vector4_inputs.end())
           {
-            absolute->set_value1(value->second.w);
-            scaled->set_value1(value->second.w);
+            absolute->set_value1(input->second.w);
+            scaled->set_value1(input->second.w);
           }
         }
       }
@@ -323,19 +323,19 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
         second = graph->create_node<SeparateXYZNode>();
         second->name = node.name + ".second";
         lowered_nodes.emplace(second->name, second);
-        if (const auto value = node.vector4_inputs.find("in2");
-            value != node.vector4_inputs.end())
+        if (const auto input = node.vector4_inputs.find("in2");
+            input != node.vector4_inputs.end())
         {
-          second->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-          xyz->set_vector2(make_float3(value->second.x, value->second.y, value->second.z));
+          second->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
+          xyz->set_vector2(make_float3(input->second.x, input->second.y, input->second.z));
         }
       }
       const char *first_name = unary ? "in" : "in1";
-      if (const auto value = node.vector4_inputs.find(first_name);
-          value != node.vector4_inputs.end())
+      if (const auto input = node.vector4_inputs.find(first_name);
+          input != node.vector4_inputs.end())
       {
-        first->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-        xyz->set_vector1(make_float3(value->second.x, value->second.y, value->second.z));
+        first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
+        xyz->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
       }
       MathNode *xyz_square = graph->create_node<MathNode>();
       xyz_square->name = node.name + ".xyz_square";
@@ -346,22 +346,22 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
         w_delta = graph->create_node<MathNode>();
         w_delta->name = node.name + ".W.delta";
         w_delta->set_math_type(NODE_MATH_SUBTRACT);
-        if (const auto value = node.vector4_inputs.find("in1");
-            value != node.vector4_inputs.end())
+        if (const auto input = node.vector4_inputs.find("in1");
+            input != node.vector4_inputs.end())
         {
-          w_delta->set_value1(value->second.w);
+          w_delta->set_value1(input->second.w);
         }
-        if (const auto value = node.vector4_inputs.find("in2");
-            value != node.vector4_inputs.end())
+        if (const auto input = node.vector4_inputs.find("in2");
+            input != node.vector4_inputs.end())
         {
-          w_delta->set_value2(value->second.w);
+          w_delta->set_value2(input->second.w);
         }
         lowered_nodes.emplace(w_delta->name, w_delta);
       }
-      else if (const auto value = node.vector4_inputs.find("in");
-               value != node.vector4_inputs.end())
+      else if (const auto input = node.vector4_inputs.find("in");
+               input != node.vector4_inputs.end())
       {
-        w_value = value->second.w;
+        w_value = input->second.w;
       }
       MathNode *w_square = graph->create_node<MathNode>();
       w_square->name = node.name + ".W.square";
@@ -388,22 +388,22 @@ bool lower_create_vector(const Node &node, const LowerContext &ctx)
       VectorMathNode *xyz = graph->create_node<VectorMathNode>();
       xyz->name = node.name + ".xyz";
       xyz->set_math_type(NODE_VECTOR_MATH_DOT_PRODUCT);
-      if (const auto value = node.vector4_inputs.find("in1"); value != node.vector4_inputs.end()) {
-        first->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-        xyz->set_vector1(make_float3(value->second.x, value->second.y, value->second.z));
+      if (const auto input = node.vector4_inputs.find("in1"); input != node.vector4_inputs.end()) {
+        first->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
+        xyz->set_vector1(make_float3(input->second.x, input->second.y, input->second.z));
       }
-      if (const auto value = node.vector4_inputs.find("in2"); value != node.vector4_inputs.end()) {
-        second->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-        xyz->set_vector2(make_float3(value->second.x, value->second.y, value->second.z));
+      if (const auto input = node.vector4_inputs.find("in2"); input != node.vector4_inputs.end()) {
+        second->set_vector(make_float3(input->second.x, input->second.y, input->second.z));
+        xyz->set_vector2(make_float3(input->second.x, input->second.y, input->second.z));
       }
       MathNode *w_product = graph->create_node<MathNode>();
       w_product->name = node.name + ".W.product";
       w_product->set_math_type(NODE_MATH_MULTIPLY);
-      if (const auto value = node.vector4_inputs.find("in1"); value != node.vector4_inputs.end()) {
-        w_product->set_value1(value->second.w);
+      if (const auto input = node.vector4_inputs.find("in1"); input != node.vector4_inputs.end()) {
+        w_product->set_value1(input->second.w);
       }
-      if (const auto value = node.vector4_inputs.find("in2"); value != node.vector4_inputs.end()) {
-        w_product->set_value2(value->second.w);
+      if (const auto input = node.vector4_inputs.find("in2"); input != node.vector4_inputs.end()) {
+        w_product->set_value2(input->second.w);
       }
       MathNode *sum = graph->create_node<MathNode>();
       sum->set_math_type(NODE_MATH_ADD);
@@ -597,12 +597,12 @@ bool lower_connect_vector(const Node &node, const LowerContext &ctx)
       }
       ShaderNode *scale = math(".scale");
       ShaderNode *unit_length = math(".unit_length");
-      ShaderNode *length = math("");
+      ShaderNode *magnitude = math("");
       if (stage_missing) {
         return false;
       }
-      graph->connect(scale->output("Value"), length->input("Value1"));
-      graph->connect(unit_length->output("Value"), length->input("Value2"));
+      graph->connect(scale->output("Value"), magnitude->input("Value1"));
+      graph->connect(unit_length->output("Value"), magnitude->input("Value2"));
     }
     else if (node.nodedef == distance_vector4_id) {
       ShaderNode *xyz = lookup(node.name + ".xyz");
