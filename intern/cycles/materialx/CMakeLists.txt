@@ -37,6 +37,7 @@ set(SRC
   lower_math_vector4.cpp
   lower_noise.cpp
   lower_ramps.cpp
+  lower_random.cpp
   lower_shapes2d.cpp
   lower_shapes2d_tiled.cpp
   lower_surface_interop.cpp
@@ -83,6 +84,7 @@ if(WITH_USD)
   read_matrix.cpp
     read_noise.cpp
     read_ramps.cpp
+    read_random.cpp
     read_shapes2d.cpp
     read_registry.cpp
     read_surface_interop.cpp

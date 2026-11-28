@@ -62,6 +62,7 @@ const NodeDefRegistry &nodedef_registry()
     register_math_smoothstep_nodedefs(built);
     register_noise_nodedefs(built);
     register_ramps_nodedefs(built);
+    register_random_nodedefs(built);
     register_shapes2d_nodedefs(built);
     register_shapes2d_tiled_nodedefs(built);
     register_surface_interop_nodedefs(built);

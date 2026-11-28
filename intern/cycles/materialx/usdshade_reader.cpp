@@ -239,11 +239,6 @@ constexpr const char *line_float_id = "ND_line_float";
 /* Real application nodedefs from stdlib_defs.mtlx. Cycles has native scene-time
  * shader outputs for both values, so the reader only authenticates the exact
  * MaterialX signatures and the unused literal fps input on ND_time_float. */
-/* MaterialX stdlib_defs.mtlx declares both randomcolor variants in the
- * procedural3d group; stdlib_ng.mtlx expands them through seeded randomfloat
- * lanes and hsvtorgb, and graph.cpp mirrors that nodegraph. */
-constexpr const char *randomcolor_float_id = "ND_randomcolor_float";
-constexpr const char *randomcolor_integer_id = "ND_randomcolor_integer";
 /* MaterialX stdlib_defs.mtlx declares ND_luminance_color4 in the adjustment group;
  * graph.cpp lowers its real genglsl formula by dotting RGB and preserving alpha. */
 /* MaterialX stdlib_defs.mtlx saturate nodes mix luminance(in) toward in by a
@@ -438,11 +433,6 @@ constexpr const char *invertmatrix_matrix44_id = "ND_invertmatrix_matrix44";
 constexpr const char *transformmatrix_vector2m3_id = "ND_transformmatrix_vector2M3";
 constexpr const char *transformmatrix_vector3_id = "ND_transformmatrix_vector3";
 constexpr const char *transformmatrix_vector4_id = "ND_transformmatrix_vector4";
-/* MaterialX stdlib_defs.mtlx declares these two randomfloat nodes in
- * nodegroup="procedural"; stdlib_ng.mtlx defines them as cellnoise2d over
- * (input, seed), remapped and clamped to min/max. */
-constexpr const char *randomfloat_float_id = "ND_randomfloat_float";
-constexpr const char *randomfloat_integer_id = "ND_randomfloat_integer";
 /* MaterialX stdlib_defs.mtlx declares ND_clamp_color4 with Color4 low/high
  * bounds, the per-channel sibling of the already-supported scalar-bound
  * ND_clamp_color4FA. */
@@ -2316,10 +2306,6 @@ bool collect_reachable_shader_paths(const pxr::UsdShadeConnectableAPI &source,
   return true;
 }
 
-bool is_randomfloat(const string &nodedef)
-{
-  return nodedef == randomfloat_float_id || nodedef == randomfloat_integer_id;
-}
 
 /* The conditionals/switch family reads in read_conditionals.cpp (which
  * carries its own copies of the predicates below that it needs). These
@@ -5481,133 +5467,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (nodedef == randomcolor_float_id || nodedef == randomcolor_integer_id) {
-    const bool integer_input = nodedef == randomcolor_integer_id;
-    if (!shader_inputs_within_signature(source_shader,
-                                        nodedef,
-                                        {"in",
-                                         "huelow",
-                                         "huehigh",
-                                         "saturationlow",
-                                         "saturationhigh",
-                                         "brightnesslow",
-                                         "brightnesshigh",
-                                         "seed"},
-                                        {"out"},
-                                        error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color3f) {
-      set_error(error_message, nodedef + " requires Color3f output 'out'");
-      return finish(false);
-    }
-    Node random;
-    random.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    random.nodedef = nodedef;
-    /* Ranges: literal, link (MapRange To Min/To Max) or stdlib default;
-     * seed: literal, constant-driven or omitted. */
-    for (const auto &[input_name, default_value] : {std::pair{"huelow", 0.0f},
-                                                    std::pair{"huehigh", 1.0f},
-                                                    std::pair{"saturationlow", 0.825f},
-                                                    std::pair{"saturationhigh", 1.0f},
-                                                    std::pair{"brightnesslow", 1.0f},
-                                                    std::pair{"brightnesshigh", 1.0f}})
-    {
-      if (!read_procedural_float_control(source_shader,
-                                         nodedef,
-                                         input_name,
-                                         default_value,
-                                         false,
-                                         graph,
-                                         &random,
-                                         depth + 1,
-                                         error_message))
-      {
-        return finish(false);
-      }
-    }
-    if (!read_uniform_procedural_control(source_shader,
-                                         nodedef,
-                                         "seed",
-                                         pxr::SdfValueTypeNames->Int,
-                                         0,
-                                         &random.int_inputs["seed"],
-                                         error_message))
-    {
-      return finish(false);
-    }
-    const pxr::UsdShadeInput integer_in = source_shader.GetInput(pxr::TfToken("in"));
-    if (integer_input && procedural_control_state(integer_in) == ProceduralControl::Default &&
-        (!integer_in || integer_in.GetTypeName() == pxr::SdfValueTypeNames->Int))
-    {
-      random.inputs["in"] = 0.0f;
-    }
-    else if (integer_input) {
-      const pxr::UsdShadeInput input = source_shader.GetInput(pxr::TfToken("in"));
-      if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Int) {
-        set_error(error_message, nodedef + " requires integer input 'in'");
-        return finish(false);
-      }
-      if (input.HasConnectedSource()) {
-        Link link;
-        std::unordered_set<string> active_integer_shaders;
-        std::unordered_map<string, string> emitted_integer_shaders;
-        if (!read_integer_output(input,
-                                 graph,
-                                 &link,
-                                 &active_integer_shaders,
-                                 &emitted_integer_shaders,
-                                 depth + 1,
-                                 error_message))
-        {
-          return finish(false);
-        }
-        random.links["in"] = link;
-      }
-      else {
-        int value;
-        if (!input.Get(&value)) {
-          set_error(error_message, nodedef + " requires literal or connected integer input 'in'");
-          return finish(false);
-        }
-        random.inputs["in"] = float(value);
-      }
-    }
-    else if (procedural_control_state(integer_in) == ProceduralControl::Default &&
-             (!integer_in || integer_in.GetTypeName() == pxr::SdfValueTypeNames->Float))
-    {
-      random.inputs["in"] = 0.0f;
-    }
-    else {
-      /* read_color_output's emitted_float_shaders (and possibly the color4
-       * map) is an optional nullptr parameter; read_float_output dereferences
-       * both, so a connected float 'in' (randomcolor V0, primvar-driven) took
-       * an access violation here. Fall back to local maps. */
-      std::unordered_map<string, string> local_emitted_float_shaders;
-      std::unordered_map<string, string> local_emitted_color4_shaders;
-      if (!read_float_operand(
-              source_shader,
-              nodedef,
-              "in",
-              graph,
-              &random,
-              active_shaders,
-              emitted_float_shaders ? emitted_float_shaders : &local_emitted_float_shaders,
-              emitted_color4_shaders ? emitted_color4_shaders : &local_emitted_color4_shaders,
-              depth + 1,
-              error_message))
-      {
-        return finish(false);
-      }
-    }
-    random.outputs["out"] = Type::Color3;
-    *result = {random.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(random));
-    return finish(true);
-  }
 
 
   if (is_color_unary_math(nodedef)) {
@@ -8971,108 +8830,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       {
         return finish(false);
       }
-    }
-  }
-  else if (is_randomfloat(nodedef)) {
-    /* in/min/max: literal, link or omitted; seed: literal, constant-driven
-     * or omitted (it is folded into the cell coordinate). */
-    if (!shader_inputs_within_signature(
-            source, nodedef, {"in", "min", "max", "seed"}, {"out"}, error_message) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float)
-    {
-      set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    if (nodedef == randomfloat_float_id) {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-      if (procedural_control_state(input) == ProceduralControl::Default &&
-          (!input || input.GetTypeName() == pxr::SdfValueTypeNames->Float))
-      {
-        node.inputs["in"] = 0.0f;
-      }
-      else if (!read_float_operand(source,
-                                   nodedef,
-                                   "in",
-                                   graph,
-                                   &node,
-                                   active_shaders,
-                                   emitted_shaders,
-                                   emitted_color4_shaders,
-                                   depth + 1,
-                                   error_message))
-      {
-        return finish(false);
-      }
-    }
-    else if (procedural_control_state(source.GetInput(pxr::TfToken("in"))) ==
-                 ProceduralControl::Default &&
-             (!source.GetInput(pxr::TfToken("in")) ||
-              source.GetInput(pxr::TfToken("in")).GetTypeName() == pxr::SdfValueTypeNames->Int))
-    {
-      node.inputs["in"] = 0.0f;
-    }
-    else {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("in"));
-      if (!input || input.GetTypeName() != pxr::SdfValueTypeNames->Int) {
-        set_error(error_message, nodedef + " requires integer input 'in'");
-        return finish(false);
-      }
-      if (input.HasConnectedSource()) {
-        Link input_link;
-        std::unordered_set<string> active_integer_shaders;
-        std::unordered_map<string, string> emitted_integer_shaders;
-        if (!read_integer_output(input,
-                                 graph,
-                                 &input_link,
-                                 &active_integer_shaders,
-                                 &emitted_integer_shaders,
-                                 depth + 1,
-                                 error_message))
-        {
-          return finish(false);
-        }
-        node.links["in"] = input_link;
-      }
-      else {
-        int value;
-        if (!input.Get(&value)) {
-          set_error(error_message, nodedef + " requires literal or connected integer input 'in'");
-          return finish(false);
-        }
-        node.inputs["in"] = float(value);
-      }
-    }
-    for (const auto &[name, default_value] : {std::pair{"min", 0.0f}, std::pair{"max", 1.0f}}) {
-      if (!read_procedural_float_control(
-              source,
-              nodedef,
-              name,
-              default_value,
-              false,
-              graph,
-              &node,
-              depth + 1,
-              error_message,
-              {active_shaders, emitted_shaders, emitted_color4_shaders}))
-      {
-        return finish(false);
-      }
-    }
-    if (node.inputs.contains("min") && node.inputs.contains("max") &&
-        node.inputs.at("min") > node.inputs.at("max"))
-    {
-      set_error(error_message, nodedef + " requires min <= max");
-      return finish(false);
-    }
-    if (!read_uniform_procedural_control(source,
-                                         nodedef,
-                                         "seed",
-                                         pxr::SdfValueTypeNames->Int,
-                                         0,
-                                         &node.int_inputs["seed"],
-                                         error_message))
-    {
-      return finish(false);
     }
   }
   else if (nodedef == facingratio_float_id) {

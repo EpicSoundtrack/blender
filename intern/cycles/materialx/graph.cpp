@@ -309,13 +309,6 @@ constexpr const char *lin_displayp3_to_lin_rec709_color4_id =
  * to Cycles' native SceneTimeNode::Frame; time is MaterialX frame/fps, so it is
  * lowered as a divide fed by the same dynamic Frame output and the literal fps
  * input rather than SceneTimeNode::Seconds (which is the host scene-rate time). */
-/* MaterialX stdlib_defs.mtlx declares ND_randomcolor_float and
- * ND_randomcolor_integer in the procedural3d group. stdlib_ng.mtlx implements
- * them as three seeded randomfloat() lanes remapped to HSV ranges, then
- * hsvtorgb(); randomcolor_integer first converts its integer input to float
- * and reuses the same graph. */
-constexpr const char *randomcolor_float_id = "ND_randomcolor_float";
-constexpr const char *randomcolor_integer_id = "ND_randomcolor_integer";
 constexpr const char *rgbtohsv_color4_id = "ND_rgbtohsv_color4";
 constexpr const char *hsvtorgb_color4_id = "ND_hsvtorgb_color4";
 constexpr const char *remap_vector2_id = "ND_remap_vector2";
@@ -524,16 +517,6 @@ bool is_transformmatrix_vector4(const string &nodedef)
 {
   return nodedef == transformmatrix_vector4_id;
 }
-/* MaterialX stdlib_defs.mtlx declares ND_randomfloat_float and
- * ND_randomfloat_integer in nodegroup="procedural" (not procedural2d/3d).
- * stdlib_ng.mtlx implements them exactly as: build a Vector2 from the input
- * signal and seed (float input first scaled by 4096, integer input converted
- * directly to float), sample cellnoise2d_float, then range-remap/clamp to
- * min/max. Cycles' existing cellnoise lowering is WhiteNoise fed by a floored
- * Vector2 coordinate, so the same nodes plus MapRange reproduce this native
- * lowering subset. */
-constexpr const char *randomfloat_float_id = "ND_randomfloat_float";
-constexpr const char *randomfloat_integer_id = "ND_randomfloat_integer";
 constexpr const char *absval_color4_id = "ND_absval_color4";
 constexpr const char *ceil_color4_id = "ND_ceil_color4";
 constexpr const char *floor_color4_id = "ND_floor_color4";
@@ -2226,10 +2209,6 @@ bool validate_acyclic(const Node &node,
   return true;
 }
 
-bool is_randomfloat(const string &nodedef)
-{
-  return nodedef == randomfloat_float_id || nodedef == randomfloat_integer_id;
-}
 
 
 bool validate(const Graph &source,
@@ -2568,54 +2547,6 @@ bool validate(const Graph &source,
 
 
 
-    if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
-      const Type input_type = node.nodedef == randomcolor_float_id ? Type::Float : Type::Integer;
-      const auto input = node.inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const auto seed = node.int_inputs.find("seed");
-      /* Each range is exactly one of a finite literal or a float link (wired
-       * to MapRange To Min/To Max). */
-      size_t range_links = 0;
-      bool valid_ranges = true;
-      for (const char *name : {"huelow",
-                               "huehigh",
-                               "saturationlow",
-                               "saturationhigh",
-                               "brightnesslow",
-                               "brightnesshigh"})
-      {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if ((literal != node.inputs.end()) == (link != node.links.end())) {
-          valid_ranges = false;
-        }
-        else if (link != node.links.end()) {
-          ++range_links;
-          valid_ranges = valid_ranges && validate_link(link->second, Type::Float, *nodes_by_name);
-        }
-        else {
-          valid_ranges = valid_ranges && std::isfinite(literal->second);
-        }
-      }
-      if ((input == node.inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.inputs.end() && !std::isfinite(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, input_type, *nodes_by_name)) ||
-          output == node.outputs.end() || output->second != Type::Color3 || !valid_ranges ||
-          seed == node.int_inputs.end() ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) + range_links ||
-          node.inputs.size() != (input == node.inputs.end() ? 6 : 7) - range_links ||
-          node.int_inputs.size() != 1 || node.outputs.size() != 1 || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -2627,49 +2558,6 @@ bool validate(const Graph &source,
 
 
 
-    if (is_randomfloat(node.nodedef)) {
-      const auto input = node.inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto minimum = node.inputs.find("min");
-      const auto maximum = node.inputs.find("max");
-      const auto seed = node.int_inputs.find("seed");
-      const auto output = node.outputs.find("out");
-      const Type input_type = node.nodedef == randomfloat_integer_id ? Type::Integer : Type::Float;
-      /* min/max: exactly one of a finite literal or a float link. */
-      const auto minimum_link = node.links.find("min");
-      const auto maximum_link = node.links.find("max");
-      const size_t range_links = size_t(minimum_link != node.links.end()) +
-                                 size_t(maximum_link != node.links.end());
-      const auto valid_range = [&](const auto &literal, const auto &link) {
-        if ((literal != node.inputs.end()) == (link != node.links.end())) {
-          return false;
-        }
-        return link != node.links.end() ?
-                   validate_link(link->second, Type::Float, *nodes_by_name) :
-                   std::isfinite(literal->second);
-      };
-      if ((input == node.inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.inputs.end() && !std::isfinite(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, input_type, *nodes_by_name)) ||
-          !valid_range(minimum, minimum_link) || !valid_range(maximum, maximum_link) ||
-          (minimum != node.inputs.end() && maximum != node.inputs.end() &&
-           minimum->second > maximum->second) ||
-          seed == node.int_inputs.end() || output == node.outputs.end() ||
-          output->second != Type::Float ||
-          node.inputs.size() != (input == node.inputs.end() ? 2 : 3) - range_links ||
-          node.int_inputs.size() != 1 ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) + range_links ||
-          node.outputs.size() != 1 || !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -3523,9 +3411,6 @@ ShaderOutput *lowered_output(const Link &link,
     return lowered->output("Color");
   }
   if (link.type == Type::Float) {
-    if (is_randomfloat(source.nodedef)) {
-      return lowered->output("Result");
-    }
     if (source.nodedef == facingratio_float_id) {
       return lowered->output("Value");
     }
@@ -3554,9 +3439,6 @@ ShaderOutput *lowered_output(const Link &link,
     {
       return lowered->output("Vector");
     }
-  }
-  if (source.nodedef == randomcolor_float_id || source.nodedef == randomcolor_integer_id) {
-    return lowered->output("Color");
   }
   if (link.type == Type::Vector4) {
     /* NOT a procedural-noise family term (those resolve through the
@@ -3983,61 +3865,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
      * MSVC's internal block-nesting limit (C1061); they are otherwise
      * ordinary members of that dispatch and must stay mutually exclusive
      * with every nodedef checked below. */
-    if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
-      MathNode *scale_input = graph->create_node<MathNode>();
-      scale_input->name = node.name + ".input.scale";
-      scale_input->set_math_type(NODE_MATH_MULTIPLY);
-      if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-        scale_input->set_value1(input->second);
-      }
-      scale_input->set_value2(4096.0f);
-      lowered_nodes.emplace(scale_input->name, scale_input);
-
-      const int seed = node.int_inputs.at("seed");
-      for (const auto &[lane, offset, low, high] :
-           {std::tuple{"hue", 413.3f, "huelow", "huehigh"},
-            std::tuple{"saturation", 1522.4f, "saturationlow", "saturationhigh"},
-            std::tuple{"brightness", 1813.8f, "brightnesslow", "brightnesshigh"}})
-      {
-        MathNode *ceil_seed = graph->create_node<MathNode>();
-        ceil_seed->name = node.name + "." + lane + ".seed";
-        ceil_seed->set_math_type(NODE_MATH_CEIL);
-        ceil_seed->set_value1(float(seed) + offset);
-        CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-        combine->name = node.name + "." + lane + ".cell_position";
-        combine->set_z(0.0f);
-        VectorMathNode *floor = graph->create_node<VectorMathNode>();
-        floor->name = node.name + "." + lane + ".floor";
-        floor->set_math_type(NODE_VECTOR_MATH_FLOOR);
-        MaterialXCellNoiseNode *noise = graph->create_node<MaterialXCellNoiseNode>();
-        noise->name = node.name + "." + lane + ".noise";
-        noise->set_dimensions(2);
-        MapRangeNode *range = graph->create_node<MapRangeNode>();
-        range->name = node.name + "." + lane;
-        range->set_range_type(NODE_MAP_RANGE_LINEAR);
-        range->set_clamp(true);
-        range->set_from_min(0.0f);
-        range->set_from_max(1.0f);
-        if (const auto value = node.inputs.find(low); value != node.inputs.end()) {
-          range->set_to_min(value->second);
-        }
-        if (const auto value = node.inputs.find(high); value != node.inputs.end()) {
-          range->set_to_max(value->second);
-        }
-        lowered_nodes.emplace(ceil_seed->name, ceil_seed);
-        lowered_nodes.emplace(combine->name, combine);
-        lowered_nodes.emplace(floor->name, floor);
-        lowered_nodes.emplace(noise->name, noise);
-        lowered_nodes.emplace(range->name, range);
-      }
-
-      CombineColorNode *rgb = graph->create_node<CombineColorNode>();
-      rgb->set_color_type(NODE_COMBSEP_COLOR_HSV);
-      lowered = rgb;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (is_inside_outside(node.nodedef)) {
       const Type value_type = inside_outside_type(node.nodedef);
       const bool outside = is_outside(node.nodedef);
@@ -4121,52 +3948,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
     }
 
 
-    if (is_randomfloat(node.nodedef)) {
-      CombineXYZNode *coordinate = graph->create_node<CombineXYZNode>();
-      coordinate->name = node.name + ".coordinate";
-      MathNode *scale = nullptr;
-      if (node.nodedef == randomfloat_float_id) {
-        scale = graph->create_node<MathNode>();
-        scale->name = node.name + ".scale_input";
-        scale->set_math_type(NODE_MATH_MULTIPLY);
-        scale->set_value2(4096.0f);
-        if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-          scale->set_value1(input->second);
-        }
-      }
-      else if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-        coordinate->set_x(input->second);
-      }
-      coordinate->set_y(float(node.int_inputs.at("seed")));
-      coordinate->set_z(0.0f);
-      VectorMathNode *floor = graph->create_node<VectorMathNode>();
-      floor->name = node.name + ".floor";
-      floor->set_math_type(NODE_VECTOR_MATH_FLOOR);
-      MaterialXCellNoiseNode *noise = graph->create_node<MaterialXCellNoiseNode>();
-      noise->name = node.name + ".cellnoise";
-      noise->set_dimensions(2);
-      /* NG_randomfloat_*: cellnoise2d = exact mx_cell_noise_float. */
-      MapRangeNode *range = graph->create_node<MapRangeNode>();
-      range->name = node.name;
-      range->set_range_type(NODE_MAP_RANGE_LINEAR);
-      range->set_clamp(true);
-      range->set_from_min(0.0f);
-      range->set_from_max(1.0f);
-      if (const auto value = node.inputs.find("min"); value != node.inputs.end()) {
-        range->set_to_min(value->second);
-      }
-      if (const auto value = node.inputs.find("max"); value != node.inputs.end()) {
-        range->set_to_max(value->second);
-      }
-      lowered_nodes.emplace(coordinate->name, coordinate);
-      if (scale) {
-        lowered_nodes.emplace(scale->name, scale);
-      }
-      lowered_nodes.emplace(floor->name, floor);
-      lowered_nodes.emplace(noise->name, noise);
-      lowered_nodes.emplace(node.name, range);
-      continue;
-    }
 
     if (node.nodedef == facingratio_float_id) {
       VectorMathNode *dot = graph->create_node<VectorMathNode>();
@@ -6585,42 +6366,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == randomcolor_float_id || node.nodedef == randomcolor_integer_id) {
-      ShaderNode *scale_input = lowered_nodes.at(node.name + ".input.scale");
-      ShaderNode *rgb = lowered_nodes.at(node.name);
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       scale_input->input("Value1"));
-      }
-      for (const auto &[lane, socket] : {std::pair{"hue", "Red"},
-                                         std::pair{"saturation", "Green"},
-                                         std::pair{"brightness", "Blue"}})
-      {
-        ShaderNode *seed = lowered_nodes.at(node.name + "." + lane + ".seed");
-        ShaderNode *cell_position = lowered_nodes.at(node.name + "." + lane + ".cell_position");
-        ShaderNode *floor = lowered_nodes.at(node.name + "." + lane + ".floor");
-        ShaderNode *noise = lowered_nodes.at(node.name + "." + lane + ".noise");
-        ShaderNode *range = lowered_nodes.at(node.name + "." + lane);
-        graph->connect(scale_input->output("Value"), cell_position->input("X"));
-        graph->connect(seed->output("Value"), cell_position->input("Y"));
-        graph->connect(cell_position->output("Vector"), floor->input("Vector1"));
-        graph->connect(floor->output("Vector"), noise->input("Vector"));
-        graph->connect(noise->output("Value"), range->input("Value"));
-        graph->connect(range->output("Result"), rgb->input(socket));
-        for (const auto &[suffix, range_socket] :
-             {std::pair{"low", "To Min"}, std::pair{"high", "To Max"}})
-        {
-          if (const auto link = node.links.find(string(lane) + suffix); link != node.links.end()) {
-            graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                           range->input(range_socket));
-          }
-        }
-      }
-      continue;
-    }
 
 
 
@@ -6631,37 +6376,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
 
 
-    if (is_randomfloat(node.nodedef)) {
-      ShaderNode *coordinate = lowered_nodes.at(node.name + ".coordinate");
-      ShaderNode *floor = lowered_nodes.at(node.name + ".floor");
-      ShaderNode *noise = lowered_nodes.at(node.name + ".cellnoise");
-      ShaderNode *range = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        ShaderOutput *source = lowered_output(input->second, nodes_by_name, lowered_nodes);
-        if (node.nodedef == randomfloat_float_id) {
-          ShaderNode *scale = lowered_nodes.at(node.name + ".scale_input");
-          graph->connect(source, scale->input("Value1"));
-          graph->connect(scale->output("Value"), coordinate->input("X"));
-        }
-        else {
-          graph->connect(source, coordinate->input("X"));
-        }
-      }
-      else if (node.nodedef == randomfloat_float_id) {
-        graph->connect(lowered_nodes.at(node.name + ".scale_input")->output("Value"),
-                       coordinate->input("X"));
-      }
-      graph->connect(coordinate->output("Vector"), floor->input("Vector1"));
-      graph->connect(floor->output("Vector"), noise->input("Vector"));
-      graph->connect(noise->output("Value"), range->input("Value"));
-      for (const auto &[name, socket] : {std::pair{"min", "To Min"}, std::pair{"max", "To Max"}}) {
-        if (const auto link = node.links.find(name); link != node.links.end()) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         range->input(socket));
-        }
-      }
-      continue;
-    }
 
 
 

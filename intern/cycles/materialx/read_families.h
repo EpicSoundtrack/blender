@@ -29,6 +29,7 @@ void register_geometric_reader_nodedefs(ReaderRegistry &registry);
 void register_gltf_textures_reader_nodedefs(ReaderRegistry &registry);
 void register_noise_reader_nodedefs(ReaderRegistry &registry);
 void register_ramps_reader_nodedefs(ReaderRegistry &registry);
+void register_random_reader_nodedefs(ReaderRegistry &registry);
 void register_shapes2d_reader_nodedefs(ReaderRegistry &registry);
 void register_surface_interop_reader_nodedefs(ReaderRegistry &registry);
 void register_surface_models_reader_nodedefs(ReaderRegistry &registry);
