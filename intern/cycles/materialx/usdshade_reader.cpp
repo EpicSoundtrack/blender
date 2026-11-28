@@ -499,34 +499,21 @@ constexpr const char *constant_matrix33_id = "ND_constant_matrix33";
 constexpr const char *constant_matrix44_id = "ND_constant_matrix44";
 /* Determinant nodes are scalar-valued and graph.cpp lowers exact literal
  * matrix inputs to a native ValueNode, with Matrix44 held to the affine subset. */
-constexpr const char *determinant_matrix33_id = "ND_determinant_matrix33";
 constexpr const char *determinant_matrix44_id = "ND_determinant_matrix44";
 /* Literal Matrix33 arithmetic is read only for finite literal operands in the
  * native Transform-backed matrix subset. */
-constexpr const char *add_matrix33_id = "ND_add_matrix33";
-constexpr const char *add_matrix33fa_id = "ND_add_matrix33FA";
 constexpr const char *add_matrix44_id = "ND_add_matrix44";
 constexpr const char *add_matrix44fa_id = "ND_add_matrix44FA";
-constexpr const char *subtract_matrix33_id = "ND_subtract_matrix33";
-constexpr const char *subtract_matrix33fa_id = "ND_subtract_matrix33FA";
 constexpr const char *subtract_matrix44_id = "ND_subtract_matrix44";
 constexpr const char *subtract_matrix44fa_id = "ND_subtract_matrix44FA";
-constexpr const char *multiply_matrix33_id = "ND_multiply_matrix33";
 constexpr const char *multiply_matrix44_id = "ND_multiply_matrix44";
-constexpr const char *divide_matrix33_id = "ND_divide_matrix33";
 constexpr const char *divide_matrix44_id = "ND_divide_matrix44";
-constexpr const char *transpose_matrix33_id = "ND_transpose_matrix33";
 constexpr const char *transpose_matrix44_id = "ND_transpose_matrix44";
-constexpr const char *invertmatrix_matrix33_id = "ND_invertmatrix_matrix33";
 constexpr const char *invertmatrix_matrix44_id = "ND_invertmatrix_matrix44";
 /* Literal matrix constructors/transforms, admitted only for finite literal
  * operands inside the native affine Matrix44 boundary. */
-constexpr const char *creatematrix_vector3_matrix33_id = "ND_creatematrix_vector3_matrix33";
-constexpr const char *creatematrix_vector3_matrix44_id = "ND_creatematrix_vector3_matrix44";
-constexpr const char *creatematrix_vector4_matrix44_id = "ND_creatematrix_vector4_matrix44";
 constexpr const char *transformmatrix_vector2m3_id = "ND_transformmatrix_vector2M3";
 constexpr const char *transformmatrix_vector3_id = "ND_transformmatrix_vector3";
-constexpr const char *transformmatrix_vector3m4_id = "ND_transformmatrix_vector3M4";
 constexpr const char *transformmatrix_vector4_id = "ND_transformmatrix_vector4";
 /* MaterialX stdlib_defs.mtlx declares these two randomfloat nodes in
  * nodegroup="procedural"; stdlib_ng.mtlx defines them as cellnoise2d over
@@ -552,9 +539,6 @@ constexpr const char *separate4_color4_id = "ND_separate4_color4";
 /* MaterialX stdlib_defs.mtlx declares the non-color-role Vector4 channel
  * constructors/separator below; genosl/genglsl implementations assemble and
  * extract exactly {x,y,z,w}. Cycles carries them as XYZ plus a W sidecar. */
-constexpr const char *combine2_vector4vf_id = "ND_combine2_vector4VF";
-constexpr const char *combine2_vector4vv_id = "ND_combine2_vector4VV";
-constexpr const char *combine4_vector4_id = "ND_combine4_vector4";
 constexpr const char *separate4_vector4_id = "ND_separate4_vector4";
 /* MaterialX stdlib_defs.mtlx Vector4 MATH siblings: component-wise add,
  * subtract, multiply, divide, min, max, modulo, and power, plus vector/scalar
@@ -606,10 +590,6 @@ constexpr const char *clamp_vector4fa_id = "ND_clamp_vector4FA";
 /* MaterialX stdlib_defs.mtlx declares Vector4 normalize/magnitude/distance/dotproduct
  * in nodegroup="math"; genglsl/genosl stdlib implementations are direct
  * normalize/length/distance/dot sourcecode over all four components. */
-constexpr const char *normalize_vector4_id = "ND_normalize_vector4";
-constexpr const char *magnitude_vector4_id = "ND_magnitude_vector4";
-constexpr const char *distance_vector4_id = "ND_distance_vector4";
-constexpr const char *dotproduct_vector4_id = "ND_dotproduct_vector4";
 /* MaterialX stdlib_defs.mtlx declares ND_convert_color3_color4 as a
  * color3-to-color4 adapter; stdlib_ng.mtlx's NG_convert_color3_color4
  * separates the source RGB and combines it with literal alpha 1.0. */
@@ -648,10 +628,8 @@ constexpr const char *convert_vector3_vector2_id = "ND_convert_vector3_vector2";
  * (UsdTransform2d in shaderDefs.usda).  Its MaterialX implementation is a
  * place2d node with texcoord=in, scale=scale, rotate=rotation,
  * offset=translation, and the implicit SRT operation order. */
-constexpr const char *usd_transform2d_id = "ND_UsdTransform2d";
 constexpr const char *usd_transform2d_shader_id = "UsdTransform2d";
 constexpr const char *place2d_vector2_id = "ND_place2d_vector2";
-constexpr const char *rotate2d_vector2_id = "ND_rotate2d_vector2";
 constexpr const char *extract_vector2_id = "ND_extract_vector2";
 constexpr const char *separate2_vector2_id = "ND_separate2_vector2";
 /* Retained ramps-family id: ND_ramp is still named by
@@ -671,10 +649,8 @@ constexpr const char *splittb_vector3_id = "ND_splittb_vector3";
 constexpr const char *splitlr_vector4_id = "ND_splitlr_vector4";
 constexpr const char *splittb_vector4_id = "ND_splittb_vector4";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
-constexpr const char *rotate3d_vector3_id = "ND_rotate3d_vector3";
 constexpr const char *extract_vector3_id = "ND_extract_vector3";
 constexpr const char *separate3_vector3_id = "ND_separate3_vector3";
-constexpr const char *normalize_vector3_id = "ND_normalize_vector3";
 constexpr const char *absval_vector3_id = "ND_absval_vector3";
 constexpr const char *floor_vector3_id = "ND_floor_vector3";
 constexpr const char *ceil_vector3_id = "ND_ceil_vector3";
@@ -698,14 +674,7 @@ constexpr const char *safepower_vector3_fa_id = "ND_safepower_vector3FA";
 constexpr const char *invert_vector3_id = "ND_invert_vector3";
 constexpr const char *invert_vector3_fa_id = "ND_invert_vector3FA";
 constexpr const char *crossproduct_vector3_id = "ND_crossproduct_vector3";
-constexpr const char *magnitude_vector3_id = "ND_magnitude_vector3";
 constexpr const char *dotproduct_vector3_id = "ND_dotproduct_vector3";
-constexpr const char *distance_vector3_id = "ND_distance_vector3";
-constexpr const char *reflect_vector3_id = "ND_reflect_vector3";
-constexpr const char *refract_vector3_id = "ND_refract_vector3";
-constexpr const char *magnitude_vector2_id = "ND_magnitude_vector2";
-constexpr const char *dotproduct_vector2_id = "ND_dotproduct_vector2";
-constexpr const char *distance_vector2_id = "ND_distance_vector2";
 constexpr const char *multiply_vector2_fa_id = "ND_multiply_vector2FA";
 constexpr const char *add_vector2_fa_id = "ND_add_vector2FA";
 constexpr const char *subtract_vector2_fa_id = "ND_subtract_vector2FA";
@@ -719,9 +688,6 @@ constexpr const char *smoothstep_vector3_id = "ND_smoothstep_vector3";
 constexpr const char *smoothstep_vector3_fa_id = "ND_smoothstep_vector3FA";
 constexpr const char *smoothstep_vector4_id = "ND_smoothstep_vector4";
 constexpr const char *smoothstep_vector4_fa_id = "ND_smoothstep_vector4FA";
-constexpr const char *transformpoint_vector3_id = "ND_transformpoint_vector3";
-constexpr const char *transformvector_vector3_id = "ND_transformvector_vector3";
-constexpr const char *transformnormal_vector3_id = "ND_transformnormal_vector3";
 /* Real MaterialX 1.39 nodedefs (pbrlib/pbrlib_defs.mtlx, lines ~381-404) --
  * see graph.cpp's matching declaration comment for the full reference
  * implementation citation (pbrlib/genosl/mx_roughness_anisotropy.osl and
@@ -23864,6 +23830,30 @@ bool core_connected_shader(const pxr::UsdShadeInput &input,
 {
   return connected_shader(
       input, expected_id, shader, error_message, expected_output_name, literal_attribute);
+}
+
+bool core_read_matrix33_output(const pxr::UsdShadeInput &input,
+                               Graph *graph,
+                               Link *result,
+                               std::unordered_set<string> *active_shaders,
+                               std::unordered_map<string, string> *emitted_shaders,
+                               const int depth,
+                               string *error_message)
+{
+  return read_matrix33_output(
+      input, graph, result, active_shaders, emitted_shaders, depth, error_message);
+}
+
+bool core_read_matrix44_output(const pxr::UsdShadeInput &input,
+                               Graph *graph,
+                               Link *result,
+                               std::unordered_set<string> *active_shaders,
+                               std::unordered_map<string, string> *emitted_shaders,
+                               const int depth,
+                               string *error_message)
+{
+  return read_matrix44_output(
+      input, graph, result, active_shaders, emitted_shaders, depth, error_message);
 }
 
 bool core_read_matrix33_conditional_operand(const pxr::UsdShadeShader &shader,

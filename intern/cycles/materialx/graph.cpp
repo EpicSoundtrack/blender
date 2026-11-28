@@ -398,8 +398,6 @@ constexpr const char *convert_boolean_vector4_id = "ND_convert_boolean_vector4";
 constexpr const char *convert_integer_vector4_id = "ND_convert_integer_vector4";
 constexpr const char *convert_vector4_color3_id = "ND_convert_vector4_color3";
 constexpr const char *convert_vector2_vector3_id = "ND_convert_vector2_vector3";
-constexpr const char *combine3_color3_id = "ND_combine3_color3";
-constexpr const char *separate3_color3_id = "ND_separate3_color3";
 constexpr const char *constant_float_id = "ND_constant_float";
 constexpr const char *constant_color3_id = "ND_constant_color3";
 constexpr const char *add_color3_id = "ND_add_color3";
@@ -439,16 +437,11 @@ constexpr const char *geompropvalue_vector4_id = "ND_geompropvalue_vector4";
 constexpr const char *constant_vector2_id = "ND_constant_vector2";
 constexpr const char *invert_vector2_id = "ND_invert_vector2";
 constexpr const char *invert_vector2_fa_id = "ND_invert_vector2FA";
-constexpr const char *combine2_vector2_id = "ND_combine2_vector2";
 constexpr const char *convert_vector3_vector2_id = "ND_convert_vector3_vector2";
-constexpr const char *place2d_vector2_id = "ND_place2d_vector2";
 /* USD's MaterialX library declares ND_UsdTransform2d in the math group as a
  * direct wrapper around place2d: in * scale * rotate + translation, with
  * origin pivot and SRT operation order. */
-constexpr const char *usd_transform2d_id = "ND_UsdTransform2d";
-constexpr const char *rotate2d_vector2_id = "ND_rotate2d_vector2";
 constexpr const char *extract_vector2_id = "ND_extract_vector2";
-constexpr const char *separate2_vector2_id = "ND_separate2_vector2";
 /* Retained ramps-family ids: the color4/vector4 ramplr/ramptb ids, ND_ramp,
  * ND_ramp_gradient and the ramp4 ids below are still referenced by the shared
  * color4/vector4 literal-admission checks in validate() (through
@@ -800,7 +793,6 @@ constexpr const char *normalmap_vector2_id = "ND_normalmap_vector2";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
 constexpr const char *rotate3d_vector3_id = "ND_rotate3d_vector3";
 constexpr const char *extract_vector3_id = "ND_extract_vector3";
-constexpr const char *separate3_vector3_id = "ND_separate3_vector3";
 constexpr const char *invert_vector3_id = "ND_invert_vector3";
 constexpr const char *invert_vector3_fa_id = "ND_invert_vector3FA";
 constexpr const char *smoothstep_vector2_id = "ND_smoothstep_vector2";
@@ -913,9 +905,6 @@ constexpr const char *safepower_vector2_id = "ND_safepower_vector2";
 constexpr const char *safepower_vector2_fa_id = "ND_safepower_vector2FA";
 constexpr const char *safepower_vector3_id = "ND_safepower_vector3";
 constexpr const char *safepower_vector3_fa_id = "ND_safepower_vector3FA";
-constexpr const char *transformpoint_vector3_id = "ND_transformpoint_vector3";
-constexpr const char *transformvector_vector3_id = "ND_transformvector_vector3";
-constexpr const char *transformnormal_vector3_id = "ND_transformnormal_vector3";
 constexpr const char *open_pbr_surface_id = "ND_open_pbr_surface_surfaceshader";
 constexpr const char *surface_unlit_id = "ND_surface_unlit";
 /** Real semantic lowerer for USD's own preview surface terminal, verified

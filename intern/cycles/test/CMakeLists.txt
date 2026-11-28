@@ -40,12 +40,14 @@ set(SRC
   lower_color4_test.cpp
   lower_color4_adapters_test.cpp
   lower_color4_composite_test.cpp
+  lower_combine_separate_test.cpp
   lower_noise_test.cpp
   lower_ramps_test.cpp
   lower_shapes2d_test.cpp
   lower_switch_test.cpp
   lower_textures_test.cpp
   lower_triplanar_test.cpp
+  lower_vector_test.cpp
   materialx_graph_test.cpp
   materialx_principled_kernel_test.cpp
   nodedef_registry_test.cpp
@@ -84,12 +86,15 @@ if(WITH_USD AND WITH_MATERIALX)
     read_color4_test.cpp
     read_conditionals_test.cpp
     read_geometric_test.cpp
+    read_matrix_test.cpp
     read_noise_test.cpp
     read_ramps_test.cpp
     read_shapes2d_test.cpp
     read_registry_test.cpp
     read_textures_test.cpp
     read_triplanar_test.cpp
+    read_vector_test.cpp
+    read_vector_adapters_test.cpp
   )
   list(APPEND LIB bf::dependencies::optional::usd bf::dependencies::optional::python)
   # Retained fixtures live next to the test source; locate them without absolute paths.

@@ -378,6 +378,20 @@ bool core_read_vector4_output(const pxr::UsdShadeInput &input,
                               std::unordered_map<string, string> *emitted_shaders,
                               int depth,
                               string *error_message);
+bool core_read_matrix33_output(const pxr::UsdShadeInput &input,
+                               Graph *graph,
+                               Link *result,
+                               std::unordered_set<string> *active_shaders,
+                               std::unordered_map<string, string> *emitted_shaders,
+                               int depth,
+                               string *error_message);
+bool core_read_matrix44_output(const pxr::UsdShadeInput &input,
+                               Graph *graph,
+                               Link *result,
+                               std::unordered_set<string> *active_shaders,
+                               std::unordered_map<string, string> *emitted_shaders,
+                               int depth,
+                               string *error_message);
 /* Vector/matrix family shared services (the definitions stay in
  * usdshade_reader.cpp: the staying matrix-conditional chain branches, the
  * matrix fold surface and the surface-interop rewrites still call them
