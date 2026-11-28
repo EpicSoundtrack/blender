@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <initializer_list>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -42,6 +43,16 @@ struct ReadContext {
    * for the chains that do not carry one at this dispatch position (today
    * only the float and color3 chains do). */
   std::unordered_map<string, string> *emitted_color4_shaders;
+  /* The float chain's emitted-node memo and the exact key its recorded
+   * else-if section memoizes results under at its shared tail (shader path
+   * plus "." plus the consumed output name). Wired only by the float chain's
+   * dispatch hook; nullptr elsewhere. A handler replacing a branch of that
+   * recorded section must emplace its produced node under this key on
+   * success, exactly as the section tail it replaces did. Distinct from
+   * `emitted_shaders`, which stays nullptr at the float hook because the
+   * chain did not record at the dispatch position itself. */
+  std::unordered_map<string, string> *float_emitted_shaders = nullptr;
+  const string *float_emitted_key = nullptr;
 };
 
 struct ReaderHandlers {
@@ -108,6 +119,30 @@ bool core_read_non_color_file_colorspace(const pxr::UsdShadeInput &file,
                                          const string &input_name,
                                          string *colorspace,
                                          string *error_message);
+bool core_connected_shader(const pxr::UsdShadeInput &input,
+                           const char *expected_id,
+                           pxr::UsdShadeShader *shader,
+                           string *error_message);
+bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,
+                                     std::initializer_list<const char *> expected_inputs,
+                                     std::initializer_list<const char *> expected_outputs,
+                                     string *error_message);
+bool core_read_uniform_integer_selector(const pxr::UsdShadeInput &input,
+                                        const string &consumer_nodedef,
+                                        const char *input_name,
+                                        int *value,
+                                        string *error_message);
+bool core_read_constant_color4_output(const pxr::UsdShadeShader &source,
+                                      pxr::GfVec4f *value,
+                                      string *error_message);
+bool core_read_vector2_operand(const pxr::UsdShadeShader &shader,
+                               const string &nodedef,
+                               const char *input_name,
+                               Graph *graph,
+                               Node *node,
+                               std::unordered_set<string> *active_shaders,
+                               int depth,
+                               string *error_message);
 bool core_read_float_operand(const pxr::UsdShadeShader &shader,
                              const string &nodedef,
                              const char *input_name,

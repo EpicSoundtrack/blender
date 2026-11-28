@@ -527,50 +527,27 @@ constexpr const char *usd_transform2d_id = "ND_UsdTransform2d";
 constexpr const char *rotate2d_vector2_id = "ND_rotate2d_vector2";
 constexpr const char *extract_vector2_id = "ND_extract_vector2";
 constexpr const char *separate2_vector2_id = "ND_separate2_vector2";
-constexpr const char *ramplr_color3_id = "ND_ramplr_color3";
-constexpr const char *ramptb_color3_id = "ND_ramptb_color3";
+/* Retained ramps-family ids: the color4/vector4 ramplr/ramptb ids, ND_ramp,
+ * ND_ramp_gradient and the ramp4 ids below are still referenced by the shared
+ * color4/vector4 literal-admission checks in validate() (through
+ * is_color4_ramp / is_color4_ramp4 / is_vector4_ramp / is_vector_ramp4);
+ * everything else about the family lives in lower_ramps.cpp. */
 constexpr const char *ramplr_color4_id = "ND_ramplr_color4";
 constexpr const char *ramptb_color4_id = "ND_ramptb_color4";
-constexpr const char *ramplr_float_id = "ND_ramplr_float";
-constexpr const char *ramptb_float_id = "ND_ramptb_float";
-/* MaterialX stdlib_defs.mtlx ND_ramp is a ten-control-point Color4 ramp over a
- * selected scalar projection of texcoord. The native lowering below is scoped
- * to literal texcoord/type/interval/color controls, folding the exact
- * stdlib_ng.mtlx graph into a Color4 constant without approximating arbitrary
- * interval positions through Cycles' evenly-sampled RGBRampNode. */
 constexpr const char *ramp_id = "ND_ramp";
-/* MaterialX stdlib_defs.mtlx declares ND_ramp_gradient as the Color4 helper
- * used by ND_ramp. Its stdlib_ng.mtlx graph is exactly collapsible when all
- * scalar/color controls are literal: choose previous color outside the active
- * interval/final interval, otherwise mix color1/color2 with linear/smooth/step
- * interpolation. */
 constexpr const char *ramp_gradient_id = "ND_ramp_gradient";
-/* MaterialX stdlib_defs.mtlx declares the vector-valued ramplr/ramptb and
- * splitlr/splittb siblings in the same procedural2d family as the existing
- * float/color3/color4 forms (see lines 589-646 and 727-792 in the vendored
- * stdlib_defs.mtlx). stdlib_ng.mtlx implements the ramps as componentwise
- * mix over clamped texcoord.x/y, and the splits as the same value selection
- * with a center threshold; Cycles' MixVectorNode plus the existing coordinate
- * clamp/greater-than pattern is an exact lowering for vector2/vector3. */
-constexpr const char *ramplr_vector2_id = "ND_ramplr_vector2";
-constexpr const char *ramptb_vector2_id = "ND_ramptb_vector2";
-constexpr const char *ramplr_vector3_id = "ND_ramplr_vector3";
-constexpr const char *ramptb_vector3_id = "ND_ramptb_vector3";
 constexpr const char *ramplr_vector4_id = "ND_ramplr_vector4";
 constexpr const char *ramptb_vector4_id = "ND_ramptb_vector4";
-/* MaterialX stdlib_defs.mtlx declares ramp4 float/color/vector siblings in the
- * procedural2d group (lines 653-700 in the vendored 1.39 library), and
- * stdlib_ng.mtlx NG_ramp4_* implements the exact bilinear graph: clamp
- * texcoord, extract s/t, mix top and bottom rows by s, then mix those results
- * by t. Cycles' Math/Mix/MixVector nodes and vector min/max clamp represent
- * this exactly; Color4/Vector4 carry their fourth component through the same
- * sidecar scalar graph used elsewhere in this file. */
-constexpr const char *ramp4_float_id = "ND_ramp4_float";
-constexpr const char *ramp4_color3_id = "ND_ramp4_color3";
 constexpr const char *ramp4_color4_id = "ND_ramp4_color4";
 constexpr const char *ramp4_vector2_id = "ND_ramp4_vector2";
 constexpr const char *ramp4_vector3_id = "ND_ramp4_vector3";
 constexpr const char *ramp4_vector4_id = "ND_ramp4_vector4";
+/* MaterialX stdlib_defs.mtlx declares the splitlr/splittb siblings in the
+ * same procedural2d family as the float/color3/color4 ramps (see lines
+ * 589-646 and 727-792 in the vendored stdlib_defs.mtlx). stdlib_ng.mtlx
+ * implements the splits as a value selection with a center threshold;
+ * Cycles' MixVectorNode plus the existing coordinate greater-than pattern is
+ * an exact lowering for vector2/vector3. */
 constexpr const char *splitlr_float_id = "ND_splitlr_float";
 constexpr const char *splittb_float_id = "ND_splittb_float";
 constexpr const char *splitlr_color3_id = "ND_splitlr_color3";
@@ -5460,98 +5437,6 @@ bool finite_value(const float4 &value)
          std::isfinite(value.w);
 }
 
-float smoothstep_scalar(const float low, const float high, const float value)
-{
-  const float t = clamp((value - low) / (high - low), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
-float4 ramp_gradient_literal_value(const Node &node)
-{
-  const float x = node.inputs.at("x");
-  const float interval1 = node.inputs.at("interval1");
-  const float interval2 = node.inputs.at("interval2");
-  const int interpolation = node.int_inputs.at("interpolation");
-  const int interval_num = node.int_inputs.at("interval_num");
-  const int num_intervals = node.int_inputs.at("num_intervals");
-  const float4 previous = node.float4_inputs.at("prev_color");
-  const float4 color1 = node.float4_inputs.at("color1");
-  const float4 color2 = node.float4_inputs.at("color2");
-
-  /* Batch 11: exact NG_ramp_gradient (MaterialX 1.39 stdlib_ng.mtlx, checked
-   * against the 1.39.4 genglsl/genmdl output) for ANY interval order and any
-   * integer interpolation:
-   *   ifgreatereq(interval_num, num_intervals) -> prev_color
-   *   ifgreater(x, interval1) false            -> prev_color
-   *   switch_color4I(which=interpolation): <1 mix (linear), 1 mix (smooth),
-   *     2 step, >=3 the unconnected in4..in10 default (0,0,0,0)
-   *   linear factor  = remap(clamp(x, i1, i2), i1, i2, 0, 1) with clamp =
-   *     min(max(x, lo), hi) (MDL math::clamp / GLSL); for i1 > i2 this is
-   *     (i2 - i1) / (i2 - i1) = 1, for i1 == i2 it is 0/0 = NaN
-   *   smooth factor  = mx_smoothstep_float: x >= i2 -> 1, x <= i1 -> 0
-   *   step           = i2 > x ? color1 : color2
-   * The NaN branch (linear, i1 == i2, x > i1) is returned as NaN so validate()
-   * refuses it instead of inventing a color. */
-  if (interval_num >= num_intervals || !(x > interval1)) {
-    return previous;
-  }
-  if (interpolation >= 3) {
-    return zero_float4();
-  }
-  if (interpolation == 2) {
-    return interval2 > x ? color1 : color2;
-  }
-  float factor;
-  if (interpolation == 1) {
-    factor = x >= interval2 ? 1.0f :
-             x <= interval1 ? 0.0f :
-                              smoothstep_scalar(interval1, interval2, x);
-  }
-  else {
-    const float clamped = min(max(x, interval1), interval2);
-    factor = (clamped - interval1) / (interval2 - interval1);
-  }
-  return color1 * (1.0f - factor) + color2 * factor;
-}
-
-float ramp_literal_factor(const Node &node)
-{
-  const float2 texcoord = node.vector2_inputs.at("texcoord");
-  const float x = texcoord.x - 0.5f;
-  const float y = texcoord.y - 0.5f;
-  switch (node.int_inputs.at("type")) {
-    case 1:
-      return std::atan2(x, y) / 6.28319f + 0.5f;
-    case 2:
-      return std::sqrt((x * 1.414f) * (x * 1.414f) + (y * 1.414f) * (y * 1.414f));
-    case 3:
-      return 2.0f * max(std::fabs(x), std::fabs(y));
-    default:
-      return texcoord.x;
-  }
-}
-
-float4 ramp_literal_value(const Node &node)
-{
-  float4 value = node.float4_inputs.at("color1");
-  const float x = ramp_literal_factor(node);
-  for (int interval = 1; interval <= 9; interval++) {
-    Node gradient;
-    gradient.inputs["x"] = x;
-    gradient.inputs["interval1"] = node.inputs.at("interval" + std::to_string(interval));
-    gradient.inputs["interval2"] = node.inputs.at("interval" + std::to_string(interval + 1));
-    gradient.int_inputs["interpolation"] = node.int_inputs.at("interpolation");
-    gradient.int_inputs["interval_num"] = interval;
-    gradient.int_inputs["num_intervals"] = node.int_inputs.at("num_intervals");
-    gradient.float4_inputs["prev_color"] = value;
-    gradient.float4_inputs["color1"] = node.float4_inputs.at("color" + std::to_string(interval));
-    gradient.float4_inputs["color2"] = node.float4_inputs.at("color" +
-                                                             std::to_string(interval + 1));
-    value = ramp_gradient_literal_value(gradient);
-  }
-  return value;
-}
-
 /* Batch 11: ND_hextiledimage_color3/_color4, a math-node expansion of
  * MaterialX 1.39 genglsl mx_hextiledimage.glsl + lib/mx_hextile.glsl
  * (Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022) in the same
@@ -6033,343 +5918,6 @@ ShaderNode *add_hextiledimage_lowering_nodes(
   return last;
 }
 
-/* ND_ramp with a connected texcoord (batch 10): an exact math-node expansion
- * of stdlib_ng.mtlx NG_ramp / NG_ramp_gradient with the literal type,
- * interpolation, num_intervals, intervals and colors folded in:
- *   x = ramp_type_selector(texcoord)            (standard/radial/circular/box)
- *   per active interval k (interval_num < num_intervals):
- *     linear: t = remap(clamp(x, i1, i2), i1, i2, 0, 1) = (clamp - i1) / (i2 - i1)
- *     smooth: t = mx_smoothstep_float(x, i1, i2) = s*s*(3 - 2s), s = clamp((x-i1)/(i2-i1))
- *     grad  = mix(c1, c2, t) = c1*(1-t) + c2*t ; step: grad = i2 > x ? c1 : c2
- *     value = x > i1 ? grad : value
- * Two-way selects with a 0/1 gate g are a*g + b*(1-g), exact for finite a, b.
- * Inactive gradients (interval_num >= num_intervals) return prev_color and
- * are omitted. The texcoord socket is wired in the connect pass. */
-ShaderNode *add_dynamic_ramp_lowering_nodes(
-    const Node &node, ShaderGraph *graph, std::unordered_map<string, ShaderNode *> &lowered_nodes)
-{
-  int counter = 0;
-  const auto math = [&](const NodeMathType type,
-                        ShaderOutput *a,
-                        const float a_value,
-                        ShaderOutput *b,
-                        const float b_value) -> ShaderOutput * {
-    MathNode *created = graph->create_node<MathNode>();
-    created->name = node.name + ".ramp" + std::to_string(counter++);
-    created->set_math_type(type);
-    created->set_value1(a_value);
-    created->set_value2(b_value);
-    if (a) {
-      graph->connect(a, created->input("Value1"));
-    }
-    if (b) {
-      graph->connect(b, created->input("Value2"));
-    }
-    lowered_nodes.emplace(created->name, created);
-    return created->output("Value");
-  };
-  SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-  separate->name = node.name + ".ramp.texcoord";
-  lowered_nodes.emplace(separate->name, separate);
-  ShaderOutput *u = separate->output("X");
-  ShaderOutput *v = separate->output("Y");
-  ShaderOutput *x = u;
-  const int type = node.int_inputs.at("type");
-  if (type != 0) {
-    /* subtract_half: texcoord - 0.5 */
-    ShaderOutput *dx = math(NODE_MATH_SUBTRACT, u, 0.0f, nullptr, 0.5f);
-    ShaderOutput *dy = math(NODE_MATH_SUBTRACT, v, 0.0f, nullptr, 0.5f);
-    if (type == 1) {
-      /* radial: atan2(iny = dx, inx = dy) / 6.28319 + 0.5 */
-      ShaderOutput *angle = math(NODE_MATH_ARCTAN2, dx, 0.0f, dy, 0.0f);
-      x = math(NODE_MATH_ADD,
-               math(NODE_MATH_DIVIDE, angle, 0.0f, nullptr, 6.28319f),
-               0.0f,
-               nullptr,
-               0.5f);
-    }
-    else if (type == 2) {
-      /* circular: magnitude((texcoord - 0.5) * 1.414) */
-      ShaderOutput *sx = math(NODE_MATH_MULTIPLY, dx, 0.0f, nullptr, 1.414f);
-      ShaderOutput *sy = math(NODE_MATH_MULTIPLY, dy, 0.0f, nullptr, 1.414f);
-      ShaderOutput *sum = math(NODE_MATH_ADD,
-                               math(NODE_MATH_MULTIPLY, sx, 0.0f, sx, 0.0f),
-                               0.0f,
-                               math(NODE_MATH_MULTIPLY, sy, 0.0f, sy, 0.0f),
-                               0.0f);
-      x = math(NODE_MATH_SQRT, sum, 0.0f, nullptr, 0.0f);
-    }
-    else {
-      /* box: |d|.x > |d|.y ? 2|d|.x : 2|d|.y */
-      ShaderOutput *ax = math(NODE_MATH_ABSOLUTE, dx, 0.0f, nullptr, 0.0f);
-      ShaderOutput *ay = math(NODE_MATH_ABSOLUTE, dy, 0.0f, nullptr, 0.0f);
-      ShaderOutput *gate = math(NODE_MATH_GREATER_THAN, ax, 0.0f, ay, 0.0f);
-      ShaderOutput *x2 = math(NODE_MATH_MULTIPLY, ax, 0.0f, nullptr, 2.0f);
-      ShaderOutput *y2 = math(NODE_MATH_MULTIPLY, ay, 0.0f, nullptr, 2.0f);
-      ShaderOutput *not_gate = math(NODE_MATH_SUBTRACT, nullptr, 1.0f, gate, 0.0f);
-      x = math(NODE_MATH_ADD,
-               math(NODE_MATH_MULTIPLY, x2, 0.0f, gate, 0.0f),
-               0.0f,
-               math(NODE_MATH_MULTIPLY, y2, 0.0f, not_gate, 0.0f),
-               0.0f);
-    }
-  }
-  const auto component = [](const float4 &c, const int channel) {
-    return channel == 0 ? c.x : channel == 1 ? c.y : channel == 2 ? c.z : c.w;
-  };
-  const int interpolation = node.int_inputs.at("interpolation");
-  const int num_intervals = node.int_inputs.at("num_intervals");
-  ShaderOutput *value[4] = {nullptr, nullptr, nullptr, nullptr};
-  float value_literal[4];
-  const float4 color1 = node.float4_inputs.at("color1");
-  for (int channel = 0; channel < 4; channel++) {
-    value_literal[channel] = component(color1, channel);
-  }
-  for (int k = 1; k <= 9 && k < num_intervals; k++) {
-    const float i1 = node.inputs.at("interval" + std::to_string(k));
-    const float i2 = node.inputs.at("interval" + std::to_string(k + 1));
-    const float4 c1 = node.float4_inputs.at("color" + std::to_string(k));
-    const float4 c2 = node.float4_inputs.at("color" + std::to_string(k + 1));
-    /* ifgreater3: x > interval1 */
-    ShaderOutput *active = math(NODE_MATH_GREATER_THAN, x, 0.0f, nullptr, i1);
-    ShaderOutput *inactive = math(NODE_MATH_SUBTRACT, nullptr, 1.0f, active, 0.0f);
-    ShaderOutput *t = nullptr;
-    ShaderOutput *not_t = nullptr;
-    if (interpolation == 2) {
-      /* step_ifgreater: interval2 > x ? color1 : color2 */
-      t = math(NODE_MATH_GREATER_THAN, nullptr, i2, x, 0.0f);
-    }
-    else if (interpolation == 1) {
-      ShaderOutput *s0 = math(NODE_MATH_DIVIDE,
-                              math(NODE_MATH_SUBTRACT, x, 0.0f, nullptr, i1),
-                              0.0f,
-                              nullptr,
-                              i2 - i1);
-      ShaderOutput *s = math(NODE_MATH_MINIMUM,
-                             math(NODE_MATH_MAXIMUM, s0, 0.0f, nullptr, 0.0f),
-                             0.0f,
-                             nullptr,
-                             1.0f);
-      ShaderOutput *three_minus = math(NODE_MATH_SUBTRACT,
-                                       nullptr,
-                                       3.0f,
-                                       math(NODE_MATH_MULTIPLY, nullptr, 2.0f, s, 0.0f),
-                                       0.0f);
-      t = math(
-          NODE_MATH_MULTIPLY, math(NODE_MATH_MULTIPLY, s, 0.0f, s, 0.0f), 0.0f, three_minus, 0.0f);
-    }
-    else {
-      ShaderOutput *clamped = math(
-          NODE_MATH_MINIMUM, math(NODE_MATH_MAXIMUM, x, 0.0f, nullptr, i1), 0.0f, nullptr, i2);
-      t = math(NODE_MATH_DIVIDE,
-               math(NODE_MATH_SUBTRACT, clamped, 0.0f, nullptr, i1),
-               0.0f,
-               nullptr,
-               i2 - i1);
-    }
-    not_t = math(NODE_MATH_SUBTRACT, nullptr, 1.0f, t, 0.0f);
-    for (int channel = 0; channel < 4; channel++) {
-      ShaderOutput *gradient;
-      if (interpolation == 2) {
-        /* t is the 0/1 gate (interval2 > x) selecting color1. */
-        gradient = math(NODE_MATH_ADD,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c1, channel), t, 0.0f),
-                        0.0f,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c2, channel), not_t, 0.0f),
-                        0.0f);
-      }
-      else {
-        /* mix3: mix(bg = color1, fg = color2, t) = color1 * (1 - t) + color2 * t */
-        gradient = math(NODE_MATH_ADD,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c1, channel), not_t, 0.0f),
-                        0.0f,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c2, channel), t, 0.0f),
-                        0.0f);
-      }
-      ShaderOutput *previous = value[channel];
-      value[channel] = math(
-          NODE_MATH_ADD,
-          math(NODE_MATH_MULTIPLY, gradient, 0.0f, active, 0.0f),
-          0.0f,
-          math(NODE_MATH_MULTIPLY, previous, value_literal[channel], inactive, 0.0f),
-          0.0f);
-    }
-  }
-  CombineColorNode *color = graph->create_node<CombineColorNode>();
-  color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-  color->set_r(value_literal[0]);
-  color->set_g(value_literal[1]);
-  color->set_b(value_literal[2]);
-  static const char *channels[] = {"Red", "Green", "Blue"};
-  for (int channel = 0; channel < 3; channel++) {
-    if (value[channel]) {
-      graph->connect(value[channel], color->input(channels[channel]));
-    }
-  }
-  /* Alpha: a pass-through ADD (+0) so ".Alpha" always exposes "Value". */
-  MathNode *alpha = graph->create_node<MathNode>();
-  alpha->name = node.name + ".Alpha";
-  alpha->set_math_type(NODE_MATH_ADD);
-  alpha->set_value1(value_literal[3]);
-  alpha->set_value2(0.0f);
-  if (value[3]) {
-    graph->connect(value[3], alpha->input("Value1"));
-  }
-  lowered_nodes.emplace(alpha->name, alpha);
-  return color;
-}
-
-/* ND_ramp_gradient with a connected x (batch 12): an exact math-node
- * expansion of stdlib_ng.mtlx NG_ramp_gradient with the literal controls
- * folded (same operation order as ramp_gradient_literal_value):
- *   interval_num >= num_intervals -> prev_color (x unused)
- *   active = x > interval1 ; out = grad * active + prev_color * (1 - active)
- *   interpolation >= 3: grad = (0,0,0,0) (unconnected switch inputs)
- *   step (2):   grad = interval2 > x ? color1 : color2
- *   smooth (1): t = s*s*(3-2s), s = clamp((x-i1)/(i2-i1), 0, 1) for i1 < i2;
- *               for i1 >= i2 every active x is >= i2, so t = 1
- *   linear (0): t = (min(max(x, i1), i2) - i1) / (i2 - i1) for i1 < i2;
- *               for i1 > i2 the clamp is i2, so t = 1 (i1 == i2 is refused)
- *   grad = color1 * (1 - t) + color2 * t
- * Two-way selects with a 0/1 gate g are a*g + b*(1-g), exact for finite a, b.
- * The x link is wired into "<node>.ramp_gradient.x" in the connect pass. */
-ShaderNode *add_dynamic_ramp_gradient_lowering_nodes(
-    const Node &node, ShaderGraph *graph, std::unordered_map<string, ShaderNode *> &lowered_nodes)
-{
-  int counter = 0;
-  const auto math = [&](const NodeMathType type,
-                        ShaderOutput *a,
-                        const float a_value,
-                        ShaderOutput *b,
-                        const float b_value) -> ShaderOutput * {
-    MathNode *created = graph->create_node<MathNode>();
-    created->name = node.name + ".ramp_gradient" + std::to_string(counter++);
-    created->set_math_type(type);
-    created->set_value1(a_value);
-    created->set_value2(b_value);
-    if (a) {
-      graph->connect(a, created->input("Value1"));
-    }
-    if (b) {
-      graph->connect(b, created->input("Value2"));
-    }
-    lowered_nodes.emplace(created->name, created);
-    return created->output("Value");
-  };
-  MathNode *x_node = graph->create_node<MathNode>();
-  x_node->name = node.name + ".ramp_gradient.x";
-  x_node->set_math_type(NODE_MATH_ADD);
-  x_node->set_value1(0.0f);
-  x_node->set_value2(0.0f);
-  lowered_nodes.emplace(x_node->name, x_node);
-  ShaderOutput *x = x_node->output("Value");
-  const auto component = [](const float4 &c, const int channel) {
-    return channel == 0 ? c.x : channel == 1 ? c.y : channel == 2 ? c.z : c.w;
-  };
-  const float i1 = node.inputs.at("interval1");
-  const float i2 = node.inputs.at("interval2");
-  const int interpolation = node.int_inputs.at("interpolation");
-  const float4 previous = node.float4_inputs.at("prev_color");
-  const float4 c1 = node.float4_inputs.at("color1");
-  const float4 c2 = node.float4_inputs.at("color2");
-  ShaderOutput *value[4] = {nullptr, nullptr, nullptr, nullptr};
-  float value_literal[4];
-  for (int channel = 0; channel < 4; channel++) {
-    value_literal[channel] = component(previous, channel);
-  }
-  if (node.int_inputs.at("interval_num") < node.int_inputs.at("num_intervals")) {
-    ShaderOutput *active = math(NODE_MATH_GREATER_THAN, x, 0.0f, nullptr, i1);
-    ShaderOutput *inactive = math(NODE_MATH_SUBTRACT, nullptr, 1.0f, active, 0.0f);
-    ShaderOutput *t = nullptr;
-    if (interpolation == 2) {
-      /* t is the 0/1 gate (interval2 > x) selecting color1. */
-      t = math(NODE_MATH_GREATER_THAN, nullptr, i2, x, 0.0f);
-    }
-    else if (interpolation == 1 && i1 < i2) {
-      ShaderOutput *s0 = math(NODE_MATH_DIVIDE,
-                              math(NODE_MATH_SUBTRACT, x, 0.0f, nullptr, i1),
-                              0.0f,
-                              nullptr,
-                              i2 - i1);
-      ShaderOutput *s = math(NODE_MATH_MINIMUM,
-                             math(NODE_MATH_MAXIMUM, s0, 0.0f, nullptr, 0.0f),
-                             0.0f,
-                             nullptr,
-                             1.0f);
-      ShaderOutput *three_minus = math(NODE_MATH_SUBTRACT,
-                                       nullptr,
-                                       3.0f,
-                                       math(NODE_MATH_MULTIPLY, nullptr, 2.0f, s, 0.0f),
-                                       0.0f);
-      t = math(
-          NODE_MATH_MULTIPLY, math(NODE_MATH_MULTIPLY, s, 0.0f, s, 0.0f), 0.0f, three_minus, 0.0f);
-    }
-    else if (interpolation == 0 && i1 < i2) {
-      ShaderOutput *clamped = math(
-          NODE_MATH_MINIMUM, math(NODE_MATH_MAXIMUM, x, 0.0f, nullptr, i1), 0.0f, nullptr, i2);
-      t = math(NODE_MATH_DIVIDE,
-               math(NODE_MATH_SUBTRACT, clamped, 0.0f, nullptr, i1),
-               0.0f,
-               nullptr,
-               i2 - i1);
-    }
-    ShaderOutput *not_t = t ? math(NODE_MATH_SUBTRACT, nullptr, 1.0f, t, 0.0f) : nullptr;
-    for (int channel = 0; channel < 4; channel++) {
-      ShaderOutput *gradient = nullptr;
-      float gradient_literal = 0.0f;
-      if (interpolation >= 3) {
-        gradient_literal = 0.0f;
-      }
-      else if (!t) {
-        /* t == 1 for every active x: color2. */
-        gradient_literal = component(c2, channel);
-      }
-      else if (interpolation == 2) {
-        gradient = math(NODE_MATH_ADD,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c1, channel), t, 0.0f),
-                        0.0f,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c2, channel), not_t, 0.0f),
-                        0.0f);
-      }
-      else {
-        gradient = math(NODE_MATH_ADD,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c1, channel), not_t, 0.0f),
-                        0.0f,
-                        math(NODE_MATH_MULTIPLY, nullptr, component(c2, channel), t, 0.0f),
-                        0.0f);
-      }
-      value[channel] = math(
-          NODE_MATH_ADD,
-          math(NODE_MATH_MULTIPLY, gradient, gradient_literal, active, 0.0f),
-          0.0f,
-          math(NODE_MATH_MULTIPLY, nullptr, value_literal[channel], inactive, 0.0f),
-          0.0f);
-    }
-  }
-  CombineColorNode *color = graph->create_node<CombineColorNode>();
-  color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-  color->set_r(value_literal[0]);
-  color->set_g(value_literal[1]);
-  color->set_b(value_literal[2]);
-  static const char *channels[] = {"Red", "Green", "Blue"};
-  for (int channel = 0; channel < 3; channel++) {
-    if (value[channel]) {
-      graph->connect(value[channel], color->input(channels[channel]));
-    }
-  }
-  /* Alpha: a pass-through ADD (+0) so ".Alpha" always exposes "Value". */
-  MathNode *alpha = graph->create_node<MathNode>();
-  alpha->name = node.name + ".Alpha";
-  alpha->set_math_type(NODE_MATH_ADD);
-  alpha->set_value1(value_literal[3]);
-  alpha->set_value2(0.0f);
-  if (value[3]) {
-    graph->connect(value[3], alpha->input("Value1"));
-  }
-  lowered_nodes.emplace(alpha->name, alpha);
-  return color;
-}
-
 /* ND_hextilednormalmap_vector3 with an empty file (batch 12), MaterialX 1.39
  * genglsl mx_hextilednormalmap.glsl: every tile samples the default d, so
  *   nm = 2 * (flip_g ? (d.x, 1 - d.y, d.z) : d) - 1
@@ -6417,44 +5965,14 @@ float3 hextilednormalmap_constant_value(const Node &node)
   return normalize(N - g);
 }
 
-bool is_scalar_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_float_id || nodedef == ramptb_float_id;
-}
-
 bool is_color4_ramp(const string &nodedef)
 {
   return nodedef == ramplr_color4_id || nodedef == ramptb_color4_id;
 }
 
-bool is_vector2_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_vector2_id || nodedef == ramptb_vector2_id;
-}
-
-bool is_vector3_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_vector3_id || nodedef == ramptb_vector3_id;
-}
-
 bool is_vector4_ramp(const string &nodedef)
 {
   return nodedef == ramplr_vector4_id || nodedef == ramptb_vector4_id;
-}
-
-bool is_vector_ramp(const string &nodedef)
-{
-  return is_vector2_ramp(nodedef) || is_vector3_ramp(nodedef) || is_vector4_ramp(nodedef);
-}
-
-bool is_scalar_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_float_id;
-}
-
-bool is_color3_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_color3_id;
 }
 
 bool is_color4_ramp4(const string &nodedef)
@@ -6480,12 +5998,6 @@ bool is_vector4_ramp4(const string &nodedef)
 bool is_vector_ramp4(const string &nodedef)
 {
   return is_vector2_ramp4(nodedef) || is_vector3_ramp4(nodedef) || is_vector4_ramp4(nodedef);
-}
-
-bool is_ramp4(const string &nodedef)
-{
-  return is_scalar_ramp4(nodedef) || is_color3_ramp4(nodedef) || is_color4_ramp4(nodedef) ||
-         is_vector_ramp4(nodedef);
 }
 
 bool is_scalar_split(const string &nodedef)
@@ -12291,59 +11803,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == ramp_id) {
-      const auto output = node.outputs.find("out");
-      const auto texcoord = node.vector2_inputs.find("texcoord");
-      /* texcoord: finite literal XOR Vector2 link (batch 10 per-pixel route). */
-      const auto texcoord_link = node.links.find("texcoord");
-      if (output == node.outputs.end() || output->second != Type::Color4 ||
-          node.outputs.size() != 1 ||
-          (texcoord == node.vector2_inputs.end()) == (texcoord_link == node.links.end()) ||
-          (texcoord != node.vector2_inputs.end() && !finite_value(texcoord->second)) ||
-          (texcoord_link != node.links.end() &&
-           !validate_link(texcoord_link->second, Type::Vector2, *nodes_by_name)) ||
-          node.links.size() != size_t(texcoord_link != node.links.end()) ||
-          node.inputs.size() != 10 || node.int_inputs.size() != 3 ||
-          node.float4_inputs.size() != 10 ||
-          node.vector2_inputs.size() != size_t(texcoord != node.vector2_inputs.end()) ||
-          !node.color3_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || node.int_inputs.find("type") == node.int_inputs.end() ||
-          node.int_inputs.at("type") < 0 || node.int_inputs.at("type") > 3 ||
-          node.int_inputs.find("interpolation") == node.int_inputs.end() ||
-          node.int_inputs.at("interpolation") < 0 || node.int_inputs.at("interpolation") > 2 ||
-          node.int_inputs.find("num_intervals") == node.int_inputs.end() ||
-          node.int_inputs.at("num_intervals") < 2 || node.int_inputs.at("num_intervals") > 10)
-      {
-        return false;
-      }
-      for (int index = 1; index <= 10; index++) {
-        const string interval_name = "interval" + std::to_string(index);
-        const string color_name = "color" + std::to_string(index);
-        if (node.inputs.find(interval_name) == node.inputs.end() ||
-            !std::isfinite(node.inputs.at(interval_name)) ||
-            node.float4_inputs.find(color_name) == node.float4_inputs.end() ||
-            !color4_has_finite_components(node.float4_inputs.at(color_name)))
-        {
-          return false;
-        }
-        /* The per-pixel route (linked texcoord) assumes increasing active
-         * intervals; the static route evaluates NG_ramp exactly for any
-         * order (batch 11) and only refuses a NaN result. */
-        if (texcoord_link != node.links.end() && index < node.int_inputs.at("num_intervals") &&
-            node.inputs.at(interval_name) >=
-                node.inputs.at("interval" + std::to_string(index + 1)))
-        {
-          return false;
-        }
-      }
-      if (texcoord_link == node.links.end() && !finite_value(ramp_literal_value(node))) {
-        return false;
-      }
-      continue;
-    }
-
     if (node.nodedef == hextiledimage_color3_id || node.nodedef == hextiledimage_color4_id) {
       /* Batch 11: literal controls + linked texcoord (see
        * add_hextiledimage_lowering_nodes). */
@@ -12399,54 +11858,6 @@ bool validate(const Graph &source,
           !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
           !node.float4_inputs.empty() || !node.matrix33_inputs.empty() ||
           !node.matrix44_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == ramp_gradient_id) {
-      const auto output = node.outputs.find("out");
-      const auto valid_float = [&](const char *name) {
-        const auto value = node.inputs.find(name);
-        return value != node.inputs.end() && std::isfinite(value->second);
-      };
-      const auto valid_int = [&](const char *name) {
-        return node.int_inputs.find(name) != node.int_inputs.end();
-      };
-      const auto valid_color4 = [&](const char *name) {
-        const auto value = node.float4_inputs.find(name);
-        return value != node.float4_inputs.end() && finite_value(value->second);
-      };
-      /* Batch 12: x is a finite literal XOR a Float link (per-pixel route). */
-      const auto x_link = node.links.find("x");
-      const bool linked_x = x_link != node.links.end();
-      if (linked_x &&
-          (node.inputs.contains("x") || node.links.size() != 1 ||
-           !validate_link(x_link->second, Type::Float, *nodes_by_name) ||
-           !valid_float("interval1") || !valid_float("interval2") || !valid_int("interpolation") ||
-           !valid_int("interval_num") || !valid_int("num_intervals") || node.inputs.size() != 2 ||
-           /* linear with interval1 == interval2 is 0/0 = NaN wherever x > interval1 */
-           (node.int_inputs.at("interpolation") == 0 &&
-            node.int_inputs.at("interval_num") < node.int_inputs.at("num_intervals") &&
-            node.inputs.at("interval1") == node.inputs.at("interval2"))))
-      {
-        return false;
-      }
-      if (output == node.outputs.end() || output->second != Type::Color4 ||
-          (!linked_x && !valid_float("x")) || !valid_float("interval1") ||
-          !valid_float("interval2") || !valid_int("interpolation") || !valid_int("interval_num") ||
-          !valid_int("num_intervals") || !valid_color4("color1") || !valid_color4("color2") ||
-          !valid_color4("prev_color") || node.inputs.size() != (linked_x ? 2u : 3u) ||
-          node.int_inputs.size() != 3 || node.float4_inputs.size() != 3 ||
-          node.outputs.size() != 1 || node.links.size() != size_t(linked_x) ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          /* Batch 11: any interval order / interpolation is MaterialX-defined
-           * except linear with interval1 == interval2 (0/0 = NaN). */
-          (!linked_x && !finite_value(ramp_gradient_literal_value(node))))
       {
         return false;
       }
@@ -12608,191 +12019,6 @@ bool validate(const Graph &source,
              node.nodedef == image_vector4_id) ?
                 !image_vector_controls_valid(node) :
                 node.string_inputs.size() != size_t(tiled))))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (node.nodedef == ramplr_color3_id || node.nodedef == ramptb_color3_id ||
-        is_color4_ramp(node.nodedef))
-    {
-      const bool color4 = is_color4_ramp(node.nodedef);
-      const bool top_to_bottom = node.nodedef == ramptb_color3_id ||
-                                 node.nodedef == ramptb_color4_id;
-      const char *first_name = top_to_bottom ? "valuet" : "valuel";
-      const char *second_name = top_to_bottom ? "valueb" : "valuer";
-      const auto first_color3 = node.color3_inputs.find(first_name);
-      const auto second_color3 = node.color3_inputs.find(second_name);
-      const auto first_color4 = node.float4_inputs.find(first_name);
-      const auto second_color4 = node.float4_inputs.find(second_name);
-      const auto first_link = node.links.find(first_name);
-      const auto second_link = node.links.find(second_name);
-      /* texcoord: link XOR vector2 literal (defaultgeomprop="UV0"). */
-      const bool texcoord_link = node.links.contains("texcoord");
-      const bool texcoord_literal = node.vector2_inputs.contains("texcoord");
-      const auto output = node.outputs.find("out");
-      if ((color4 ?
-               ((first_color4 != node.float4_inputs.end() &&
-                 !color4_has_finite_components(first_color4->second)) ||
-                (second_color4 != node.float4_inputs.end() &&
-                 !color4_has_finite_components(second_color4->second)) ||
-                (first_link != node.links.end() &&
-                 !validate_link(first_link->second, Type::Color4, *nodes_by_name)) ||
-                (second_link != node.links.end() &&
-                 !validate_link(second_link->second, Type::Color4, *nodes_by_name)) ||
-                (first_color4 != node.float4_inputs.end() && first_link != node.links.end()) ||
-                (second_color4 != node.float4_inputs.end() && second_link != node.links.end())) :
-               (first_color3 == node.color3_inputs.end() ||
-                second_color3 == node.color3_inputs.end())) ||
-          texcoord_link == texcoord_literal ||
-          (texcoord_link &&
-           !validate_link(node.links.at("texcoord"), Type::Vector2, *nodes_by_name)) ||
-          (texcoord_literal && !finite_value(node.vector2_inputs.at("texcoord"))) ||
-          output == node.outputs.end() ||
-          output->second != (color4 ? Type::Color4 : Type::Color3) ||
-          node.color3_inputs.size() != (color4 ? 0 : 2) ||
-          node.float4_inputs.size() > (color4 ? 2 : 0) ||
-          node.links.size() != size_t(texcoord_link) +
-                                   size_t(color4 && first_link != node.links.end()) +
-                                   size_t(color4 && second_link != node.links.end()) ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          node.vector2_inputs.size() != size_t(texcoord_literal) || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (is_vector_ramp(node.nodedef)) {
-      const bool vector2 = is_vector2_ramp(node.nodedef);
-      const bool vector4 = is_vector4_ramp(node.nodedef);
-      const bool top_to_bottom = node.nodedef == ramptb_vector2_id ||
-                                 node.nodedef == ramptb_vector3_id ||
-                                 node.nodedef == ramptb_vector4_id;
-      const char *first_name = top_to_bottom ? "valuet" : "valuel";
-      const char *second_name = top_to_bottom ? "valueb" : "valuer";
-      const auto first_vector2 = node.vector2_inputs.find(first_name);
-      const auto second_vector2 = node.vector2_inputs.find(second_name);
-      const auto first_vector3 = node.vector3_inputs.find(first_name);
-      const auto second_vector3 = node.vector3_inputs.find(second_name);
-      const auto first_vector4 = node.vector4_inputs.find(first_name);
-      const auto second_vector4 = node.vector4_inputs.find(second_name);
-      /* texcoord: link XOR vector2 literal (defaultgeomprop="UV0"). */
-      const bool texcoord_link = node.links.contains("texcoord");
-      const bool texcoord_literal = node.vector2_inputs.contains("texcoord");
-      const auto output = node.outputs.find("out");
-      if ((vector2 ?
-               (first_vector2 == node.vector2_inputs.end() ||
-                second_vector2 == node.vector2_inputs.end() ||
-                !finite_value(first_vector2->second) || !finite_value(second_vector2->second)) :
-           vector4 ?
-               (first_vector4 == node.vector4_inputs.end() ||
-                second_vector4 == node.vector4_inputs.end() ||
-                !finite_value(first_vector4->second) || !finite_value(second_vector4->second)) :
-               (first_vector3 == node.vector3_inputs.end() ||
-                second_vector3 == node.vector3_inputs.end() ||
-                !finite_value(first_vector3->second) || !finite_value(second_vector3->second))) ||
-          texcoord_link == texcoord_literal ||
-          (texcoord_link &&
-           !validate_link(node.links.at("texcoord"), Type::Vector2, *nodes_by_name)) ||
-          (texcoord_literal && !finite_value(node.vector2_inputs.at("texcoord"))) ||
-          output == node.outputs.end() ||
-          output->second != (vector2 ? Type::Vector2 :
-                             vector4 ? Type::Vector4 :
-                                       Type::Vector3) ||
-          node.outputs.size() != 1 || node.links.size() != size_t(texcoord_link) ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.float4_inputs.empty() ||
-          node.vector2_inputs.size() != size_t(texcoord_literal) + (vector2 ? 2 : 0) ||
-          node.vector3_inputs.size() != (!vector2 && !vector4 ? 2 : 0) ||
-          node.vector4_inputs.size() != (vector4 ? 2 : 0) || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (is_ramp4(node.nodedef)) {
-      const Type value_type = is_scalar_ramp4(node.nodedef)  ? Type::Float :
-                              is_color3_ramp4(node.nodedef)  ? Type::Color3 :
-                              is_color4_ramp4(node.nodedef)  ? Type::Color4 :
-                              is_vector2_ramp4(node.nodedef) ? Type::Vector2 :
-                              is_vector3_ramp4(node.nodedef) ? Type::Vector3 :
-                                                               Type::Vector4;
-      const auto has_literal = [&](const char *name) {
-        return value_type == Type::Float   ? node.inputs.contains(name) :
-               value_type == Type::Color3  ? node.color3_inputs.contains(name) :
-               value_type == Type::Color4  ? node.float4_inputs.contains(name) :
-               value_type == Type::Vector2 ? node.vector2_inputs.contains(name) :
-               value_type == Type::Vector3 ? node.vector3_inputs.contains(name) :
-                                             node.vector4_inputs.contains(name);
-      };
-      const auto finite_literal = [&](const char *name) {
-        if (!has_literal(name))
-          return false;
-        return value_type == Type::Float ?
-                   std::isfinite(node.inputs.at(name)) :
-               value_type == Type::Color3 ?
-                   finite_value(node.color3_inputs.at(name)) :
-               value_type == Type::Color4 ?
-                   color4_has_finite_components(node.float4_inputs.at(name)) :
-               value_type == Type::Vector2 ? finite_value(node.vector2_inputs.at(name)) :
-               value_type == Type::Vector3 ? finite_value(node.vector3_inputs.at(name)) :
-                                             finite_value(node.vector4_inputs.at(name));
-      };
-      /* texcoord: link XOR vector2 literal (defaultgeomprop="UV0"). */
-      const bool texcoord_link = node.links.contains("texcoord");
-      const bool texcoord_literal = node.vector2_inputs.contains("texcoord");
-      const auto output = node.outputs.find("out");
-      if (!finite_literal("valuetl") || !finite_literal("valuetr") || !finite_literal("valuebl") ||
-          !finite_literal("valuebr") || texcoord_link == texcoord_literal ||
-          (texcoord_link &&
-           !validate_link(node.links.at("texcoord"), Type::Vector2, *nodes_by_name)) ||
-          (texcoord_literal && !finite_value(node.vector2_inputs.at("texcoord"))) ||
-          output == node.outputs.end() || output->second != value_type ||
-          node.outputs.size() != 1 || node.links.size() != size_t(texcoord_link) ||
-          !node.int_inputs.empty() || !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          node.inputs.size() != (value_type == Type::Float ? 4 : 0) ||
-          node.color3_inputs.size() != (value_type == Type::Color3 ? 4 : 0) ||
-          node.float4_inputs.size() != (value_type == Type::Color4 ? 4 : 0) ||
-          node.vector2_inputs.size() !=
-              size_t(texcoord_literal) + (value_type == Type::Vector2 ? 4 : 0) ||
-          node.vector3_inputs.size() != (value_type == Type::Vector3 ? 4 : 0) ||
-          node.vector4_inputs.size() != (value_type == Type::Vector4 ? 4 : 0))
-      {
-        return false;
-      }
-      continue;
-    }
-
-    if (is_scalar_ramp(node.nodedef)) {
-      const bool top_to_bottom = node.nodedef == ramptb_float_id;
-      const char *first_name = top_to_bottom ? "valuet" : "valuel";
-      const char *second_name = top_to_bottom ? "valueb" : "valuer";
-      const auto first = node.inputs.find(first_name);
-      const auto second = node.inputs.find(second_name);
-      /* texcoord is legal as a link OR as a vector2 literal -- MaterialX gives
-       * it defaultgeomprop="UV0", so literal authoring is the common case.
-       * Accept exactly one of the two, never both and never neither. */
-      const bool texcoord_link = node.links.contains("texcoord");
-      const bool texcoord_literal = node.vector2_inputs.contains("texcoord");
-      const auto output = node.outputs.find("out");
-      if (first == node.inputs.end() || second == node.inputs.end() ||
-          !std::isfinite(first->second) || !std::isfinite(second->second) ||
-          texcoord_link == texcoord_literal ||
-          (texcoord_link &&
-           !validate_link(node.links.at("texcoord"), Type::Vector2, *nodes_by_name)) ||
-          (texcoord_literal && !finite_value(node.vector2_inputs.at("texcoord"))) ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.inputs.size() != 2 || node.links.size() != size_t(texcoord_link) ||
-          node.vector2_inputs.size() != size_t(texcoord_literal) || node.outputs.size() != 1 ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
       {
         return false;
       }
@@ -16567,8 +15793,7 @@ ShaderOutput *lowered_output(const Link &link,
          boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector2) ||
         (is_integer_predicate_conditional(source.nodedef) &&
          integer_predicate_conditional_output_type(source.nodedef) == Type::Vector2) ||
-        is_vector2_ramp(source.nodedef) || is_vector2_split(source.nodedef) ||
-        is_vector2_ramp4(source.nodedef))
+        is_vector2_split(source.nodedef))
     {
       return lowered->output("Result");
     }
@@ -16628,8 +15853,7 @@ ShaderOutput *lowered_output(const Link &link,
          boolean_predicate_conditional_output_type(source.nodedef) == Type::Vector3) ||
         (is_integer_predicate_conditional(source.nodedef) &&
          integer_predicate_conditional_output_type(source.nodedef) == Type::Vector3) ||
-        is_vector3_ramp(source.nodedef) || is_vector3_split(source.nodedef) ||
-        is_vector3_ramp4(source.nodedef))
+        is_vector3_split(source.nodedef))
     {
       return lowered->output("Result");
     }
@@ -16760,14 +15984,12 @@ ShaderOutput *lowered_output(const Link &link,
         (is_integer_predicate_conditional(source.nodedef) &&
          integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
         is_contrast_color4(source.nodedef) || is_luminance_color4(source.nodedef) ||
-        source.nodedef == ramp_id || source.nodedef == ramp_gradient_id ||
         source.nodedef == hsvadjust_color4_id || source.nodedef == colorcorrect_color4_id ||
         is_premult_unpremult_color4(source.nodedef) || source.nodedef == inside_color4_id ||
         source.nodedef == outside_color4_id || is_color4_alpha_composite(source.nodedef) ||
         color4_blend_type(source.nodedef, nullptr) || source.nodedef == mix_color4_id ||
         source.nodedef == mix_color4_color4_id || colortransform_is_color4(source.nodedef) ||
-        is_color4_ramp(source.nodedef) || is_color4_split(source.nodedef) ||
-        is_color4_ramp4(source.nodedef))
+        is_color4_split(source.nodedef))
     {
       return lowered->output("Color");
     }
@@ -16776,9 +15998,7 @@ ShaderOutput *lowered_output(const Link &link,
     }
   }
   if (link.type == Type::Vector4) {
-    if (is_vector4_ramp(source.nodedef) || is_vector4_split(source.nodedef) ||
-        is_vector4_ramp4(source.nodedef))
-    {
+    if (is_vector4_split(source.nodedef)) {
       return lowered->output("Result");
     }
     if (source.nodedef == tiledimage_vector4_id) {
@@ -17014,16 +16234,14 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
   if (is_color4_split(source.nodedef)) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Result");
   }
-  if (is_color4_ramp(source.nodedef) || is_color4_ramp4(source.nodedef) ||
-      is_color4_conditional(source.nodedef) ||
+  if (is_color4_conditional(source.nodedef) ||
       (is_boolean_predicate_conditional(source.nodedef) &&
        boolean_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
       (is_integer_predicate_conditional(source.nodedef) &&
        integer_predicate_conditional_output_type(source.nodedef) == Type::Color4) ||
       source.nodedef == inside_color4_id || source.nodedef == outside_color4_id ||
       is_premult_unpremult_color4(source.nodedef) || colortransform_is_color4(source.nodedef) ||
-      source.nodedef == saturate_color4_id || source.nodedef == ramp_id ||
-      source.nodedef == ramp_gradient_id || source.nodedef == hsvadjust_color4_id ||
+      source.nodedef == saturate_color4_id || source.nodedef == hsvadjust_color4_id ||
       source.nodedef == colorcorrect_color4_id || is_color4_rgb_hsv_conversion(source.nodedef) ||
       is_luminance_color4(source.nodedef))
   {
@@ -17090,8 +16308,7 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
        integer_predicate_conditional_output_type(source.nodedef) == Type::Vector4) ||
       native_noise_or_fractal_output_type(source.nodedef) == Type::Vector4 ||
       is_contrast_vector4(source.nodedef) ||
-      is_mix(source.nodedef) || is_transformmatrix_vector4(source.nodedef) ||
-      is_vector4_ramp(source.nodedef) || is_vector4_ramp4(source.nodedef))
+      is_mix(source.nodedef) || is_transformmatrix_vector4(source.nodedef))
   {
     return lowered_nodes.at(link.source_node + ".W")->output("Value");
   }
@@ -20052,266 +19269,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       alpha->set_value2(0.0f);
       lowered_nodes.emplace(alpha->name, alpha);
       lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-
-    if (is_vector_ramp(node.nodedef)) {
-      const bool vector2 = is_vector2_ramp(node.nodedef);
-      const bool vector4 = is_vector4_ramp(node.nodedef);
-      const bool top_to_bottom = node.nodedef == ramptb_vector2_id ||
-                                 node.nodedef == ramptb_vector3_id ||
-                                 node.nodedef == ramptb_vector4_id;
-      const char *first_name = top_to_bottom ? "valuet" : "valuel";
-      const char *second_name = top_to_bottom ? "valueb" : "valuer";
-      MixVectorNode *mix = graph->create_node<MixVectorNode>();
-      mix->set_use_clamp(true);
-      if (vector2) {
-        const float2 first = node.vector2_inputs.at(first_name);
-        const float2 second = node.vector2_inputs.at(second_name);
-        mix->set_a(make_float3(first.x, first.y, 0.0f));
-        mix->set_b(make_float3(second.x, second.y, 0.0f));
-      }
-      else if (vector4) {
-        const float4 first = node.vector4_inputs.at(first_name);
-        const float4 second = node.vector4_inputs.at(second_name);
-        mix->set_a(make_float3(first.x, first.y, first.z));
-        mix->set_b(make_float3(second.x, second.y, second.z));
-        MathNode *w_delta = graph->create_node<MathNode>();
-        w_delta->name = node.name + ".W.delta";
-        w_delta->set_math_type(NODE_MATH_SUBTRACT);
-        w_delta->set_value1(second.w);
-        w_delta->set_value2(first.w);
-        MathNode *w_product = graph->create_node<MathNode>();
-        w_product->name = node.name + ".W.product";
-        w_product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *w_sum = graph->create_node<MathNode>();
-        w_sum->name = node.name + ".W";
-        w_sum->set_math_type(NODE_MATH_ADD);
-        w_sum->set_value1(first.w);
-        lowered_nodes.emplace(w_delta->name, w_delta);
-        lowered_nodes.emplace(w_product->name, w_product);
-        lowered_nodes.emplace(w_sum->name, w_sum);
-      }
-      else {
-        mix->set_a(node.vector3_inputs.at(first_name));
-        mix->set_b(node.vector3_inputs.at(second_name));
-      }
-      SeparateXYZNode *coordinate = graph->create_node<SeparateXYZNode>();
-      coordinate->name = node.name + ".coordinate";
-      /* Seed a literal texcoord; the connect pass only wires this socket when
-       * texcoord was a LINK. */
-      if (const auto uv = node.vector2_inputs.find("texcoord"); uv != node.vector2_inputs.end()) {
-        coordinate->set_vector(make_float3(uv->second.x, uv->second.y, 0.0f));
-      }
-      ClampNode *clamp = graph->create_node<ClampNode>();
-      clamp->name = node.name + ".factor";
-      clamp->set_clamp_type(NODE_CLAMP_MINMAX);
-      clamp->set_min(0.0f);
-      clamp->set_max(1.0f);
-      lowered_nodes.emplace(coordinate->name, coordinate);
-      lowered_nodes.emplace(clamp->name, clamp);
-      mix->name = node.name;
-      lowered_nodes.emplace(node.name, mix);
-      continue;
-    }
-
-    if (is_ramp4(node.nodedef)) {
-      const Type value_type = is_scalar_ramp4(node.nodedef)  ? Type::Float :
-                              is_color3_ramp4(node.nodedef)  ? Type::Color3 :
-                              is_color4_ramp4(node.nodedef)  ? Type::Color4 :
-                              is_vector2_ramp4(node.nodedef) ? Type::Vector2 :
-                              is_vector3_ramp4(node.nodedef) ? Type::Vector3 :
-                                                               Type::Vector4;
-      const auto scalar_value = [&](const char *name, const char *channel = "X") {
-        if (value_type == Type::Float)
-          return node.inputs.at(name);
-        if (value_type == Type::Color3) {
-          const float3 v = node.color3_inputs.at(name);
-          return channel[0] == 'R' ? v.x : channel[0] == 'G' ? v.y : v.z;
-        }
-        if (value_type == Type::Color4)
-          return color4_channel_value(node.float4_inputs.at(name), channel);
-        if (value_type == Type::Vector2) {
-          const float2 v = node.vector2_inputs.at(name);
-          return channel[0] == 'X' ? v.x : v.y;
-        }
-        if (value_type == Type::Vector3) {
-          const float3 v = node.vector3_inputs.at(name);
-          return channel[0] == 'X' ? v.x : channel[0] == 'Y' ? v.y : v.z;
-        }
-        return vector4_channel_value(node.vector4_inputs.at(name), channel);
-      };
-      const auto vector_value = [&](const char *name) {
-        if (value_type == Type::Vector2) {
-          const float2 value = node.vector2_inputs.at(name);
-          return make_float3(value.x, value.y, 0.0f);
-        }
-        if (value_type == Type::Vector3) {
-          return node.vector3_inputs.at(name);
-        }
-        const float4 value = node.vector4_inputs.at(name);
-        return make_float3(value.x, value.y, value.z);
-      };
-      const auto color_value = [&](const char *name) {
-        if (value_type == Type::Color3)
-          return node.color3_inputs.at(name);
-        const float4 value = node.float4_inputs.at(name);
-        return make_float3(value.x, value.y, value.z);
-      };
-      VectorMathNode *coordinate_minimum = graph->create_node<VectorMathNode>();
-      coordinate_minimum->name = node.name + ".coordinate.minimum";
-      coordinate_minimum->set_math_type(NODE_VECTOR_MATH_MINIMUM);
-      coordinate_minimum->set_vector2(make_float3(1.0f));
-      /* Seed a literal texcoord. ramp4 feeds texcoord into coordinate_minimum's
-       * Vector1 (not into `coordinate`, which consumes that node's output), so
-       * the seed belongs on the same socket the connect pass would have wired. */
-      if (const auto uv = node.vector2_inputs.find("texcoord"); uv != node.vector2_inputs.end()) {
-        coordinate_minimum->set_vector1(make_float3(uv->second.x, uv->second.y, 0.0f));
-      }
-      VectorMathNode *coordinate = graph->create_node<VectorMathNode>();
-      coordinate->name = node.name + ".coordinate";
-      coordinate->set_math_type(NODE_VECTOR_MATH_MAXIMUM);
-      coordinate->set_vector2(zero_float3());
-      SeparateXYZNode *axis = graph->create_node<SeparateXYZNode>();
-      axis->name = node.name + ".axis";
-      lowered_nodes.emplace(coordinate_minimum->name, coordinate_minimum);
-      lowered_nodes.emplace(coordinate->name, coordinate);
-      lowered_nodes.emplace(axis->name, axis);
-
-      if (value_type == Type::Float) {
-        for (const auto &[row, left, right] :
-             {std::tuple{"top", "valuetl", "valuetr"}, std::tuple{"bottom", "valuebl", "valuebr"}})
-        {
-          MathNode *delta = graph->create_node<MathNode>();
-          delta->name = node.name + "." + row + ".delta";
-          delta->set_math_type(NODE_MATH_SUBTRACT);
-          delta->set_value1(scalar_value(right));
-          delta->set_value2(scalar_value(left));
-          MathNode *product = graph->create_node<MathNode>();
-          product->name = node.name + "." + row + ".product";
-          product->set_math_type(NODE_MATH_MULTIPLY);
-          MathNode *sum = graph->create_node<MathNode>();
-          sum->name = node.name + "." + row;
-          sum->set_math_type(NODE_MATH_ADD);
-          sum->set_value1(scalar_value(left));
-          lowered_nodes.emplace(delta->name, delta);
-          lowered_nodes.emplace(product->name, product);
-          lowered_nodes.emplace(sum->name, sum);
-        }
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = node.name + ".delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        MathNode *product = graph->create_node<MathNode>();
-        product->name = node.name + ".product";
-        product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->set_math_type(NODE_MATH_ADD);
-        lowered_nodes.emplace(delta->name, delta);
-        lowered_nodes.emplace(product->name, product);
-        lowered = sum;
-      }
-      else if (value_type == Type::Color3 || value_type == Type::Color4) {
-        MixNode *top = graph->create_node<MixNode>();
-        top->name = node.name + ".top";
-        top->set_mix_type(NODE_MIX_BLEND);
-        top->set_color1(color_value("valuetl"));
-        top->set_color2(color_value("valuetr"));
-        MixNode *bottom = graph->create_node<MixNode>();
-        bottom->name = node.name + ".bottom";
-        bottom->set_mix_type(NODE_MIX_BLEND);
-        bottom->set_color1(color_value("valuebl"));
-        bottom->set_color2(color_value("valuebr"));
-        MixNode *result = graph->create_node<MixNode>();
-        result->set_mix_type(NODE_MIX_BLEND);
-        lowered_nodes.emplace(top->name, top);
-        lowered_nodes.emplace(bottom->name, bottom);
-        lowered = result;
-        if (value_type == Type::Color4) {
-          for (const auto &[row, left, right] : {std::tuple{"Alpha.top", "valuetl", "valuetr"},
-                                                 std::tuple{"Alpha.bottom", "valuebl", "valuebr"}})
-          {
-            MathNode *delta = graph->create_node<MathNode>();
-            delta->name = node.name + "." + row + ".delta";
-            delta->set_math_type(NODE_MATH_SUBTRACT);
-            delta->set_value1(scalar_value(right, "Alpha"));
-            delta->set_value2(scalar_value(left, "Alpha"));
-            MathNode *product = graph->create_node<MathNode>();
-            product->name = node.name + "." + row + ".product";
-            product->set_math_type(NODE_MATH_MULTIPLY);
-            MathNode *sum = graph->create_node<MathNode>();
-            sum->name = node.name + "." + row;
-            sum->set_math_type(NODE_MATH_ADD);
-            sum->set_value1(scalar_value(left, "Alpha"));
-            lowered_nodes.emplace(delta->name, delta);
-            lowered_nodes.emplace(product->name, product);
-            lowered_nodes.emplace(sum->name, sum);
-          }
-          MathNode *alpha_delta = graph->create_node<MathNode>();
-          alpha_delta->name = node.name + ".Alpha.delta";
-          alpha_delta->set_math_type(NODE_MATH_SUBTRACT);
-          MathNode *alpha_product = graph->create_node<MathNode>();
-          alpha_product->name = node.name + ".Alpha.product";
-          alpha_product->set_math_type(NODE_MATH_MULTIPLY);
-          MathNode *alpha_sum = graph->create_node<MathNode>();
-          alpha_sum->name = node.name + ".Alpha";
-          alpha_sum->set_math_type(NODE_MATH_ADD);
-          lowered_nodes.emplace(alpha_delta->name, alpha_delta);
-          lowered_nodes.emplace(alpha_product->name, alpha_product);
-          lowered_nodes.emplace(alpha_sum->name, alpha_sum);
-        }
-      }
-      else {
-        MixVectorNode *top = graph->create_node<MixVectorNode>();
-        top->name = node.name + ".top";
-        top->set_use_clamp(false);
-        top->set_a(vector_value("valuetl"));
-        top->set_b(vector_value("valuetr"));
-        MixVectorNode *bottom = graph->create_node<MixVectorNode>();
-        bottom->name = node.name + ".bottom";
-        bottom->set_use_clamp(false);
-        bottom->set_a(vector_value("valuebl"));
-        bottom->set_b(vector_value("valuebr"));
-        MixVectorNode *result = graph->create_node<MixVectorNode>();
-        result->set_use_clamp(false);
-        lowered_nodes.emplace(top->name, top);
-        lowered_nodes.emplace(bottom->name, bottom);
-        lowered = result;
-        if (value_type == Type::Vector4) {
-          for (const auto &[row, left, right] : {std::tuple{"W.top", "valuetl", "valuetr"},
-                                                 std::tuple{"W.bottom", "valuebl", "valuebr"}})
-          {
-            MathNode *delta = graph->create_node<MathNode>();
-            delta->name = node.name + "." + row + ".delta";
-            delta->set_math_type(NODE_MATH_SUBTRACT);
-            delta->set_value1(scalar_value(right, "W"));
-            delta->set_value2(scalar_value(left, "W"));
-            MathNode *product = graph->create_node<MathNode>();
-            product->name = node.name + "." + row + ".product";
-            product->set_math_type(NODE_MATH_MULTIPLY);
-            MathNode *sum = graph->create_node<MathNode>();
-            sum->name = node.name + "." + row;
-            sum->set_math_type(NODE_MATH_ADD);
-            sum->set_value1(scalar_value(left, "W"));
-            lowered_nodes.emplace(delta->name, delta);
-            lowered_nodes.emplace(product->name, product);
-            lowered_nodes.emplace(sum->name, sum);
-          }
-          MathNode *w_delta = graph->create_node<MathNode>();
-          w_delta->name = node.name + ".W.delta";
-          w_delta->set_math_type(NODE_MATH_SUBTRACT);
-          MathNode *w_product = graph->create_node<MathNode>();
-          w_product->name = node.name + ".W.product";
-          w_product->set_math_type(NODE_MATH_MULTIPLY);
-          MathNode *w_sum = graph->create_node<MathNode>();
-          w_sum->name = node.name + ".W";
-          w_sum->set_math_type(NODE_MATH_ADD);
-          lowered_nodes.emplace(w_delta->name, w_delta);
-          lowered_nodes.emplace(w_product->name, w_product);
-          lowered_nodes.emplace(w_sum->name, w_sum);
-        }
-      }
       lowered->name = node.name;
       lowered_nodes.emplace(node.name, lowered);
       continue;
@@ -24879,30 +23836,10 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       lowered = color;
     }
-    else if (node.nodedef == ramp_id && node.links.contains("texcoord")) {
-      lowered = add_dynamic_ramp_lowering_nodes(node, graph, lowered_nodes);
-    }
-    else if (node.nodedef == ramp_gradient_id && node.links.contains("x")) {
-      lowered = add_dynamic_ramp_gradient_lowering_nodes(node, graph, lowered_nodes);
-    }
     else if (node.nodedef == hextiledimage_color3_id || node.nodedef == hextiledimage_color4_id ||
              (node.nodedef == hextilednormalmap_vector3_id && node.links.contains("texcoord")))
     {
       lowered = add_hextiledimage_lowering_nodes(node, graph, lowered_nodes);
-    }
-    else if (node.nodedef == ramp_id || node.nodedef == ramp_gradient_id) {
-      const float4 value = node.nodedef == ramp_id ? ramp_literal_value(node) :
-                                                     ramp_gradient_literal_value(node);
-      CombineColorNode *color = graph->create_node<CombineColorNode>();
-      color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      color->set_r(value.x);
-      color->set_g(value.y);
-      color->set_b(value.z);
-      ValueNode *alpha = graph->create_node<ValueNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_value(value.w);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = color;
     }
     else if (is_procedural2d_scalar_shape(node.nodedef)) {
       /* Seed a literal texcoord onto every socket the connect pass would have
@@ -26175,97 +25112,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         w->set_value2(0.0f);
         lowered_nodes.emplace(w->name, w);
         lowered = image;
-      }
-      else if (node.nodedef == ramplr_color3_id || node.nodedef == ramptb_color3_id ||
-               is_color4_ramp(node.nodedef))
-      {
-        const bool color4 = is_color4_ramp(node.nodedef);
-        MixNode *mix = graph->create_node<MixNode>();
-        mix->set_mix_type(NODE_MIX_BLEND);
-        const bool top_to_bottom = node.nodedef == ramptb_color3_id ||
-                                   node.nodedef == ramptb_color4_id;
-        const char *first_name = top_to_bottom ? "valuet" : "valuel";
-        const char *second_name = top_to_bottom ? "valueb" : "valuer";
-        if (color4) {
-          const float4 first = node.float4_inputs.contains(first_name) ?
-                                   node.float4_inputs.at(first_name) :
-                                   zero_float4();
-          const float4 second = node.float4_inputs.contains(second_name) ?
-                                    node.float4_inputs.at(second_name) :
-                                    zero_float4();
-          mix->set_color1(make_float3(first.x, first.y, first.z));
-          mix->set_color2(make_float3(second.x, second.y, second.z));
-          MathNode *alpha_delta = graph->create_node<MathNode>();
-          alpha_delta->name = node.name + ".Alpha.delta";
-          alpha_delta->set_math_type(NODE_MATH_SUBTRACT);
-          alpha_delta->set_value1(second.w);
-          alpha_delta->set_value2(first.w);
-          MathNode *alpha_product = graph->create_node<MathNode>();
-          alpha_product->name = node.name + ".Alpha.product";
-          alpha_product->set_math_type(NODE_MATH_MULTIPLY);
-          MathNode *alpha_sum = graph->create_node<MathNode>();
-          alpha_sum->name = node.name + ".Alpha";
-          alpha_sum->set_math_type(NODE_MATH_ADD);
-          alpha_sum->set_value1(first.w);
-          lowered_nodes.emplace(alpha_delta->name, alpha_delta);
-          lowered_nodes.emplace(alpha_product->name, alpha_product);
-          lowered_nodes.emplace(alpha_sum->name, alpha_sum);
-        }
-        else {
-          mix->set_color1(node.color3_inputs.at(first_name));
-          mix->set_color2(node.color3_inputs.at(second_name));
-        }
-        SeparateXYZNode *coordinate = graph->create_node<SeparateXYZNode>();
-        coordinate->name = node.name + ".coordinate";
-        /* Seed a literal texcoord; the connect pass only wires this socket when
-         * texcoord was a LINK. */
-        if (const auto uv = node.vector2_inputs.find("texcoord"); uv != node.vector2_inputs.end())
-        {
-          coordinate->set_vector(make_float3(uv->second.x, uv->second.y, 0.0f));
-        }
-        ClampNode *clamp = graph->create_node<ClampNode>();
-        clamp->name = node.name + ".factor";
-        clamp->set_clamp_type(NODE_CLAMP_MINMAX);
-        clamp->set_min(0.0f);
-        clamp->set_max(1.0f);
-        lowered_nodes.emplace(coordinate->name, coordinate);
-        lowered_nodes.emplace(clamp->name, clamp);
-        lowered = mix;
-      }
-      else if (is_scalar_ramp(node.nodedef)) {
-        const bool top_to_bottom = node.nodedef == ramptb_float_id;
-        const char *first_name = top_to_bottom ? "valuet" : "valuel";
-        const char *second_name = top_to_bottom ? "valueb" : "valuer";
-        SeparateXYZNode *coordinate = graph->create_node<SeparateXYZNode>();
-        coordinate->name = node.name + ".coordinate";
-        /* Seed a literal texcoord. The connect pass only wires this socket when
-         * texcoord was a LINK, so without the seed the literal case would
-         * silently separate (0,0,0) and the ramp would evaluate at the origin. */
-        if (const auto uv = node.vector2_inputs.find("texcoord"); uv != node.vector2_inputs.end())
-        {
-          coordinate->set_vector(make_float3(uv->second.x, uv->second.y, 0.0f));
-        }
-        ClampNode *clamp = graph->create_node<ClampNode>();
-        clamp->name = node.name + ".factor";
-        clamp->set_clamp_type(NODE_CLAMP_MINMAX);
-        clamp->set_min(0.0f);
-        clamp->set_max(1.0f);
-        MathNode *delta = graph->create_node<MathNode>();
-        delta->name = node.name + ".delta";
-        delta->set_math_type(NODE_MATH_SUBTRACT);
-        delta->set_value1(node.inputs.at(second_name));
-        delta->set_value2(node.inputs.at(first_name));
-        MathNode *product = graph->create_node<MathNode>();
-        product->name = node.name + ".product";
-        product->set_math_type(NODE_MATH_MULTIPLY);
-        MathNode *sum = graph->create_node<MathNode>();
-        sum->set_math_type(NODE_MATH_ADD);
-        sum->set_value1(node.inputs.at(first_name));
-        lowered_nodes.emplace(coordinate->name, coordinate);
-        lowered_nodes.emplace(clamp->name, clamp);
-        lowered_nodes.emplace(delta->name, delta);
-        lowered_nodes.emplace(product->name, product);
-        lowered = sum;
       }
       else if (is_split(node.nodedef)) {
         const bool top_to_bottom = split_is_top_to_bottom(node.nodedef);
@@ -29005,20 +27851,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
                                                           "Vector1";
         graph->connect(lowered_output(link, nodes_by_name, lowered_nodes),
                        lowered_nodes.at(node.name + ".hextile." + name)->input(socket));
-      }
-      continue;
-    }
-    if (node.nodedef == ramp_id) {
-      if (const auto texcoord = node.links.find("texcoord"); texcoord != node.links.end()) {
-        graph->connect(lowered_output(texcoord->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".ramp.texcoord")->input("Vector"));
-      }
-      continue;
-    }
-    if (node.nodedef == ramp_gradient_id) {
-      if (const auto x = node.links.find("x"); x != node.links.end()) {
-        graph->connect(lowered_output(x->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name + ".ramp_gradient.x")->input("Value1"));
       }
       continue;
     }
@@ -33806,219 +32638,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       graph->connect(image->output("Color"), separate->input("Color"));
       graph->connect(separate->output("Red"), combine->input("X"));
       graph->connect(separate->output("Green"), combine->input("Y"));
-      continue;
-    }
-
-    if (is_vector_ramp(node.nodedef)) {
-      const bool top_to_bottom = node.nodedef == ramptb_vector2_id ||
-                                 node.nodedef == ramptb_vector3_id ||
-                                 node.nodedef == ramptb_vector4_id;
-      const char *first_name = top_to_bottom ? "valuet" : "valuel";
-      const char *second_name = top_to_bottom ? "valueb" : "valuer";
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      ShaderNode *coordinate = lowered_nodes.at(node.name + ".coordinate");
-      ShaderNode *clamp = lowered_nodes.at(node.name + ".factor");
-      /* Guarded: validate() admits a literal texcoord, and an unguarded .at()
-       * would throw std::out_of_range and abort the renderer. lower() seeded
-       * the literal onto the same socket. */
-      if (const auto uv = node.links.find("texcoord"); uv != node.links.end()) {
-        graph->connect(lowered_output(uv->second, nodes_by_name, lowered_nodes),
-                       coordinate->input("Vector"));
-      }
-      graph->connect(coordinate->output(top_to_bottom ? "Y" : "X"), clamp->input("Value"));
-      graph->connect(clamp->output("Result"), mix->input("Factor"));
-      if (is_vector4_ramp(node.nodedef)) {
-        ShaderNode *w_delta = lowered_nodes.at(node.name + ".W.delta");
-        ShaderNode *w_product = lowered_nodes.at(node.name + ".W.product");
-        ShaderNode *w_sum = lowered_nodes.at(node.name + ".W");
-        if (const auto first = node.links.find(first_name); first != node.links.end()) {
-          ShaderOutput *first_w = lowered_vector4_w_output(
-              first->second, nodes_by_name, lowered_nodes);
-          graph->connect(first_w, w_delta->input("Value2"));
-          graph->connect(first_w, w_sum->input("Value1"));
-        }
-        if (const auto second = node.links.find(second_name); second != node.links.end()) {
-          graph->connect(lowered_vector4_w_output(second->second, nodes_by_name, lowered_nodes),
-                         w_delta->input("Value1"));
-        }
-        graph->connect(clamp->output("Result"), w_product->input("Value2"));
-        graph->connect(w_delta->output("Value"), w_product->input("Value1"));
-        graph->connect(w_product->output("Value"), w_sum->input("Value2"));
-      }
-      continue;
-    }
-
-    if (is_ramp4(node.nodedef)) {
-      const Type value_type = is_scalar_ramp4(node.nodedef)  ? Type::Float :
-                              is_color3_ramp4(node.nodedef)  ? Type::Color3 :
-                              is_color4_ramp4(node.nodedef)  ? Type::Color4 :
-                              is_vector2_ramp4(node.nodedef) ? Type::Vector2 :
-                              is_vector3_ramp4(node.nodedef) ? Type::Vector3 :
-                                                               Type::Vector4;
-      ShaderNode *coordinate_minimum = lowered_nodes.at(node.name + ".coordinate.minimum");
-      ShaderNode *coordinate = lowered_nodes.at(node.name + ".coordinate");
-      ShaderNode *axis = lowered_nodes.at(node.name + ".axis");
-      /* Guarded: validate() admits a literal texcoord, and an unguarded .at()
-       * would throw std::out_of_range and abort the renderer. lower() seeded
-       * the literal onto the same socket. */
-      if (const auto uv = node.links.find("texcoord"); uv != node.links.end()) {
-        graph->connect(lowered_output(uv->second, nodes_by_name, lowered_nodes),
-                       coordinate_minimum->input("Vector1"));
-      }
-      graph->connect(coordinate_minimum->output("Vector"), coordinate->input("Vector1"));
-      graph->connect(coordinate->output("Vector"), axis->input("Vector"));
-      if (value_type == Type::Float) {
-        for (const char *row : {"top", "bottom"}) {
-          ShaderNode *delta = lowered_nodes.at(node.name + "." + row + ".delta");
-          ShaderNode *product = lowered_nodes.at(node.name + "." + row + ".product");
-          ShaderNode *sum = lowered_nodes.at(node.name + "." + row);
-          graph->connect(axis->output("X"), product->input("Value2"));
-          graph->connect(delta->output("Value"), product->input("Value1"));
-          graph->connect(product->output("Value"), sum->input("Value2"));
-        }
-        ShaderNode *delta = lowered_nodes.at(node.name + ".delta");
-        ShaderNode *product = lowered_nodes.at(node.name + ".product");
-        ShaderNode *sum = lowered_nodes.at(node.name);
-        graph->connect(lowered_nodes.at(node.name + ".bottom")->output("Value"),
-                       delta->input("Value1"));
-        graph->connect(lowered_nodes.at(node.name + ".top")->output("Value"),
-                       delta->input("Value2"));
-        graph->connect(lowered_nodes.at(node.name + ".top")->output("Value"),
-                       sum->input("Value1"));
-        graph->connect(axis->output("Y"), product->input("Value2"));
-        graph->connect(delta->output("Value"), product->input("Value1"));
-        graph->connect(product->output("Value"), sum->input("Value2"));
-      }
-      else if (value_type == Type::Color3 || value_type == Type::Color4) {
-        ShaderNode *top = lowered_nodes.at(node.name + ".top");
-        ShaderNode *bottom = lowered_nodes.at(node.name + ".bottom");
-        ShaderNode *result = lowered_nodes.at(node.name);
-        graph->connect(axis->output("X"), top->input("Fac"));
-        graph->connect(axis->output("X"), bottom->input("Fac"));
-        graph->connect(axis->output("Y"), result->input("Fac"));
-        graph->connect(top->output("Color"), result->input("Color1"));
-        graph->connect(bottom->output("Color"), result->input("Color2"));
-        if (value_type == Type::Color4) {
-          for (const char *row : {"Alpha.top", "Alpha.bottom"}) {
-            ShaderNode *delta = lowered_nodes.at(node.name + "." + row + ".delta");
-            ShaderNode *product = lowered_nodes.at(node.name + "." + row + ".product");
-            ShaderNode *sum = lowered_nodes.at(node.name + "." + row);
-            graph->connect(axis->output("X"), product->input("Value2"));
-            graph->connect(delta->output("Value"), product->input("Value1"));
-            graph->connect(product->output("Value"), sum->input("Value2"));
-          }
-          ShaderNode *alpha_delta = lowered_nodes.at(node.name + ".Alpha.delta");
-          ShaderNode *alpha_product = lowered_nodes.at(node.name + ".Alpha.product");
-          ShaderNode *alpha_sum = lowered_nodes.at(node.name + ".Alpha");
-          graph->connect(lowered_nodes.at(node.name + ".Alpha.bottom")->output("Value"),
-                         alpha_delta->input("Value1"));
-          graph->connect(lowered_nodes.at(node.name + ".Alpha.top")->output("Value"),
-                         alpha_delta->input("Value2"));
-          graph->connect(lowered_nodes.at(node.name + ".Alpha.top")->output("Value"),
-                         alpha_sum->input("Value1"));
-          graph->connect(axis->output("Y"), alpha_product->input("Value2"));
-          graph->connect(alpha_delta->output("Value"), alpha_product->input("Value1"));
-          graph->connect(alpha_product->output("Value"), alpha_sum->input("Value2"));
-        }
-      }
-      else {
-        ShaderNode *top = lowered_nodes.at(node.name + ".top");
-        ShaderNode *bottom = lowered_nodes.at(node.name + ".bottom");
-        ShaderNode *result = lowered_nodes.at(node.name);
-        graph->connect(axis->output("X"), top->input("Factor"));
-        graph->connect(axis->output("X"), bottom->input("Factor"));
-        graph->connect(axis->output("Y"), result->input("Factor"));
-        graph->connect(top->output("Result"), result->input("A"));
-        graph->connect(bottom->output("Result"), result->input("B"));
-        if (value_type == Type::Vector4) {
-          for (const char *row : {"W.top", "W.bottom"}) {
-            ShaderNode *delta = lowered_nodes.at(node.name + "." + row + ".delta");
-            ShaderNode *product = lowered_nodes.at(node.name + "." + row + ".product");
-            ShaderNode *sum = lowered_nodes.at(node.name + "." + row);
-            graph->connect(axis->output("X"), product->input("Value2"));
-            graph->connect(delta->output("Value"), product->input("Value1"));
-            graph->connect(product->output("Value"), sum->input("Value2"));
-          }
-          ShaderNode *w_delta = lowered_nodes.at(node.name + ".W.delta");
-          ShaderNode *w_product = lowered_nodes.at(node.name + ".W.product");
-          ShaderNode *w_sum = lowered_nodes.at(node.name + ".W");
-          graph->connect(lowered_nodes.at(node.name + ".W.bottom")->output("Value"),
-                         w_delta->input("Value1"));
-          graph->connect(lowered_nodes.at(node.name + ".W.top")->output("Value"),
-                         w_delta->input("Value2"));
-          graph->connect(lowered_nodes.at(node.name + ".W.top")->output("Value"),
-                         w_sum->input("Value1"));
-          graph->connect(axis->output("Y"), w_product->input("Value2"));
-          graph->connect(w_delta->output("Value"), w_product->input("Value1"));
-          graph->connect(w_product->output("Value"), w_sum->input("Value2"));
-        }
-      }
-      continue;
-    }
-
-    if (node.nodedef == ramplr_color3_id || node.nodedef == ramptb_color3_id ||
-        is_color4_ramp(node.nodedef))
-    {
-      ShaderNode *mix = lowered_nodes.at(node.name);
-      ShaderNode *coordinate = lowered_nodes.at(node.name + ".coordinate");
-      ShaderNode *clamp = lowered_nodes.at(node.name + ".factor");
-      /* Guarded: validate() admits a literal texcoord, and an unguarded .at()
-       * would throw std::out_of_range and abort the renderer. lower() seeded
-       * the literal onto the same socket. */
-      if (const auto uv = node.links.find("texcoord"); uv != node.links.end()) {
-        graph->connect(lowered_output(uv->second, nodes_by_name, lowered_nodes),
-                       coordinate->input("Vector"));
-      }
-      graph->connect(
-          coordinate->output(
-              node.nodedef == ramptb_color3_id || node.nodedef == ramptb_color4_id ? "Y" : "X"),
-          clamp->input("Value"));
-      graph->connect(clamp->output("Result"), mix->input("Fac"));
-      if (is_color4_ramp(node.nodedef)) {
-        ShaderNode *alpha_delta = lowered_nodes.at(node.name + ".Alpha.delta");
-        ShaderNode *alpha_product = lowered_nodes.at(node.name + ".Alpha.product");
-        ShaderNode *alpha_sum = lowered_nodes.at(node.name + ".Alpha");
-        const bool top_to_bottom = node.nodedef == ramptb_color4_id;
-        const char *first_name = top_to_bottom ? "valuet" : "valuel";
-        const char *second_name = top_to_bottom ? "valueb" : "valuer";
-        if (const auto first = node.links.find(first_name); first != node.links.end()) {
-          graph->connect(lowered_output(first->second, nodes_by_name, lowered_nodes),
-                         mix->input("Color1"));
-          graph->connect(lowered_color4_alpha_output(first->second, nodes_by_name, lowered_nodes),
-                         alpha_delta->input("Value2"));
-          graph->connect(lowered_color4_alpha_output(first->second, nodes_by_name, lowered_nodes),
-                         alpha_sum->input("Value1"));
-        }
-        if (const auto second = node.links.find(second_name); second != node.links.end()) {
-          graph->connect(lowered_output(second->second, nodes_by_name, lowered_nodes),
-                         mix->input("Color2"));
-          graph->connect(lowered_color4_alpha_output(second->second, nodes_by_name, lowered_nodes),
-                         alpha_delta->input("Value1"));
-        }
-        graph->connect(clamp->output("Result"), alpha_product->input("Value2"));
-        graph->connect(alpha_delta->output("Value"), alpha_product->input("Value1"));
-        graph->connect(alpha_product->output("Value"), alpha_sum->input("Value2"));
-      }
-      continue;
-    }
-    if (is_scalar_ramp(node.nodedef)) {
-      const bool top_to_bottom = node.nodedef == ramptb_float_id;
-      ShaderNode *coordinate = lowered_nodes.at(node.name + ".coordinate");
-      ShaderNode *clamp = lowered_nodes.at(node.name + ".factor");
-      ShaderNode *delta = lowered_nodes.at(node.name + ".delta");
-      ShaderNode *product = lowered_nodes.at(node.name + ".product");
-      ShaderNode *sum = lowered_nodes.at(node.name);
-      /* Guarded: validate() now admits a literal texcoord, and an unguarded
-       * .at() here would throw std::out_of_range and ABORT the renderer rather
-       * than reject the graph. lower() seeded the literal into `coordinate`. */
-      if (const auto uv = node.links.find("texcoord"); uv != node.links.end()) {
-        graph->connect(lowered_output(uv->second, nodes_by_name, lowered_nodes),
-                       coordinate->input("Vector"));
-      }
-      graph->connect(coordinate->output(top_to_bottom ? "Y" : "X"), clamp->input("Value"));
-      graph->connect(clamp->output("Result"), product->input("Value2"));
-      graph->connect(delta->output("Value"), product->input("Value1"));
-      graph->connect(product->output("Value"), sum->input("Value2"));
       continue;
     }
 

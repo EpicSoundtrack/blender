@@ -12,6 +12,7 @@ set(INC_SYS
 set(SRC
   authority.cpp
   graph.cpp
+  lower_ramps.cpp
   lower_triplanar.cpp
   nodedef_registry.cpp
   sha256.cpp
@@ -32,6 +33,7 @@ set(LIB
 if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
+    read_ramps.cpp
     read_registry.cpp
     read_triplanar.cpp
     usdshade_reader.cpp

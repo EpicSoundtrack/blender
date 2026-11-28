@@ -14,6 +14,7 @@ class ReaderRegistry;
  * the mirror of nodedef_families.h. read_registry.cpp calls each exactly
  * once, in declaration order. */
 
+void register_ramps_reader_nodedefs(ReaderRegistry &registry);
 void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
 
 }  // namespace materialx

@@ -908,40 +908,17 @@ constexpr const char *place2d_vector2_id = "ND_place2d_vector2";
 constexpr const char *rotate2d_vector2_id = "ND_rotate2d_vector2";
 constexpr const char *extract_vector2_id = "ND_extract_vector2";
 constexpr const char *separate2_vector2_id = "ND_separate2_vector2";
-constexpr const char *ramplr_color3_id = "ND_ramplr_color3";
+/* Retained ramps-family ids: the ramptb_* ids are still named by the fused
+ * split branches' axis selectors below (until the splits' own family moves),
+ * and ND_ramp by texcoord_uv0_default_procedural(); the family's reader
+ * lives in read_ramps.cpp. */
 constexpr const char *ramptb_color3_id = "ND_ramptb_color3";
-constexpr const char *ramplr_color4_id = "ND_ramplr_color4";
 constexpr const char *ramptb_color4_id = "ND_ramptb_color4";
-constexpr const char *ramplr_float_id = "ND_ramplr_float";
 constexpr const char *ramptb_float_id = "ND_ramptb_float";
-/* Full ND_ramp reader support is intentionally literal-only: graph.cpp folds
- * stdlib_ng.mtlx's exact Color4 ramp graph after authenticating all scalar and
- * color controls, avoiding an approximate evenly-sampled RGBRampNode mapping. */
 constexpr const char *ramp_id = "ND_ramp";
-/* MaterialX stdlib_defs.mtlx declares ND_ramp_gradient as ND_ramp's Color4
- * helper. Reader support is deliberately scoped to literal scalar/color
- * controls so graph.cpp can fold the exact stdlib_ng.mtlx result natively. */
-constexpr const char *ramp_gradient_id = "ND_ramp_gradient";
-/* MaterialX stdlib_defs.mtlx declares vector-valued ramplr/ramptb and
- * splitlr/splittb procedural2d siblings next to the existing float/color
- * forms; graph.cpp lowers their stdlib_ng componentwise mix/select graphs
- * exactly with MixVectorNode. */
-constexpr const char *ramplr_vector2_id = "ND_ramplr_vector2";
 constexpr const char *ramptb_vector2_id = "ND_ramptb_vector2";
-constexpr const char *ramplr_vector3_id = "ND_ramplr_vector3";
 constexpr const char *ramptb_vector3_id = "ND_ramptb_vector3";
-constexpr const char *ramplr_vector4_id = "ND_ramplr_vector4";
 constexpr const char *ramptb_vector4_id = "ND_ramptb_vector4";
-/* MaterialX stdlib_defs.mtlx / stdlib_ng.mtlx define the ramp4 family as
- * procedural2d bilinear ramps over a clamped Vector2 texcoord; graph.cpp
- * lowers that exact nodegraph with Math/Mix/MixVector operations plus
- * Color4/Vector4 sidecar scalar paths for the fourth component. */
-constexpr const char *ramp4_float_id = "ND_ramp4_float";
-constexpr const char *ramp4_color3_id = "ND_ramp4_color3";
-constexpr const char *ramp4_color4_id = "ND_ramp4_color4";
-constexpr const char *ramp4_vector2_id = "ND_ramp4_vector2";
-constexpr const char *ramp4_vector3_id = "ND_ramp4_vector3";
-constexpr const char *ramp4_vector4_id = "ND_ramp4_vector4";
 constexpr const char *splitlr_float_id = "ND_splitlr_float";
 constexpr const char *splittb_float_id = "ND_splittb_float";
 constexpr const char *splitlr_color3_id = "ND_splitlr_color3";
@@ -3601,56 +3578,6 @@ const pxr::SdfValueTypeName &native_noise_or_fractal_usd_output_type(const strin
     return pxr::SdfValueTypeNames->Float4;
   }
   return pxr::SdfValueTypeNames->Float3;
-}
-
-bool is_color4_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_color4_id || nodedef == ramptb_color4_id;
-}
-
-bool is_vector2_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_vector2_id || nodedef == ramptb_vector2_id;
-}
-
-bool is_vector3_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_vector3_id || nodedef == ramptb_vector3_id;
-}
-
-bool is_vector4_ramp(const string &nodedef)
-{
-  return nodedef == ramplr_vector4_id || nodedef == ramptb_vector4_id;
-}
-
-bool is_scalar_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_float_id;
-}
-
-bool is_color3_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_color3_id;
-}
-
-bool is_color4_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_color4_id;
-}
-
-bool is_vector2_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_vector2_id;
-}
-
-bool is_vector3_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_vector3_id;
-}
-
-bool is_vector4_ramp4(const string &nodedef)
-{
-  return nodedef == ramp4_vector4_id;
 }
 
 bool is_scalar_split(const string &nodedef)
@@ -7730,7 +7657,7 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_vector4_ramp(nodedef) || is_vector4_split(nodedef)) {
+  if (is_vector4_split(nodedef)) {
     const bool split = is_vector4_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_vector4_id;
@@ -7814,54 +7741,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
           continue;
         }
         if (value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !color4_is_finite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector4 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.vector4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Vector4;
-    *result = {ramp.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, ramp.name);
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
-  if (is_vector4_ramp4(nodedef)) {
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float4 ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one Float4 output 'out'");
-      return finish(false);
-    }
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec4f value(0.0f, 0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float4 ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) ||
             !color4_is_finite(value))
         {
           set_error(error_message,
@@ -11259,342 +11138,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  /* Batch 10: OVRTX public exports carry ramp literals as static
-   * ND_combine4_color4 / ND_constant_* producers. Fold exactly those
-   * (literal, unconnected, untimed operands) back to the literal they carry. */
-  const auto static_literal_input = [](const pxr::UsdShadeInput &input) {
-    return input && !input.HasConnectedSource() &&
-           composed_connection_count(input.GetAttr()) == 0 &&
-           input.GetAttr().GetNumTimeSamples() == 0 && input.GetAttr().HasAuthoredValueOpinion();
-  };
-  const auto static_source = [&](const pxr::UsdShadeInput &input,
-                                 pxr::UsdShadeShader *producer,
-                                 string *producer_id) {
-    if (!input || !input.HasConnectedSource() || composed_connection_count(input.GetAttr()) != 1) {
-      return false;
-    }
-    string ignored;
-    pxr::TfToken id;
-    if (!connected_shader(input, nullptr, producer, &ignored) || !producer->GetShaderId(&id)) {
-      return false;
-    }
-    *producer_id = id.GetString();
-    return true;
-  };
-  const auto ramp_static_float = [&](const pxr::UsdShadeInput &input, float *value) {
-    pxr::UsdShadeShader producer;
-    string id;
-    if (!static_source(input, &producer, &id) || id != "ND_constant_float") {
-      return false;
-    }
-    const pxr::UsdShadeInput literal = producer.GetInput(pxr::TfToken("value"));
-    return static_literal_input(literal) &&
-           literal.GetTypeName() == pxr::SdfValueTypeNames->Float && literal.Get(value) &&
-           std::isfinite(*value);
-  };
-  std::function<bool(const pxr::UsdShadeInput &, pxr::GfVec4f *, int)> ramp_static_color4_at;
-  ramp_static_color4_at =
-      [&](const pxr::UsdShadeInput &input, pxr::GfVec4f *value, const int carrier_depth) -> bool {
-    pxr::UsdShadeShader producer;
-    string id;
-    if (carrier_depth > 4 || !static_source(input, &producer, &id)) {
-      return false;
-    }
-    if (id == "ND_constant_color4") {
-      const pxr::UsdShadeInput literal = producer.GetInput(pxr::TfToken("value"));
-      if (!literal || literal.GetTypeName() != pxr::SdfValueTypeNames->Color4f) {
-        return false;
-      }
-      /* Batch 11: OVRTX exports also nest the carrier as
-       * ND_constant_color4(value -> ND_combine4_color4(literals)); follow
-       * that static chain (bounded) back to the literal it carries. */
-      if (literal.HasConnectedSource()) {
-        return ramp_static_color4_at(literal, value, carrier_depth + 1);
-      }
-      return static_literal_input(literal) && literal.Get(value) && color4_is_finite(*value);
-    }
-    if (id != "ND_combine4_color4") {
-      return false;
-    }
-    const char *names[] = {"in1", "in2", "in3", "in4"};
-    for (int i = 0; i < 4; i++) {
-      const pxr::UsdShadeInput literal = producer.GetInput(pxr::TfToken(names[i]));
-      float component;
-      if (!static_literal_input(literal) ||
-          literal.GetTypeName() != pxr::SdfValueTypeNames->Float || !literal.Get(&component) ||
-          !std::isfinite(component))
-      {
-        return false;
-      }
-      (*value)[i] = component;
-    }
-    return producer.GetInputs().size() == 4;
-  };
-  const auto ramp_static_color4 = [&](const pxr::UsdShadeInput &input, pxr::GfVec4f *value) {
-    return ramp_static_color4_at(input, value, 0);
-  };
-  if (nodedef == ramp_id) {
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    if (!shader_has_exact_signature(
-            source_shader,
-            {"texcoord",  "type",   "interpolation", "num_intervals", "interval1",  "color1",
-             "interval2", "color2", "interval3",     "color3",        "interval4",  "color4",
-             "interval5", "color5", "interval6",     "color6",        "interval7",  "color7",
-             "interval8", "color8", "interval9",     "color9",        "interval10", "color10"},
-            {"out"},
-            error_message) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color4f)
-    {
-      set_error(error_message, string(ramp_id) + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    const pxr::UsdShadeInput texcoord = source_shader.GetInput(pxr::TfToken("texcoord"));
-    const bool texcoord_unvalued = !texcoord ||
-                                   (texcoord.GetTypeName() == pxr::SdfValueTypeNames->Float2 &&
-                                    texcoord.GetAttr().GetNumTimeSamples() == 0 &&
-                                    !texcoord.GetAttr().HasAuthoredValueOpinion() &&
-                                    !texcoord.GetAttr().HasAuthoredConnections() &&
-                                    composed_connection_count(texcoord.GetAttr()) == 0);
-    if (texcoord_unvalued ||
-        (texcoord && texcoord.GetTypeName() == pxr::SdfValueTypeNames->Float2 &&
-         texcoord.HasConnectedSource()))
-    {
-      /* Batch 10: a connected texcoord lowers to a per-pixel math-node
-       * expansion of NG_ramp (graph.cpp). Batch 12: an omitted/unvalued
-       * texcoord is the UV0 coordinate (defaultgeomprop="UV0") on the same
-       * per-pixel route. */
-      std::unordered_set<string> active_texcoord_shaders;
-      if (!read_vector2_operand(source_shader,
-                                nodedef,
-                                "texcoord",
-                                graph,
-                                &ramp,
-                                &active_texcoord_shaders,
-                                depth + 1,
-                                error_message))
-      {
-        return finish(false);
-      }
-    }
-    else {
-      pxr::GfVec2f texcoord_value;
-      if (!texcoord || texcoord.GetTypeName() != pxr::SdfValueTypeNames->Float2 ||
-          !texcoord.Get(&texcoord_value) || !std::isfinite(texcoord_value[0]) ||
-          !std::isfinite(texcoord_value[1]))
-      {
-        set_error(error_message,
-                  string(ramp_id) + " requires literal finite vector2 input 'texcoord'");
-        return finish(false);
-      }
-      ramp.vector2_inputs["texcoord"] = make_float2(texcoord_value[0], texcoord_value[1]);
-    }
-    for (const char *name : {"type", "interpolation", "num_intervals"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(name));
-      if (value_input && value_input.GetTypeName() == pxr::SdfValueTypeNames->Int &&
-          value_input.HasConnectedSource())
-      {
-        string ignored;
-        int value = 0;
-        if (read_uniform_integer_selector(value_input, ramp_id, name, &value, &ignored)) {
-          ramp.int_inputs[name] = value;
-          continue;
-        }
-      }
-      if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Int ||
-          value_input.HasConnectedSource() || !value_input.Get(&ramp.int_inputs[name]))
-      {
-        set_error(error_message,
-                  string(ramp_id) + " requires literal integer input '" + name + "'");
-        return finish(false);
-      }
-    }
-    if (ramp.int_inputs.at("type") < 0 || ramp.int_inputs.at("type") > 3 ||
-        ramp.int_inputs.at("interpolation") < 0 || ramp.int_inputs.at("interpolation") > 2 ||
-        ramp.int_inputs.at("num_intervals") < 2 || ramp.int_inputs.at("num_intervals") > 10)
-    {
-      set_error(error_message,
-                string(ramp_id) +
-                    " requires type 0..3, interpolation 0..2, and num_intervals 2..10");
-      return finish(false);
-    }
-    for (int index = 1; index <= 10; index++) {
-      const string interval_name = "interval" + std::to_string(index);
-      const pxr::UsdShadeInput interval_input = source_shader.GetInput(
-          pxr::TfToken(interval_name));
-      float folded_interval = 0.0f;
-      if (interval_input && interval_input.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-          ramp_static_float(interval_input, &folded_interval))
-      {
-        ramp.inputs[interval_name] = folded_interval;
-      }
-      else if (!interval_input || interval_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-               interval_input.HasConnectedSource() ||
-               !interval_input.Get(&ramp.inputs[interval_name]) ||
-               !std::isfinite(ramp.inputs.at(interval_name)))
-      {
-        set_error(error_message,
-                  string(ramp_id) + " requires literal finite float input '" + interval_name +
-                      "'");
-        return finish(false);
-      }
-      const string color_name = "color" + std::to_string(index);
-      const pxr::UsdShadeInput color_input = source_shader.GetInput(pxr::TfToken(color_name));
-      pxr::GfVec4f color;
-      const bool folded_color = color_input &&
-                                color_input.GetTypeName() == pxr::SdfValueTypeNames->Color4f &&
-                                ramp_static_color4(color_input, &color);
-      if (!folded_color &&
-          (!color_input || color_input.GetTypeName() != pxr::SdfValueTypeNames->Color4f ||
-           color_input.HasConnectedSource() || !color_input.Get(&color) ||
-           !color4_is_finite(color)))
-      {
-        set_error(error_message,
-                  string(ramp_id) + " requires literal finite color4 input '" + color_name + "'");
-        return finish(false);
-      }
-      ramp.float4_inputs[color_name] = make_float4(color[0], color[1], color[2], color[3]);
-    }
-    /* Batch 11: a static (literal) texcoord evaluates NG_ramp exactly for any
-     * interval order in graph.cpp; only the per-pixel route needs increasing
-     * active intervals. */
-    for (int index = 1;
-         ramp.links.contains("texcoord") && index < ramp.int_inputs.at("num_intervals");
-         index++)
-    {
-      if (ramp.inputs.at("interval" + std::to_string(index)) >=
-          ramp.inputs.at("interval" + std::to_string(index + 1)))
-      {
-        set_error(error_message, string(ramp_id) + " requires increasing active intervals");
-        return finish(false);
-      }
-    }
-    ramp.outputs["out"] = Type::Color4;
-    *result = {ramp.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, ramp.name);
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
-  if (nodedef == ramp_gradient_id) {
-    Node gradient;
-    gradient.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    gradient.nodedef = nodedef;
-    if (!shader_has_exact_signature(source_shader,
-                                    {"x",
-                                     "interval1",
-                                     "interval2",
-                                     "color1",
-                                     "color2",
-                                     "interpolation",
-                                     "prev_color",
-                                     "interval_num",
-                                     "num_intervals"},
-                                    {"out"},
-                                    error_message) ||
-        source_shader.GetOutput(pxr::TfToken("out")).GetTypeName() !=
-            pxr::SdfValueTypeNames->Color4f)
-    {
-      set_error(error_message,
-                string(ramp_gradient_id) + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    /* Batch 12: x may be connected (per-pixel route in graph.cpp); every
-     * other control is a literal or a static ND_constant_* / combine4
-     * carrier folded back to its literal (as ND_ramp, batch 10). */
-    for (const char *name : {"x", "interval1", "interval2"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(name));
-      float folded = 0.0f;
-      if (value_input && value_input.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-          ramp_static_float(value_input, &folded))
-      {
-        gradient.inputs[name] = folded;
-        continue;
-      }
-      if (string(name) == "x" && value_input &&
-          value_input.GetTypeName() == pxr::SdfValueTypeNames->Float &&
-          value_input.HasConnectedSource())
-      {
-        std::unordered_set<string> active_float_shaders;
-        std::unordered_map<string, string> emitted_float_shaders;
-        std::unordered_map<string, string> emitted_x_color4_shaders;
-        if (!read_float_operand(source_shader,
-                                nodedef,
-                                "x",
-                                graph,
-                                &gradient,
-                                &active_float_shaders,
-                                &emitted_float_shaders,
-                                &emitted_x_color4_shaders,
-                                depth + 1,
-                                error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-          value_input.HasConnectedSource() || !value_input.Get(&gradient.inputs[name]) ||
-          !std::isfinite(gradient.inputs.at(name)))
-      {
-        set_error(error_message,
-                  string(ramp_gradient_id) + " requires literal finite float input '" + name +
-                      "'");
-        return finish(false);
-      }
-    }
-    for (const char *name : {"interpolation", "interval_num", "num_intervals"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(name));
-      if (value_input && value_input.GetTypeName() == pxr::SdfValueTypeNames->Int &&
-          value_input.HasConnectedSource())
-      {
-        string ignored;
-        int value = 0;
-        if (read_uniform_integer_selector(value_input, ramp_gradient_id, name, &value, &ignored)) {
-          gradient.int_inputs[name] = value;
-          continue;
-        }
-      }
-      if (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Int ||
-          value_input.HasConnectedSource() || !value_input.Get(&gradient.int_inputs[name]))
-      {
-        set_error(error_message,
-                  string(ramp_gradient_id) + " requires literal integer input '" + name + "'");
-        return finish(false);
-      }
-    }
-    /* Batch 11: NG_ramp_gradient is defined for any interval order and any
-     * integer interpolation/interval counts (graph.cpp evaluates it exactly);
-     * graph validate() refuses only the linear interval1 == interval2 0/0. */
-    for (const char *name : {"color1", "color2", "prev_color"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(name));
-      pxr::GfVec4f value;
-      const bool folded_color = value_input &&
-                                value_input.GetTypeName() == pxr::SdfValueTypeNames->Color4f &&
-                                ramp_static_color4(value_input, &value);
-      if (!folded_color &&
-          (!value_input || value_input.GetTypeName() != pxr::SdfValueTypeNames->Color4f ||
-           value_input.HasConnectedSource() || !value_input.Get(&value) ||
-           !color4_is_finite(value)))
-      {
-        set_error(error_message,
-                  string(ramp_gradient_id) + " requires literal finite color4 input '" + name +
-                      "'");
-        return finish(false);
-      }
-      gradient.float4_inputs[name] = make_float4(value[0], value[1], value[2], value[3]);
-    }
-    gradient.outputs["out"] = Type::Color4;
-    *result = {gradient.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, gradient.name);
-    graph->nodes.push_back(std::move(gradient));
-    return finish(true);
-  }
-
   if (is_smoothstep_color4(nodedef)) {
     const bool scalar_edges = nodedef == smoothstep_color4fa_id;
     Node smooth;
@@ -12830,7 +12373,7 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_color4_ramp(nodedef) || is_color4_split(nodedef)) {
+  if (is_color4_split(nodedef)) {
     const bool split = is_color4_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_color4_id;
@@ -12949,54 +12492,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
         }
       }
       ramp.float4_inputs[input_name] = make_float4(color[0], color[1], color[2], color[3]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Color4;
-    *result = {ramp.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, ramp.name);
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
-  if (is_color4_ramp4(nodedef)) {
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color4f ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one color4 output 'out'");
-      return finish(false);
-    }
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec4f value(0.0f, 0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Color4f ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !color4_is_finite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite color4 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.float4_inputs[input_name] = make_float4(value[0], value[1], value[2], value[3]);
     }
     std::unordered_set<string> active_vector2_shaders;
     /* texcoord is legal as a vector2 LITERAL as well as a connection
@@ -17040,7 +16535,7 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (nodedef == ramplr_color3_id || nodedef == ramptb_color3_id || is_color3_split(nodedef)) {
+  if (is_color3_split(nodedef)) {
     const bool split = is_color3_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_color3_id;
@@ -17150,54 +16645,7 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_color3_ramp4(nodedef)) {
-    Node ramp;
-    ramp.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    ramp.nodedef = nodedef;
-    const pxr::UsdShadeOutput output = source_shader.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-        source_shader.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one color3 output 'out'");
-      return finish(false);
-    }
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source_shader.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec3f value(0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Color3f ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite color3 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      ramp.color3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source_shader,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &ramp,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-    ramp.outputs["out"] = Type::Color3;
-    *result = {ramp.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(ramp));
-    return finish(true);
-  }
-
-  if (nodedef == ramplr_float_id || nodedef == ramptb_float_id || is_scalar_split(nodedef)) {
+  if (is_scalar_split(nodedef)) {
     const bool split = is_scalar_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_float_id;
@@ -21378,7 +20826,7 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     node.inputs["size"] = 0.0f;
     node.string_inputs["filtertype"] = "box";
   }
-  else if ((is_vector2_ramp(nodedef) || is_vector2_split(nodedef))) {
+  else if (is_vector2_split(nodedef)) {
     const bool split = is_vector2_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_vector2_id;
@@ -21464,30 +20912,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
            spec && spec->output_type == Type::Vector2)
   {
     if (!read_worleynoise_node(source, nodedef, *spec, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
-  else if (is_vector2_ramp4(nodedef)) {
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec2f value(0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float2 ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector2 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.vector2_inputs[input_name] = make_float2(value[0], value[1]);
-    }
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(
-            source, nodedef, "texcoord", graph, &node, active_shaders, depth + 1, error_message))
-    {
       return finish(false);
     }
   }
@@ -23163,9 +22587,14 @@ bool read_float_output(const pxr::UsdShadeInput &input,
   {
     /* emitted_shaders stays nullptr here on purpose: the float chain carries
      * the map but did not record at this dispatch position (phase3a handback
-     * delta 3), and the hook mirrors the chain it replaced. */
-    const ReadContext ctx{
+     * delta 3), and the hook mirrors the chain it replaced. The chain's
+     * recorded else-if section instead memoizes under emitted_key at its
+     * shared tail, so the float_* members carry that map and key for
+     * handlers replacing branches of that section. */
+    ReadContext ctx{
         graph, depth, error_message, nullptr, active_shaders, emitted_color4_shaders};
+    ctx.float_emitted_shaders = emitted_shaders;
+    ctx.float_emitted_key = &emitted_key;
     if (!handlers->read(source, nodedef, shader_path, Type::Float, ctx, result)) {
       return finish(false);
     }
@@ -24736,45 +24165,8 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       node.links["in"] = value;
     }
   }
-  else if (is_scalar_ramp4(nodedef)) {
-    const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-    if (!output || output.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-        source.GetOutputs().size() != 1)
-    {
-      set_error(error_message, nodedef + " requires exactly one float output 'out'");
-      return finish(false);
-    }
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      float value = 0.0f;
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) || !std::isfinite(value))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite float input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.inputs[input_name] = value;
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (nodedef == ramplr_float_id || nodedef == ramptb_float_id || is_scalar_split(nodedef)) {
-    /* Ramps (and splits, which share the same lr/tb axis and valuel/valuer or
+  else if (is_scalar_split(nodedef)) {
+    /* Splits (which share the ramps' lr/tb axis and valuel/valuer or
      * valuet/valueb inputs, plus a 'center' threshold) produce a float, so they
      * must be recognized on the same recursive path as other scalar producers
      * (rather than only at a top-level input). */
@@ -26411,7 +25803,7 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
   }
-  else if ((is_vector3_ramp(nodedef) || is_vector3_split(nodedef))) {
+  else if (is_vector3_split(nodedef)) {
     const bool split = is_vector3_split(nodedef);
     const bool top_to_bottom = split ? split_is_top_to_bottom(nodedef) :
                                        nodedef == ramptb_vector3_id;
@@ -26472,37 +25864,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
                       value_input.GetTypeName() == pxr::SdfValueTypeNames->Float3) ||
             !value_input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
             !std::isfinite(value[2]))
-        {
-          set_error(error_message,
-                    nodedef + " requires literal finite vector3 input '" + input_name + "'");
-          return finish(false);
-        }
-      }
-      node.vector3_inputs[input_name] = make_float3(value[0], value[1], value[2]);
-    }
-    std::unordered_set<string> active_vector2_shaders;
-    /* texcoord is legal as a vector2 LITERAL as well as a connection
-     * (MaterialX gives it defaultgeomprop="UV0"). */
-    if (!read_vector2_operand(source,
-                              nodedef,
-                              "texcoord",
-                              graph,
-                              &node,
-                              &active_vector2_shaders,
-                              depth + 1,
-                              error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_vector3_ramp4(nodedef)) {
-    for (const char *input_name : {"valuetl", "valuetr", "valuebl", "valuebr"}) {
-      const pxr::UsdShadeInput value_input = source.GetInput(pxr::TfToken(input_name));
-      pxr::GfVec3f value(0.0f, 0.0f, 0.0f);
-      if (value_input) {
-        if (value_input.GetTypeName() != pxr::SdfValueTypeNames->Float3 ||
-            value_input.HasConnectedSource() || !value_input.Get(&value) ||
-            !std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2]))
         {
           set_error(error_message,
                     nodedef + " requires literal finite vector3 input '" + input_name + "'");
@@ -34651,6 +34012,51 @@ bool core_read_non_color_file_colorspace(const pxr::UsdShadeInput &file,
                                          string *error_message)
 {
   return read_non_color_file_colorspace(file, nodedef, input_name, colorspace, error_message);
+}
+
+bool core_connected_shader(const pxr::UsdShadeInput &input,
+                           const char *expected_id,
+                           pxr::UsdShadeShader *shader,
+                           string *error_message)
+{
+  return connected_shader(input, expected_id, shader, error_message);
+}
+
+bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,
+                                     const std::initializer_list<const char *> expected_inputs,
+                                     const std::initializer_list<const char *> expected_outputs,
+                                     string *error_message)
+{
+  return shader_has_exact_signature(shader, expected_inputs, expected_outputs, error_message);
+}
+
+bool core_read_uniform_integer_selector(const pxr::UsdShadeInput &input,
+                                        const string &consumer_nodedef,
+                                        const char *input_name,
+                                        int *value,
+                                        string *error_message)
+{
+  return read_uniform_integer_selector(input, consumer_nodedef, input_name, value, error_message);
+}
+
+bool core_read_constant_color4_output(const pxr::UsdShadeShader &source,
+                                      pxr::GfVec4f *value,
+                                      string *error_message)
+{
+  return read_constant_color4_output(source, value, error_message);
+}
+
+bool core_read_vector2_operand(const pxr::UsdShadeShader &shader,
+                               const string &nodedef,
+                               const char *input_name,
+                               Graph *graph,
+                               Node *node,
+                               std::unordered_set<string> *active_shaders,
+                               const int depth,
+                               string *error_message)
+{
+  return read_vector2_operand(
+      shader, nodedef, input_name, graph, node, active_shaders, depth, error_message);
 }
 
 bool core_read_float_operand(const pxr::UsdShadeShader &shader,

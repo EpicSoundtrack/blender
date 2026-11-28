@@ -38,6 +38,7 @@ const ReaderRegistry &reader_registry()
   static const ReaderRegistry registry = []() {
     ReaderRegistry built;
     /* Explicit per-family registration, one call per family file. */
+    register_ramps_reader_nodedefs(built);
     register_triplanar_reader_nodedefs(built);
     return built;
   }();
