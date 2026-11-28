@@ -57,6 +57,20 @@ struct ReadContext {
    * chain did not record at the dispatch position itself. */
   std::unordered_map<string, string> *float_emitted_shaders = nullptr;
   const string *float_emitted_key = nullptr;
+  /* The calling chain's selected source-output name (deliberate context
+   * extension, phase3n, the extension phase3j's separate3 note anticipated:
+   * the surface-model translation rewrites expand a DIFFERENT reference DAG
+   * per selected output, which no pre-existing member could express). Wired
+   * at the boolean/color3/float/vector3 hooks; nullptr at the chains whose
+   * registered handlers never read it. */
+  const string *source_output = nullptr;
+  /* The color3 chain's float-shader memo (deliberate context extension,
+   * phase3n, the color_float_emitted member phase3j's note named): the
+   * chain's translation-rewrite arms thread it into shared operand reads,
+   * and ReadContext's float_emitted_shaders member is reserved for the
+   * float chain's own recorded-section memo. Wired only at the color3
+   * hook. */
+  std::unordered_map<string, string> *color_float_emitted_shaders = nullptr;
 };
 
 /* The closure-graph walker's kind gate: the one category a surface-closure

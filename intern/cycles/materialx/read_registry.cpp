@@ -53,6 +53,8 @@ const ReaderRegistry &reader_registry()
     register_noise_reader_nodedefs(built);
     register_ramps_reader_nodedefs(built);
     register_shapes2d_reader_nodedefs(built);
+    register_surface_interop_reader_nodedefs(built);
+    register_surface_models_reader_nodedefs(built);
     register_textures_reader_nodedefs(built);
     register_textures_hextiled_reader_nodedefs(built);
     register_triplanar_reader_nodedefs(built);

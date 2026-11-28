@@ -81,6 +81,8 @@ if(WITH_USD)
     read_ramps.cpp
     read_shapes2d.cpp
     read_registry.cpp
+    read_surface_interop.cpp
+    read_surface_models.cpp
     read_textures.cpp
     read_textures_hextiled.cpp
     read_triplanar.cpp
