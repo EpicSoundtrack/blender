@@ -29,11 +29,6 @@ namespace materialx {
 
 namespace {
 
-constexpr const char *add_float_id = "ND_add_float";
-constexpr const char *subtract_float_id = "ND_subtract_float";
-constexpr const char *multiply_float_id = "ND_multiply_float";
-constexpr const char *power_float_id = "ND_power_float";
-constexpr const char *modulo_float_id = "ND_modulo_float";
 constexpr const char *ifgreater_float_id = "ND_ifgreater_float";
 constexpr const char *ifgreatereq_float_id = "ND_ifgreatereq_float";
 constexpr const char *ifequal_float_id = "ND_ifequal_float";
@@ -211,33 +206,12 @@ constexpr const char *mask_color4_id = "ND_mask_color4";
 constexpr const char *matte_color4_id = "ND_matte_color4";
 constexpr const char *out_color4_id = "ND_out_color4";
 constexpr const char *over_color4_id = "ND_over_color4";
-constexpr const char *divide_float_id = "ND_divide_float";
-constexpr const char *invert_float_id = "ND_invert_float";
-constexpr const char *clamp_float_id = "ND_clamp_float";
-constexpr const char *absval_float_id = "ND_absval_float";
-constexpr const char *floor_float_id = "ND_floor_float";
-constexpr const char *ceil_float_id = "ND_ceil_float";
 constexpr const char *round_integer_id = "ND_round_integer";
 constexpr const char *round_float_id = "ND_round_float";
-constexpr const char *sqrt_float_id = "ND_sqrt_float";
-constexpr const char *fract_float_id = "ND_fract_float";
-constexpr const char *sign_float_id = "ND_sign_float";
-constexpr const char *min_float_id = "ND_min_float";
-constexpr const char *max_float_id = "ND_max_float";
-constexpr const char *sin_float_id = "ND_sin_float";
-constexpr const char *cos_float_id = "ND_cos_float";
-constexpr const char *tan_float_id = "ND_tan_float";
-constexpr const char *exp_float_id = "ND_exp_float";
-constexpr const char *acos_float_id = "ND_acos_float";
-constexpr const char *asin_float_id = "ND_asin_float";
-constexpr const char *atan2_float_id = "ND_atan2_float";
-constexpr const char *ln_float_id = "ND_ln_float";
 /* MaterialX stdlib_defs.mtlx declares ND_safepower_float and stdlib_ng.mtlx
  * NG_safepower_float implements sign(in1) * pow(abs(in1), in2). */
-constexpr const char *safepower_float_id = "ND_safepower_float";
 /* MaterialX stdlib_defs.mtlx declares ND_trianglewave_float and stdlib_ng.mtlx
  * NG_trianglewave_float implements 0.5 - abs(modulo(abs(in), 1.0) - 0.5). */
-constexpr const char *trianglewave_float_id = "ND_trianglewave_float";
 /* MaterialX stdlib_defs.mtlx declares smoothstep color/vector adjustment
  * siblings; stdlib_ng.mtlx implements them componentwise through the scalar
  * smoothstep nodedef, preserving the fourth color/vector component when
@@ -1864,105 +1838,6 @@ int unconsumed_surface_shader_output_count(const Graph &source)
     }
   }
   return count;
-}
-
-bool scalar_math_type(const string &nodedef, NodeMathType *math_type)
-{
-  if (nodedef == add_float_id) {
-    *math_type = NODE_MATH_ADD;
-  }
-  else if (nodedef == subtract_float_id) {
-    *math_type = NODE_MATH_SUBTRACT;
-  }
-  else if (nodedef == multiply_float_id) {
-    *math_type = NODE_MATH_MATERIALX_MULTIPLY;
-  }
-  else if (nodedef == power_float_id) {
-    *math_type = NODE_MATH_POWER;
-  }
-  else if (nodedef == modulo_float_id) {
-    *math_type = NODE_MATH_FLOORED_MODULO;
-  }
-  else if (nodedef == divide_float_id) {
-    *math_type = NODE_MATH_MATERIALX_DIVIDE;
-  }
-  else if (nodedef == invert_float_id) {
-    *math_type = NODE_MATH_SUBTRACT;
-  }
-  else if (nodedef == absval_float_id) {
-    *math_type = NODE_MATH_ABSOLUTE;
-  }
-  else if (nodedef == floor_float_id) {
-    *math_type = NODE_MATH_FLOOR;
-  }
-  else if (nodedef == ceil_float_id) {
-    *math_type = NODE_MATH_CEIL;
-  }
-  else if (nodedef == round_float_id) {
-    *math_type = NODE_MATH_ROUND;
-  }
-  else if (nodedef == sqrt_float_id) {
-    *math_type = NODE_MATH_MATERIALX_SQRT;
-  }
-  else if (nodedef == fract_float_id) {
-    *math_type = NODE_MATH_FRACTION;
-  }
-  else if (nodedef == sign_float_id) {
-    *math_type = NODE_MATH_SIGN;
-  }
-  else if (nodedef == min_float_id) {
-    *math_type = NODE_MATH_MINIMUM;
-  }
-  else if (nodedef == max_float_id) {
-    *math_type = NODE_MATH_MAXIMUM;
-  }
-  else if (nodedef == sin_float_id) {
-    *math_type = NODE_MATH_MATERIALX_SINE;
-  }
-  else if (nodedef == cos_float_id) {
-    *math_type = NODE_MATH_MATERIALX_COSINE;
-  }
-  else if (nodedef == tan_float_id) {
-    *math_type = NODE_MATH_TANGENT;
-  }
-  else if (nodedef == exp_float_id) {
-    *math_type = NODE_MATH_EXPONENT;
-  }
-  else if (nodedef == acos_float_id) {
-    *math_type = NODE_MATH_ARCCOSINE;
-  }
-  else if (nodedef == asin_float_id) {
-    *math_type = NODE_MATH_ARCSINE;
-  }
-  else if (nodedef == atan2_float_id) {
-    *math_type = NODE_MATH_ARCTAN2;
-  }
-  else if (nodedef == ln_float_id) {
-    *math_type = NODE_MATH_LOGARITHM;
-  }
-  else {
-    return false;
-  }
-  return true;
-}
-
-bool scalar_math_is_unary(const string &nodedef)
-{
-  return nodedef == absval_float_id || nodedef == floor_float_id || nodedef == ceil_float_id ||
-         nodedef == round_float_id || nodedef == fract_float_id || nodedef == sign_float_id ||
-         nodedef == sqrt_float_id || nodedef == sin_float_id || nodedef == cos_float_id ||
-         nodedef == tan_float_id || nodedef == exp_float_id || nodedef == acos_float_id ||
-         nodedef == asin_float_id || nodedef == ln_float_id;
-}
-
-bool is_safepower_float(const string &nodedef)
-{
-  return nodedef == safepower_float_id;
-}
-
-bool is_trianglewave_float(const string &nodedef)
-{
-  return nodedef == trianglewave_float_id;
 }
 
 bool vector_math_type(const string &nodedef, NodeVectorMathType *math_type)
@@ -6014,79 +5889,8 @@ bool validate(const Graph &source,
     }
 
     NodeMathType unused_math_type;
-    if (scalar_math_type(node.nodedef, &unused_math_type)) {
-      const bool is_unary = scalar_math_is_unary(node.nodedef);
-      const bool is_invert = node.nodedef == invert_float_id;
-      const bool is_atan2 = node.nodedef == atan2_float_id;
-      const char *first_input = is_unary ? "in" :
-                                           (is_invert ? "amount" : (is_atan2 ? "iny" : "in1"));
-      const char *second_input = is_invert ? "in" : (is_atan2 ? "inx" : "in2");
-      const auto output = node.outputs.find("out");
-      const auto valid_operand = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if ((literal != node.inputs.end()) == (link != node.links.end())) {
-          return false;
-        }
-        return literal != node.inputs.end() ?
-                   std::isfinite(literal->second) :
-                   validate_link(link->second, Type::Float, *nodes_by_name);
-      };
-      if (!valid_operand(first_input) || (!is_unary && !valid_operand(second_input)) ||
-          ((node.nodedef == modulo_float_id) &&
-           (node.inputs.contains("in2") && node.inputs.at("in2") == 0.0f)) ||
-          node.inputs.size() + node.links.size() != (is_unary ? 1 : 2) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Float || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_safepower_float(node.nodedef)) {
-      const auto output = node.outputs.find("out");
-      const auto valid_operand = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal != node.inputs.end() ?
-                    std::isfinite(literal->second) :
-                    validate_link(link->second, Type::Float, *nodes_by_name));
-      };
-      if (!valid_operand("in1") || !valid_operand("in2") ||
-          node.inputs.size() + node.links.size() != 2 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Float || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (is_trianglewave_float(node.nodedef)) {
-      const auto input = node.inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      if ((input == node.inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.inputs.end() && !std::isfinite(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Float, *nodes_by_name)) ||
-          node.inputs.size() + node.links.size() != 1 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector2_inputs.empty() ||
-          !node.vector3_inputs.empty() || !node.vector4_inputs.empty() ||
-          !node.matrix33_inputs.empty() || !node.matrix44_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -6142,29 +5946,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == clamp_float_id) {
-      const auto output = node.outputs.find("out");
-      const auto valid_operand = [&](const char *name) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if ((literal != node.inputs.end()) == (link != node.links.end())) {
-          return false;
-        }
-        return literal != node.inputs.end() ?
-                   std::isfinite(literal->second) :
-                   validate_link(link->second, Type::Float, *nodes_by_name);
-      };
-      if (!valid_operand("in") || !valid_operand("low") || !valid_operand("high") ||
-          node.inputs.size() + node.links.size() != 3 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Float ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -10071,9 +9852,6 @@ ShaderOutput *lowered_output(const Link &link,
     if (is_determinant_matrix(source.nodedef)) {
       return lowered->output("Value");
     }
-    if (source.nodedef == clamp_float_id || is_randomfloat(source.nodedef)) {
-      return lowered->output("Result");
-    }
     if (source.nodedef == facingratio_float_id) {
       return lowered->output("Value");
     }
@@ -10518,42 +10296,9 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, vector);
       continue;
     }
-    if (node.nodedef == modulo_float_id && node.inputs.contains("in1") &&
-        node.inputs.contains("in2"))
-    {
-      const float lhs = node.inputs.at("in1");
-      const float rhs = node.inputs.at("in2");
-      const float value = rhs != 0.0f ? lhs - std::floor(lhs / rhs) * rhs : 0.0f;
-      ValueNode *result = graph->create_node<ValueNode>();
-      result->name = node.name;
-      result->set_value(value);
-      lowered_nodes.emplace(node.name, result);
-      continue;
-    }
     /* Hoisted out of the main else-if chain (like the branches above) purely
      * to keep that chain's nesting depth under MSVC's internal block-nesting
      * limit (C1061). */
-    if (is_trianglewave_float(node.nodedef)) {
-      const std::pair<const char *, NodeMathType> stages[] = {{"abs", NODE_MATH_ABSOLUTE},
-                                                              {"modulo", NODE_MATH_MODULO},
-                                                              {"center", NODE_MATH_SUBTRACT},
-                                                              {"center_abs", NODE_MATH_ABSOLUTE},
-                                                              {"result", NODE_MATH_SUBTRACT}};
-      for (const auto &[suffix, type] : stages) {
-        MathNode *math = graph->create_node<MathNode>();
-        math->name = node.name + "." + suffix;
-        math->set_math_type(type);
-        lowered_nodes.emplace(math->name, math);
-      }
-      if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-        static_cast<MathNode *>(lowered_nodes.at(node.name + ".abs"))->set_value1(input->second);
-      }
-      static_cast<MathNode *>(lowered_nodes.at(node.name + ".modulo"))->set_value2(1.0f);
-      static_cast<MathNode *>(lowered_nodes.at(node.name + ".center"))->set_value2(0.5f);
-      static_cast<MathNode *>(lowered_nodes.at(node.name + ".result"))->set_value1(0.5f);
-      lowered_nodes.emplace(node.name, lowered_nodes.at(node.name + ".result"));
-      continue;
-    }
     /* Hoisted out of the is_bsdf_producer else-if chain (like the branches
      * above) purely to keep that chain's nesting depth under MSVC's internal
      * block-nesting limit (C1061). */
@@ -12315,53 +12060,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         lowered = sum;
       }
     }
-    else if (is_safepower_float(node.nodedef)) {
-      for (const auto &[suffix, type] : {std::pair{"abs", NODE_MATH_ABSOLUTE},
-                                         std::pair{"sign", NODE_MATH_SIGN},
-                                         std::pair{"power", NODE_MATH_POWER},
-                                         std::pair{"multiply", NODE_MATH_MULTIPLY}})
-      {
-        MathNode *math = graph->create_node<MathNode>();
-        math->name = node.name + "." + suffix;
-        math->set_math_type(type);
-        lowered_nodes.emplace(math->name, math);
-      }
-      if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-        static_cast<MathNode *>(lowered_nodes.at(node.name + ".abs"))->set_value1(input->second);
-        static_cast<MathNode *>(lowered_nodes.at(node.name + ".sign"))->set_value1(input->second);
-      }
-      if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-        static_cast<MathNode *>(lowered_nodes.at(node.name + ".power"))->set_value2(input->second);
-      }
-      lowered = lowered_nodes.at(node.name + ".multiply");
-      preserve_lowered_name = true;
-    }
-    else if (NodeMathType math_type; scalar_math_type(node.nodedef, &math_type)) {
-      MathNode *math = graph->create_node<MathNode>();
-      math->set_math_type(math_type);
-      const bool is_unary = scalar_math_is_unary(node.nodedef);
-      const bool is_atan2 = node.nodedef == atan2_float_id;
-      if (node.nodedef == ln_float_id) {
-        math->set_value2(M_E);
-      }
-      if (const auto input = node.inputs.find(
-              is_unary ?
-                  "in" :
-                  (node.nodedef == invert_float_id ? "amount" : (is_atan2 ? "iny" : "in1")));
-          input != node.inputs.end())
-      {
-        math->set_value1(input->second);
-      }
-      if (!is_unary) {
-        if (const auto input = node.inputs.find(
-                node.nodedef == invert_float_id ? "in" : (is_atan2 ? "inx" : "in2"));
-            input != node.inputs.end())
-        {
-          math->set_value2(input->second);
-        }
-      }
-      lowered = math;
-    }
     else if (NodeMathType math_type; color_unary_math_type(node.nodedef, &math_type)) {
       SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
       separate->name = node.name + ".separate";
@@ -12590,20 +12288,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       lowered_nodes.emplace(maximum->name, maximum);
       lowered = minimum;
-    }
-    else if (node.nodedef == clamp_float_id) {
-      ClampNode *clamp = graph->create_node<ClampNode>();
-      clamp->set_clamp_type(NODE_CLAMP_MINMAX);
-      if (const auto input = node.inputs.find("in"); input != node.inputs.end()) {
-        clamp->set_value(input->second);
-      }
-      if (const auto input = node.inputs.find("low"); input != node.inputs.end()) {
-        clamp->set_min(input->second);
-      }
-      if (const auto input = node.inputs.find("high"); input != node.inputs.end()) {
-        clamp->set_max(input->second);
-      }
-      lowered = clamp;
     }
     else if (Type blur_output_type; blur_type(node.nodedef, &blur_output_type)) {
       if (const auto link = node.links.find("in"); link != node.links.end()) {
@@ -15606,67 +15290,8 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
     NodeMathType unused_math_type;
-    if (is_safepower_float(node.nodedef)) {
-      ShaderNode *absolute = lowered_nodes.at(node.name + ".abs");
-      ShaderNode *sign = lowered_nodes.at(node.name + ".sign");
-      ShaderNode *power = lowered_nodes.at(node.name + ".power");
-      ShaderNode *multiply = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in1"); input != node.links.end()) {
-        ShaderOutput *source = lowered_output(input->second, nodes_by_name, lowered_nodes);
-        graph->connect(source, absolute->input("Value1"));
-        graph->connect(source, sign->input("Value1"));
-      }
-      if (const auto input = node.links.find("in2"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       power->input("Value2"));
-      }
-      graph->connect(absolute->output("Value"), power->input("Value1"));
-      graph->connect(sign->output("Value"), multiply->input("Value1"));
-      graph->connect(power->output("Value"), multiply->input("Value2"));
-      continue;
-    }
 
-    if (is_trianglewave_float(node.nodedef)) {
-      ShaderNode *absolute = lowered_nodes.at(node.name + ".abs");
-      ShaderNode *modulo = lowered_nodes.at(node.name + ".modulo");
-      ShaderNode *center = lowered_nodes.at(node.name + ".center");
-      ShaderNode *center_abs = lowered_nodes.at(node.name + ".center_abs");
-      ShaderNode *result = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       absolute->input("Value1"));
-      }
-      graph->connect(absolute->output("Value"), modulo->input("Value1"));
-      graph->connect(modulo->output("Value"), center->input("Value1"));
-      graph->connect(center->output("Value"), center_abs->input("Value1"));
-      graph->connect(center_abs->output("Value"), result->input("Value2"));
-      continue;
-    }
 
-    if (scalar_math_type(node.nodedef, &unused_math_type)) {
-      ShaderNode *math = lowered_nodes.at(node.name);
-      const bool is_unary = scalar_math_is_unary(node.nodedef);
-      const bool is_atan2 = node.nodedef == atan2_float_id;
-      if (const auto input = node.links.find(
-              is_unary ?
-                  "in" :
-                  (node.nodedef == invert_float_id ? "amount" : (is_atan2 ? "iny" : "in1")));
-          input != node.links.end())
-      {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       math->input("Value1"));
-      }
-      if (!is_unary) {
-        if (const auto input = node.links.find(
-                node.nodedef == invert_float_id ? "in" : (is_atan2 ? "inx" : "in2"));
-            input != node.links.end())
-        {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         math->input("Value2"));
-        }
-      }
-      continue;
-    }
 
     if (is_inside_outside(node.nodedef)) {
       const Type value_type = inside_outside_type(node.nodedef);
@@ -16109,18 +15734,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (node.nodedef == clamp_float_id) {
-      ShaderNode *clamp = lowered_nodes.at(node.name);
-      for (const auto &[input_name, socket] :
-           {std::pair{"in", "Value"}, std::pair{"low", "Min"}, std::pair{"high", "Max"}})
-      {
-        if (const auto input = node.links.find(input_name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         clamp->input(socket));
-        }
-      }
-      continue;
-    }
 
 
 
