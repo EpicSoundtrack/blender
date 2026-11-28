@@ -312,69 +312,6 @@ constexpr const char *contrast_color4fa_id = "ND_contrast_color4FA";
  * stdlib_ng.mtlx formula as the existing contrast family. */
 constexpr const char *contrast_vector4_id = "ND_contrast_vector4";
 constexpr const char *contrast_vector4fa_id = "ND_contrast_vector4FA";
-constexpr const char *noise2d_float_id = "ND_noise2d_float";
-constexpr const char *noise2d_color3_id = "ND_noise2d_color3";
-constexpr const char *noise2d_color3fa_id = "ND_noise2d_color3FA";
-constexpr const char *noise2d_vector2_id = "ND_noise2d_vector2";
-constexpr const char *noise2d_vector2fa_id = "ND_noise2d_vector2FA";
-constexpr const char *noise2d_vector3_id = "ND_noise2d_vector3";
-constexpr const char *noise2d_vector3fa_id = "ND_noise2d_vector3FA";
-constexpr const char *cellnoise2d_float_id = "ND_cellnoise2d_float";
-constexpr const char *cellnoise3d_float_id = "ND_cellnoise3d_float";
-/* Worley/Voronoi stdlib procedural distance subset: graph.cpp maps finite
- * literal jitter plus style=0 to Cycles' native Voronoi F1/F2 distance outputs. */
-constexpr const char *worleynoise2d_float_id = "ND_worleynoise2d_float";
-constexpr const char *worleynoise2d_vector2_id = "ND_worleynoise2d_vector2";
-constexpr const char *worleynoise2d_vector3_id = "ND_worleynoise2d_vector3";
-constexpr const char *worleynoise3d_float_id = "ND_worleynoise3d_float";
-constexpr const char *worleynoise3d_vector2_id = "ND_worleynoise3d_vector2";
-constexpr const char *worleynoise3d_vector3_id = "ND_worleynoise3d_vector3";
-/* MaterialX unifiednoise is an authored switch over Perlin/cell/Worley/fractal
- * procedural families. graph.cpp admits only literal type selectors, so this
- * reader authenticates the full control signature before lowering the selected
- * branch natively. */
-constexpr const char *unifiednoise2d_float_id = "ND_unifiednoise2d_float";
-constexpr const char *unifiednoise3d_float_id = "ND_unifiednoise3d_float";
-constexpr const char *noise3d_float_id = "ND_noise3d_float";
-constexpr const char *noise3d_color3_id = "ND_noise3d_color3";
-constexpr const char *noise3d_color3fa_id = "ND_noise3d_color3FA";
-constexpr const char *noise3d_vector2_id = "ND_noise3d_vector2";
-constexpr const char *noise3d_vector2fa_id = "ND_noise3d_vector2FA";
-constexpr const char *noise3d_vector3_id = "ND_noise3d_vector3";
-constexpr const char *noise3d_vector3fa_id = "ND_noise3d_vector3FA";
-constexpr const char *fractal2d_float_id = "ND_fractal2d_float";
-constexpr const char *fractal3d_float_id = "ND_fractal3d_float";
-constexpr const char *fractal2d_color3_id = "ND_fractal2d_color3";
-constexpr const char *fractal3d_color3_id = "ND_fractal3d_color3";
-constexpr const char *fractal2d_color3fa_id = "ND_fractal2d_color3FA";
-constexpr const char *fractal3d_color3fa_id = "ND_fractal3d_color3FA";
-constexpr const char *fractal2d_vector2_id = "ND_fractal2d_vector2";
-constexpr const char *fractal3d_vector2_id = "ND_fractal3d_vector2";
-constexpr const char *fractal2d_vector2fa_id = "ND_fractal2d_vector2FA";
-constexpr const char *fractal3d_vector2fa_id = "ND_fractal3d_vector2FA";
-constexpr const char *fractal2d_vector3_id = "ND_fractal2d_vector3";
-constexpr const char *fractal3d_vector3_id = "ND_fractal3d_vector3";
-constexpr const char *fractal2d_vector3fa_id = "ND_fractal2d_vector3FA";
-constexpr const char *fractal3d_vector3fa_id = "ND_fractal3d_vector3FA";
-/* stdlib_defs.mtlx declares four-channel procedural Perlin/fBm siblings;
- * graph.cpp lowers them as RGB plus a real sidecar fourth scalar sample, using
- * the genosl mx_noise*_vector4/mx_fractal*_vector4 definitions as authority. */
-constexpr const char *noise2d_color4_id = "ND_noise2d_color4";
-constexpr const char *noise2d_color4fa_id = "ND_noise2d_color4FA";
-constexpr const char *noise2d_vector4_id = "ND_noise2d_vector4";
-constexpr const char *noise2d_vector4fa_id = "ND_noise2d_vector4FA";
-constexpr const char *noise3d_color4_id = "ND_noise3d_color4";
-constexpr const char *noise3d_color4fa_id = "ND_noise3d_color4FA";
-constexpr const char *noise3d_vector4_id = "ND_noise3d_vector4";
-constexpr const char *noise3d_vector4fa_id = "ND_noise3d_vector4FA";
-constexpr const char *fractal2d_color4_id = "ND_fractal2d_color4";
-constexpr const char *fractal2d_color4fa_id = "ND_fractal2d_color4FA";
-constexpr const char *fractal2d_vector4_id = "ND_fractal2d_vector4";
-constexpr const char *fractal2d_vector4fa_id = "ND_fractal2d_vector4FA";
-constexpr const char *fractal3d_color4_id = "ND_fractal3d_color4";
-constexpr const char *fractal3d_color4fa_id = "ND_fractal3d_color4FA";
-constexpr const char *fractal3d_vector4_id = "ND_fractal3d_vector4";
-constexpr const char *fractal3d_vector4fa_id = "ND_fractal3d_vector4FA";
 constexpr const char *checkerboard_color3_id = "ND_checkerboard_color3";
 /* MaterialX stdlib_ng.mtlx NG_grid_color3 is an exact procedural2d graph over
  * texcoord/uvtiling/uvoffset/thickness/staggered. graph.cpp lowers that graph
@@ -2968,69 +2905,9 @@ bool is_boolean_result_conditional(const string &nodedef)
          nodedef == ifequal_boolean_id;
 }
 
-struct CellNoiseSpec {
-  const char *nodedef;
-  const char *input_name;
-  Type input_type;
-};
-
-const CellNoiseSpec *cellnoise_spec(const string &nodedef)
-{
-  static const CellNoiseSpec specs[] = {
-      {cellnoise2d_float_id, "texcoord", Type::Vector2},
-      {cellnoise3d_float_id, "position", Type::Vector3},
-  };
-  for (const CellNoiseSpec &spec : specs) {
-    if (nodedef == spec.nodedef) {
-      return &spec;
-    }
-  }
-  return nullptr;
-}
-
-struct WorleyNoiseSpec {
-  const char *nodedef;
-  const char *input_name;
-  Type input_type;
-  Type output_type;
-};
-
-const WorleyNoiseSpec *worleynoise_spec(const string &nodedef)
-{
-  static const WorleyNoiseSpec specs[] = {
-      {worleynoise2d_float_id, "texcoord", Type::Vector2, Type::Float},
-      {worleynoise2d_vector2_id, "texcoord", Type::Vector2, Type::Vector2},
-      {worleynoise2d_vector3_id, "texcoord", Type::Vector2, Type::Vector3},
-      {worleynoise3d_float_id, "position", Type::Vector3, Type::Float},
-      {worleynoise3d_vector2_id, "position", Type::Vector3, Type::Vector2},
-      {worleynoise3d_vector3_id, "position", Type::Vector3, Type::Vector3},
-  };
-  for (const WorleyNoiseSpec &spec : specs) {
-    if (nodedef == spec.nodedef) {
-      return &spec;
-    }
-  }
-  return nullptr;
-}
-
 bool is_randomfloat(const string &nodedef)
 {
   return nodedef == randomfloat_float_id || nodedef == randomfloat_integer_id;
-}
-
-bool is_unifiednoise(const string &nodedef)
-{
-  return nodedef == unifiednoise2d_float_id || nodedef == unifiednoise3d_float_id;
-}
-
-bool unifiednoise_is_3d(const string &nodedef)
-{
-  return nodedef == unifiednoise3d_float_id;
-}
-
-const char *unifiednoise_coordinate_input(const string &nodedef)
-{
-  return unifiednoise_is_3d(nodedef) ? "position" : "texcoord";
 }
 
 bool is_color_conditional(const string &nodedef)
@@ -3455,122 +3332,10 @@ bool vector4_norm_or_metric_returns_float(const string &nodedef)
          nodedef == dotproduct_vector4_id;
 }
 
-bool is_native_noise_family(const string &nodedef)
-{
-  return nodedef == noise2d_float_id || nodedef == noise2d_color3_id ||
-         nodedef == noise2d_color3fa_id || nodedef == noise2d_color4_id ||
-         nodedef == noise2d_color4fa_id || nodedef == noise2d_vector2_id ||
-         nodedef == noise2d_vector2fa_id || nodedef == noise2d_vector3_id ||
-         nodedef == noise2d_vector3fa_id || nodedef == noise2d_vector4_id ||
-         nodedef == noise2d_vector4fa_id || nodedef == noise3d_float_id ||
-         nodedef == noise3d_color3_id || nodedef == noise3d_color3fa_id ||
-         nodedef == noise3d_color4_id || nodedef == noise3d_color4fa_id ||
-         nodedef == noise3d_vector2_id || nodedef == noise3d_vector2fa_id ||
-         nodedef == noise3d_vector3_id || nodedef == noise3d_vector3fa_id ||
-         nodedef == noise3d_vector4_id || nodedef == noise3d_vector4fa_id;
-}
-
-bool is_native_fractal2d_family(const string &nodedef)
-{
-  return nodedef == fractal2d_float_id || nodedef == fractal2d_color3_id ||
-         nodedef == fractal2d_color3fa_id || nodedef == fractal2d_color4_id ||
-         nodedef == fractal2d_color4fa_id || nodedef == fractal2d_vector2_id ||
-         nodedef == fractal2d_vector2fa_id || nodedef == fractal2d_vector3_id ||
-         nodedef == fractal2d_vector3fa_id || nodedef == fractal2d_vector4_id ||
-         nodedef == fractal2d_vector4fa_id;
-}
-
-bool is_native_fractal3d_family(const string &nodedef)
-{
-  return nodedef == fractal3d_float_id || nodedef == fractal3d_color3_id ||
-         nodedef == fractal3d_color3fa_id || nodedef == fractal3d_color4_id ||
-         nodedef == fractal3d_color4fa_id || nodedef == fractal3d_vector2_id ||
-         nodedef == fractal3d_vector2fa_id || nodedef == fractal3d_vector3_id ||
-         nodedef == fractal3d_vector3fa_id || nodedef == fractal3d_vector4_id ||
-         nodedef == fractal3d_vector4fa_id;
-}
-
-bool is_native_noise_or_fractal_family(const string &nodedef)
-{
-  return is_native_noise_family(nodedef) || is_native_fractal2d_family(nodedef) ||
-         is_native_fractal3d_family(nodedef);
-}
-
 bool is_procedural2d_scalar_shape(const string &nodedef)
 {
   return nodedef == circle_float_id || nodedef == cloverleaf_float_id ||
          nodedef == hexagon_float_id || nodedef == line_float_id;
-}
-
-bool native_noise_or_fractal_is_3d(const string &nodedef)
-{
-  return nodedef.find("noise3d") != string::npos || nodedef.find("fractal3d") != string::npos;
-}
-
-bool native_noise_or_fractal_is_float(const string &nodedef)
-{
-  return nodedef == noise2d_float_id || nodedef == noise3d_float_id ||
-         nodedef == fractal2d_float_id || nodedef == fractal3d_float_id;
-}
-
-bool native_noise_or_fractal_is_color3(const string &nodedef)
-{
-  return nodedef == noise2d_color3_id || nodedef == noise2d_color3fa_id ||
-         nodedef == noise3d_color3_id || nodedef == noise3d_color3fa_id ||
-         nodedef == fractal2d_color3_id || nodedef == fractal2d_color3fa_id ||
-         nodedef == fractal3d_color3_id || nodedef == fractal3d_color3fa_id;
-}
-
-bool native_noise_or_fractal_is_color4(const string &nodedef)
-{
-  return nodedef == noise2d_color4_id || nodedef == noise2d_color4fa_id ||
-         nodedef == noise3d_color4_id || nodedef == noise3d_color4fa_id ||
-         nodedef == fractal2d_color4_id || nodedef == fractal2d_color4fa_id ||
-         nodedef == fractal3d_color4_id || nodedef == fractal3d_color4fa_id;
-}
-
-bool native_noise_or_fractal_is_vector2(const string &nodedef)
-{
-  return nodedef == noise2d_vector2_id || nodedef == noise2d_vector2fa_id ||
-         nodedef == noise3d_vector2_id || nodedef == noise3d_vector2fa_id ||
-         nodedef == fractal2d_vector2_id || nodedef == fractal2d_vector2fa_id ||
-         nodedef == fractal3d_vector2_id || nodedef == fractal3d_vector2fa_id;
-}
-
-bool native_noise_or_fractal_uses_scalar_amplitude(const string &nodedef)
-{
-  return nodedef == noise2d_float_id || nodedef == noise2d_color3fa_id ||
-         nodedef == noise2d_color4fa_id || nodedef == noise2d_vector2fa_id ||
-         nodedef == noise2d_vector3fa_id || nodedef == noise2d_vector4fa_id ||
-         nodedef == noise3d_float_id || nodedef == noise3d_color3fa_id ||
-         nodedef == noise3d_color4fa_id || nodedef == noise3d_vector2fa_id ||
-         nodedef == noise3d_vector3fa_id || nodedef == noise3d_vector4fa_id ||
-         nodedef == fractal2d_float_id || nodedef == fractal2d_color3fa_id ||
-         nodedef == fractal2d_color4fa_id || nodedef == fractal2d_vector2fa_id ||
-         nodedef == fractal2d_vector3fa_id || nodedef == fractal2d_vector4fa_id ||
-         nodedef == fractal3d_float_id || nodedef == fractal3d_color3fa_id ||
-         nodedef == fractal3d_color4fa_id || nodedef == fractal3d_vector2fa_id ||
-         nodedef == fractal3d_vector3fa_id || nodedef == fractal3d_vector4fa_id;
-}
-
-const pxr::SdfValueTypeName &native_noise_or_fractal_usd_output_type(const string &nodedef)
-{
-  if (native_noise_or_fractal_is_float(nodedef)) {
-    return pxr::SdfValueTypeNames->Float;
-  }
-  if (native_noise_or_fractal_is_color3(nodedef)) {
-    return pxr::SdfValueTypeNames->Color3f;
-  }
-  if (native_noise_or_fractal_is_vector2(nodedef)) {
-    return pxr::SdfValueTypeNames->Float2;
-  }
-  if (native_noise_or_fractal_is_color4(nodedef)) {
-    return pxr::SdfValueTypeNames->Color4f;
-  }
-  if (nodedef.find("vector4") != string::npos) {
-    return pxr::SdfValueTypeNames->Float4;
-  }
-  return pxr::SdfValueTypeNames->Float3;
 }
 
 bool is_scalar_split(const string &nodedef)
@@ -4244,292 +4009,6 @@ bool read_procedural_float_control(const pxr::UsdShadeShader &source,
   return false;
 }
 
-bool read_procedural_octaves_control(const pxr::UsdShadeShader &source,
-                                     const string &nodedef,
-                                     Graph *graph,
-                                     Node *node,
-                                     const int depth,
-                                     string *error_message)
-{
-  const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken("octaves"));
-  const string message =
-      nodedef + " requires a literal (>= 1), connected or omitted integer input 'octaves'";
-  if (input && input.GetTypeName() != pxr::SdfValueTypeNames->Int) {
-    set_error(error_message, message);
-    return false;
-  }
-  switch (procedural_control_state(input)) {
-    case ProceduralControl::Default:
-      node->int_inputs["octaves"] = 3;
-      return true;
-    case ProceduralControl::Literal: {
-      int value;
-      if (!input.Get(&value) || value < 1) {
-        set_error(error_message, message);
-        return false;
-      }
-      node->int_inputs["octaves"] = value;
-      return true;
-    }
-    case ProceduralControl::Connected: {
-      std::unordered_set<string> active_shaders;
-      std::unordered_map<string, string> emitted_shaders;
-      Link link;
-      if (!read_integer_output(
-              input, graph, &link, &active_shaders, &emitted_shaders, depth, error_message))
-      {
-        return false;
-      }
-      node->links["octaves"] = link;
-      return true;
-    }
-    case ProceduralControl::Invalid:
-      break;
-  }
-  set_error(error_message, message);
-  return false;
-}
-
-/* The coordinate of a 2D (texcoord) or 3D (position) procedural. Omitted or
- * typed-but-unvalued resolves to the NodeDef defaultgeomprop: UV0 for
- * texcoord (the renderer's default UV set, as for the image and other
- * procedural nodes) and Pobject for position. A literal becomes a constant
- * producer, so the lowered node always reads a linked coordinate. */
-bool read_procedural_coordinate(const pxr::UsdShadeShader &source,
-                                const string &nodedef,
-                                const char *name,
-                                const bool is_3d,
-                                Graph *graph,
-                                Link *result,
-                                const int depth,
-                                string *error_message)
-{
-  const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-  const string message = nodedef + " requires a finite literal, connected or omitted " +
-                         (is_3d ? "vector3" : "vector2") + " input '" + name + "'";
-  if (input && (is_3d ? !is_usd_vector3_type(input.GetTypeName()) :
-                        input.GetTypeName() != pxr::SdfValueTypeNames->Float2))
-  {
-    set_error(error_message, message);
-    return false;
-  }
-  const ProceduralControl state = procedural_control_state(input);
-  if (state == ProceduralControl::Invalid) {
-    set_error(error_message, message);
-    return false;
-  }
-  if (state == ProceduralControl::Connected) {
-    std::unordered_set<string> active_shaders;
-    return is_3d ?
-               read_vector3_output(input, graph, result, &active_shaders, depth, error_message) :
-               read_vector2_output(input, graph, result, &active_shaders, depth, error_message);
-  }
-  Node coordinate;
-  coordinate.name = unique_node_name(*graph,
-                                     source.GetPrim().GetName().GetString() + "." + name,
-                                     source.GetPrim().GetPath().GetString() + "." + name);
-  const Type type = is_3d ? Type::Vector3 : Type::Vector2;
-  coordinate.outputs["out"] = type;
-  if (state == ProceduralControl::Default) {
-    if (is_3d) {
-      coordinate.nodedef = position_vector3_id;
-      coordinate.string_inputs["space"] = "object";
-    }
-    else {
-      coordinate.nodedef = geompropvalue_vector2_id;
-      coordinate.string_inputs["geomprop"] = texcoord_attribute_name(0);
-    }
-  }
-  else if (is_3d) {
-    pxr::GfVec3f value;
-    if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-        !std::isfinite(value[2]))
-    {
-      set_error(error_message, message);
-      return false;
-    }
-    coordinate.nodedef = constant_vector3_id;
-    coordinate.vector3_inputs["value"] = make_float3(value[0], value[1], value[2]);
-  }
-  else {
-    pxr::GfVec2f value;
-    if (!input.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-      set_error(error_message, message);
-      return false;
-    }
-    coordinate.nodedef = constant_vector2_id;
-    coordinate.vector2_inputs["value"] = make_float2(value[0], value[1]);
-  }
-  *result = {coordinate.name, "out", type};
-  graph->nodes.push_back(std::move(coordinate));
-  return true;
-}
-
-/* Reads every ND_noise2d/3d and ND_fractal2d/3d variant into one IR shape.
- * Each control may be a literal, a connection (constant or varying) or
- * omitted (NodeDef default); the coordinate defaults to UV0/Pobject. Only
- * the inputs the NodeDef declares are accepted. The math is unchanged:
- * graph.cpp lowers literals and links through the same nodes. */
-bool read_native_noise_or_fractal_node(const pxr::UsdShadeShader &source,
-                                       Graph *graph,
-                                       Node *node,
-                                       const int depth,
-                                       string *error_message,
-                                       const ProceduralFloatContext &context = {})
-{
-  const string nodedef = node->nodedef;
-  const bool is_fractal = is_native_fractal2d_family(nodedef) ||
-                          is_native_fractal3d_family(nodedef);
-  const bool is_3d = native_noise_or_fractal_is_3d(nodedef);
-  const char *coordinate_name = is_3d ? "position" : "texcoord";
-  for (const pxr::UsdShadeInput &input : source.GetInputs()) {
-    const string name = input.GetBaseName().GetString();
-    const bool declared = name == "amplitude" || name == coordinate_name ||
-                          (is_fractal ?
-                               (name == "octaves" || name == "lacunarity" || name == "diminish") :
-                               name == "pivot");
-    if (!declared) {
-      set_error(error_message, nodedef + " has an unsupported input '" + name + "'");
-      return false;
-    }
-  }
-  const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-  const pxr::SdfValueTypeName &expected_output = native_noise_or_fractal_usd_output_type(nodedef);
-  if (source.GetOutputs().size() != 1 || !output ||
-      (expected_output == pxr::SdfValueTypeNames->Float3 ?
-           !is_usd_vector3_type(output.GetTypeName()) :
-           output.GetTypeName() != expected_output))
-  {
-    set_error(error_message, nodedef + " requires one correctly typed output 'out'");
-    return false;
-  }
-
-  const bool scalar_amplitude = native_noise_or_fractal_uses_scalar_amplitude(nodedef);
-  const bool is_vector2 = native_noise_or_fractal_is_vector2(nodedef);
-  const bool is_four_channel = expected_output == pxr::SdfValueTypeNames->Color4f ||
-                               expected_output == pxr::SdfValueTypeNames->Float4;
-  if (scalar_amplitude) {
-    if (!read_procedural_float_control(
-            source, nodedef, "amplitude", 1.0f, false, graph, node, depth, error_message, context))
-    {
-      return false;
-    }
-  }
-  else {
-    const pxr::UsdShadeInput amplitude = source.GetInput(pxr::TfToken("amplitude"));
-    const char *type_name = is_vector2 ? "vector2" : is_four_channel ? "vector4" : "vector3";
-    const string message = nodedef + " requires a finite literal, connected or omitted " +
-                           type_name + " input 'amplitude'";
-    if (amplitude && (is_vector2      ? amplitude.GetTypeName() != pxr::SdfValueTypeNames->Float2 :
-                      is_four_channel ? amplitude.GetTypeName() != pxr::SdfValueTypeNames->Float4 :
-                                        !is_usd_vector3_type(amplitude.GetTypeName())))
-    {
-      set_error(error_message, message);
-      return false;
-    }
-    switch (procedural_control_state(amplitude)) {
-      case ProceduralControl::Default:
-        if (is_vector2) {
-          node->vector2_inputs["amplitude"] = make_float2(1.0f, 1.0f);
-        }
-        else if (is_four_channel) {
-          node->vector4_inputs["amplitude"] = make_float4(1.0f, 1.0f, 1.0f, 1.0f);
-        }
-        else {
-          node->vector3_inputs["amplitude"] = make_float3(1.0f, 1.0f, 1.0f);
-        }
-        break;
-      case ProceduralControl::Literal:
-        if (is_vector2) {
-          pxr::GfVec2f value;
-          if (!amplitude.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1])) {
-            set_error(error_message, message);
-            return false;
-          }
-          node->vector2_inputs["amplitude"] = make_float2(value[0], value[1]);
-        }
-        else if (is_four_channel) {
-          pxr::GfVec4f value;
-          if (!amplitude.Get(&value) || !color4_is_finite(value)) {
-            set_error(error_message, message);
-            return false;
-          }
-          node->vector4_inputs["amplitude"] = make_float4(value[0], value[1], value[2], value[3]);
-        }
-        else {
-          pxr::GfVec3f value;
-          if (!amplitude.Get(&value) || !std::isfinite(value[0]) || !std::isfinite(value[1]) ||
-              !std::isfinite(value[2]))
-          {
-            set_error(error_message, message);
-            return false;
-          }
-          node->vector3_inputs["amplitude"] = make_float3(value[0], value[1], value[2]);
-        }
-        break;
-      case ProceduralControl::Connected: {
-        std::unordered_set<string> active_shaders;
-        std::unordered_map<string, string> emitted_shaders;
-        Link link;
-        const bool read = is_vector2 ?
-                              read_vector2_output(
-                                  amplitude, graph, &link, &active_shaders, depth, error_message) :
-                          is_four_channel ?
-                              read_vector4_output(amplitude,
-                                                  graph,
-                                                  &link,
-                                                  &active_shaders,
-                                                  &emitted_shaders,
-                                                  depth,
-                                                  error_message) :
-                              read_vector3_output(
-                                  amplitude, graph, &link, &active_shaders, depth, error_message);
-        if (!read) {
-          return false;
-        }
-        node->links["amplitude"] = link;
-        break;
-      }
-      case ProceduralControl::Invalid:
-        set_error(error_message, message);
-        return false;
-    }
-  }
-
-  if (is_fractal) {
-    if (!read_procedural_octaves_control(source, nodedef, graph, node, depth, error_message) ||
-        !read_procedural_float_control(source,
-                                       nodedef,
-                                       "lacunarity",
-                                       2.0f,
-                                       true,
-                                       graph,
-                                       node,
-                                       depth,
-                                       error_message,
-                                       context) ||
-        !read_procedural_float_control(
-            source, nodedef, "diminish", 0.5f, false, graph, node, depth, error_message, context))
-    {
-      return false;
-    }
-  }
-  else if (!read_procedural_float_control(
-               source, nodedef, "pivot", 0.0f, false, graph, node, depth, error_message, context))
-  {
-    return false;
-  }
-
-  Link coordinate;
-  if (!read_procedural_coordinate(
-          source, nodedef, coordinate_name, is_3d, graph, &coordinate, depth, error_message))
-  {
-    return false;
-  }
-  node->links[coordinate_name] = coordinate;
-  return true;
-}
-
 /* Only NodeDef-declared inputs may be authored; any of them may be omitted
  * (the NodeDef default applies). Outputs must match exactly. */
 bool shader_inputs_within_signature(const pxr::UsdShadeShader &shader,
@@ -4626,94 +4105,6 @@ bool read_uniform_procedural_control(const pxr::UsdShadeShader &source,
   }
   set_error(error_message, message);
   return false;
-}
-
-/* Coordinate operand of cellnoise/worleynoise/unifiednoise: an omitted or
- * typed-but-unvalued port resolves to UV0/Pobject; a literal or connection
- * keeps the existing operand reader. */
-bool read_procedural_coordinate_operand(const pxr::UsdShadeShader &source,
-                                        const string &nodedef,
-                                        const char *name,
-                                        const bool is_3d,
-                                        Graph *graph,
-                                        Node *node,
-                                        const int depth,
-                                        string *error_message)
-{
-  const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-  if (input && (is_3d ? !is_usd_vector3_type(input.GetTypeName()) :
-                        input.GetTypeName() != pxr::SdfValueTypeNames->Float2))
-  {
-    set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-    return false;
-  }
-  if (procedural_control_state(input) == ProceduralControl::Default) {
-    Link link;
-    if (!read_procedural_coordinate(
-            source, nodedef, name, is_3d, graph, &link, depth, error_message))
-    {
-      return false;
-    }
-    node->links[name] = link;
-    return true;
-  }
-  std::unordered_set<string> active_shaders;
-  return is_3d ? read_vector3_operand(
-                     source, nodedef, name, graph, node, &active_shaders, depth, error_message) :
-                 read_vector2_operand(
-                     source, nodedef, name, graph, node, &active_shaders, depth, error_message);
-}
-
-/* ND_worleynoise2d/3d (float, vector2, vector3): jitter is a literal in
- * [0,1], a connection (Voronoi Randomness socket) or omitted (1.0); style is
- * a literal, constant-connected or omitted Distance (0); the coordinate may
- * be omitted (UV0 / Pobject), a literal or a link. */
-bool read_worleynoise_node(const pxr::UsdShadeShader &source,
-                           const string &nodedef,
-                           const WorleyNoiseSpec &spec,
-                           Graph *graph,
-                           Node *node,
-                           const int depth,
-                           string *error_message)
-{
-  const pxr::UsdShadeOutput output = source.GetOutput(pxr::TfToken("out"));
-  const pxr::SdfValueTypeName output_type = spec.output_type == Type::Float ?
-                                                pxr::SdfValueTypeNames->Float :
-                                            spec.output_type == Type::Vector2 ?
-                                                pxr::SdfValueTypeNames->Float2 :
-                                                pxr::SdfValueTypeNames->Float3;
-  if (!shader_inputs_within_signature(
-          source, nodedef, {spec.input_name, "jitter", "style"}, {"out"}, error_message) ||
-      !output || !usd_value_types_match(output.GetTypeName(), output_type))
-  {
-    set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-    return false;
-  }
-  int style = 0;
-  if (!read_procedural_float_control(
-          source, nodedef, "jitter", 1.0f, false, graph, node, depth, error_message) ||
-      !read_uniform_procedural_control(
-          source, nodedef, "style", pxr::SdfValueTypeNames->Int, 0, &style, error_message))
-  {
-    return false;
-  }
-  const auto jitter = node->inputs.find("jitter");
-  if ((jitter != node->inputs.end() && (jitter->second < 0.0f || jitter->second > 1.0f)) ||
-      (style != 0 && style != 1))
-  {
-    set_error(error_message,
-              nodedef + " requires jitter in [0,1] and style 0 (distance) or 1 (solid)");
-    return false;
-  }
-  node->int_inputs["style"] = style;
-  return read_procedural_coordinate_operand(source,
-                                            nodedef,
-                                            spec.input_name,
-                                            spec.input_type == Type::Vector3,
-                                            graph,
-                                            node,
-                                            depth,
-                                            error_message);
 }
 
 bool read_open_pbr_to_standard_surface_output(
@@ -5763,7 +5154,10 @@ bool read_image_vector_texcoord(const pxr::UsdShadeShader &source,
 
 /* Noise2D Vector2 retains image's linked-coordinate IR contract.  The SDK
  * defaultgeomprop=UV0 form is a private coordinate producer, never literal
- * zero; authored literals use the existing exact image Float2 transport. */
+ * zero; authored literals use the existing exact image Float2 transport.
+ * Despite the name this is a shared image-texcoord service (its only caller
+ * is the tiledimage float route); the procedural-noise family itself reads
+ * through read_noise.cpp. */
 bool read_noise2d_vector_texcoord(const pxr::UsdShadeShader &source,
                                   const string &nodedef,
                                   Graph *graph,
@@ -7786,24 +7180,6 @@ bool read_vector4_output(const pxr::UsdShadeInput &input,
     *result = {conditional.name, "out", Type::Vector4};
     emitted_shaders->emplace(shader_path, conditional.name);
     graph->nodes.push_back(std::move(conditional));
-    return finish(true);
-  }
-
-  if (is_native_noise_or_fractal_family(nodedef) &&
-      native_noise_or_fractal_usd_output_type(nodedef) == pxr::SdfValueTypeNames->Float4)
-  {
-    Node noise;
-    noise.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    noise.nodedef = nodedef;
-    if (!read_native_noise_or_fractal_node(source_shader, graph, &noise, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-    noise.outputs["out"] = Type::Vector4;
-    *result = {noise.name, "out", Type::Vector4};
-    emitted_shaders->emplace(shader_path, noise.name);
-    graph->nodes.push_back(std::move(noise));
     return finish(true);
   }
 
@@ -11661,22 +11037,6 @@ bool read_color4_output(const pxr::UsdShadeInput &input,
     return finish(true);
   }
 
-  if (is_native_noise_or_fractal_family(nodedef) && native_noise_or_fractal_is_color4(nodedef)) {
-    Node noise;
-    noise.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    noise.nodedef = nodedef;
-    if (!read_native_noise_or_fractal_node(source_shader, graph, &noise, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-    noise.outputs["out"] = Type::Color4;
-    *result = {noise.name, "out", Type::Color4};
-    emitted_shaders->emplace(shader_path, noise.name);
-    graph->nodes.push_back(std::move(noise));
-    return finish(true);
-  }
-
   if (is_contrast_color4(nodedef)) {
     const bool scalar_parameters = contrast_uses_scalar_parameters(nodedef);
     Node contrast;
@@ -15480,21 +14840,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
     convert.outputs["out"] = Type::Color3;
     *result = {convert.name, "out", Type::Color3};
     graph->nodes.push_back(std::move(convert));
-    return finish(true);
-  }
-
-  if (is_native_noise_or_fractal_family(nodedef) && native_noise_or_fractal_is_color3(nodedef)) {
-    Node noise;
-    noise.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    noise.nodedef = nodedef;
-    if (!read_native_noise_or_fractal_node(source_shader, graph, &noise, depth + 1, error_message))
-    {
-      return finish(false);
-    }
-    noise.outputs["out"] = Type::Color3;
-    *result = {noise.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(noise));
     return finish(true);
   }
 
@@ -20016,20 +19361,6 @@ bool read_vector2_output(const pxr::UsdShadeInput &input,
     node.inputs["size"] = 0.0f;
     node.string_inputs["filtertype"] = "box";
   }
-  else if (is_native_noise_or_fractal_family(nodedef) &&
-           native_noise_or_fractal_is_vector2(nodedef))
-  {
-    if (!read_native_noise_or_fractal_node(source, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
-  else if (const WorleyNoiseSpec *spec = worleynoise_spec(nodedef);
-           spec && spec->output_type == Type::Vector2)
-  {
-    if (!read_worleynoise_node(source, nodedef, *spec, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
   else if (is_vector2_conditional(nodedef)) {
     for (const char *name : {"value1", "value2"}) {
       const pxr::UsdShadeInput operand = source.GetInput(pxr::TfToken(name));
@@ -22386,223 +21717,7 @@ bool read_float_output(const pxr::UsdShadeInput &input,
     graph->nodes.push_back(std::move(node));
     return finish(true);
   }
-  if (is_native_noise_or_fractal_family(nodedef) && native_noise_or_fractal_is_float(nodedef)) {
-    if (!read_native_noise_or_fractal_node(
-            source,
-            graph,
-            &node,
-            depth + 1,
-            error_message,
-            {active_shaders, emitted_shaders, emitted_color4_shaders}))
-    {
-      return finish(false);
-    }
-  }
-  else if (is_unifiednoise(nodedef)) {
-    /* Every control may be a literal, driven by a constant node, or omitted
-     * (stdlib_defs.mtlx default); the coordinate may also be a link or
-     * default to UV0 / Pobject. freq, offset, outmin, outmax, lacunarity,
-     * diminish and (Worley only) jitter may also be VARYING connections: each
-     * has a socket (VectorMath, MapRange, Noise, Voronoi Randomness). type,
-     * style, clampoutput and octaves select the lowered branch, so a varying
-     * connection there is refused with a message naming the input. */
-    if (!shader_inputs_within_signature(source,
-                                        nodedef,
-                                        {unifiednoise_coordinate_input(nodedef),
-                                         "freq",
-                                         "offset",
-                                         "jitter",
-                                         "outmin",
-                                         "outmax",
-                                         "clampoutput",
-                                         "octaves",
-                                         "lacunarity",
-                                         "diminish",
-                                         "type",
-                                         "style"},
-                                        {"out"},
-                                        error_message) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float)
-    {
-      set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    const bool is_3d = unifiednoise_is_3d(nodedef);
-    if (!read_procedural_coordinate_operand(source,
-                                            nodedef,
-                                            unifiednoise_coordinate_input(nodedef),
-                                            is_3d,
-                                            graph,
-                                            &node,
-                                            depth + 1,
-                                            error_message))
-    {
-      return finish(false);
-    }
-    /* A connection that is not a folded constant node is read as a link. */
-    const auto varying_connection = [&](const char *name) {
-      const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-      pxr::VtValue value;
-      return input && procedural_control_state(input) == ProceduralControl::Connected &&
-             !constant_source_value(input, &value);
-    };
-    for (const auto &[name, default_value] : {std::pair{"freq", 1.0f}, std::pair{"offset", 0.0f}})
-    {
-      if (varying_connection(name)) {
-        const pxr::UsdShadeInput input = source.GetInput(pxr::TfToken(name));
-        if (is_3d ? !is_usd_vector3_type(input.GetTypeName()) :
-                    input.GetTypeName() != pxr::SdfValueTypeNames->Float2)
-        {
-          set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-          return finish(false);
-        }
-        std::unordered_set<string> active_shaders;
-        Link link;
-        if (!(is_3d ? read_vector3_output(
-                          input, graph, &link, &active_shaders, depth + 1, error_message) :
-                      read_vector2_output(
-                          input, graph, &link, &active_shaders, depth + 1, error_message)))
-        {
-          return finish(false);
-        }
-        node.links[name] = link;
-        continue;
-      }
-      if (is_3d) {
-        pxr::GfVec3f value;
-        if (!read_uniform_procedural_control(source,
-                                             nodedef,
-                                             name,
-                                             pxr::SdfValueTypeNames->Float3,
-                                             pxr::GfVec3f(default_value),
-                                             &value,
-                                             error_message))
-        {
-          return finish(false);
-        }
-        if (!std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2])) {
-          set_error(error_message, nodedef + " requires finite vector3 input '" + name + "'");
-          return finish(false);
-        }
-        node.vector3_inputs[name] = make_float3(value[0], value[1], value[2]);
-      }
-      else {
-        pxr::GfVec2f value;
-        if (!read_uniform_procedural_control(source,
-                                             nodedef,
-                                             name,
-                                             pxr::SdfValueTypeNames->Float2,
-                                             pxr::GfVec2f(default_value),
-                                             &value,
-                                             error_message))
-        {
-          return finish(false);
-        }
-        if (!std::isfinite(value[0]) || !std::isfinite(value[1])) {
-          set_error(error_message, nodedef + " requires finite vector2 input '" + name + "'");
-          return finish(false);
-        }
-        node.vector2_inputs[name] = make_float2(value[0], value[1]);
-      }
-    }
-    for (const auto &[name, default_value] : {std::pair{"jitter", 1.0f},
-                                              std::pair{"outmin", 0.0f},
-                                              std::pair{"outmax", 1.0f},
-                                              std::pair{"lacunarity", 2.0f},
-                                              std::pair{"diminish", 0.5f}})
-    {
-      if (varying_connection(name)) {
-        if (!read_procedural_float_control(source,
-                                           nodedef,
-                                           name,
-                                           default_value,
-                                           false,
-                                           graph,
-                                           &node,
-                                           depth + 1,
-                                           error_message))
-        {
-          return finish(false);
-        }
-        continue;
-      }
-      float value;
-      if (!read_uniform_procedural_control(source,
-                                           nodedef,
-                                           name,
-                                           pxr::SdfValueTypeNames->Float,
-                                           default_value,
-                                           &value,
-                                           error_message))
-      {
-        return finish(false);
-      }
-      if (!std::isfinite(value)) {
-        set_error(error_message, nodedef + " requires finite float input '" + name + "'");
-        return finish(false);
-      }
-      node.inputs[name] = value;
-    }
-    const auto literal_float = [&](const char *name, const float fallback) {
-      const auto value = node.inputs.find(name);
-      return value == node.inputs.end() ? fallback : value->second;
-    };
-    if (literal_float("lacunarity", 1.0f) <= 0.0f) {
-      set_error(error_message, nodedef + " requires lacunarity > 0");
-      return finish(false);
-    }
-    for (const auto &[name, default_value] :
-         {std::pair{"octaves", 3}, std::pair{"type", 0}, std::pair{"style", 0}})
-    {
-      int value;
-      if (!read_uniform_procedural_control(source,
-                                           nodedef,
-                                           name,
-                                           pxr::SdfValueTypeNames->Int,
-                                           default_value,
-                                           &value,
-                                           error_message))
-      {
-        return finish(false);
-      }
-      node.int_inputs[name] = value;
-    }
-    bool clamp_value = true;
-    if (!read_uniform_procedural_control(source,
-                                         nodedef,
-                                         "clampoutput",
-                                         pxr::SdfValueTypeNames->Bool,
-                                         true,
-                                         &clamp_value,
-                                         error_message))
-    {
-      return finish(false);
-    }
-    node.int_inputs["clampoutput"] = clamp_value ? 1 : 0;
-    /* An inverted outmin > outmax is an exact linear remap when the output
-     * is not clamped; clamp(x, lo, hi) with lo > hi is undefined in the
-     * MaterialX GLSL/OSL range, so that combination stays refused. */
-    if (clamp_value && node.inputs.contains("outmin") && node.inputs.contains("outmax") &&
-        node.inputs.at("outmin") > node.inputs.at("outmax"))
-    {
-      set_error(error_message, nodedef + " requires outmin <= outmax when clampoutput is true");
-      return finish(false);
-    }
-    if (node.int_inputs.at("octaves") < 1 || node.int_inputs.at("type") < 0 ||
-        node.int_inputs.at("type") > 3 ||
-        (node.int_inputs.at("type") == 2 && node.int_inputs.at("style") != 0 &&
-         node.int_inputs.at("style") != 1) ||
-        (node.int_inputs.at("type") != 2 &&
-         (node.links.contains("jitter") || node.inputs.at("jitter") != 1.0f)))
-    {
-      set_error(error_message,
-                nodedef +
-                    " requires type 0..3, octaves >= 1, jitter 1.0 (literal) outside Worley, and "
-                    "Worley style 0 or 1");
-      return finish(false);
-    }
-  }
-  else if (nodedef == geompropvalue_float_id) {
+  if (nodedef == geompropvalue_float_id) {
     string value;
     bool linked_fallback = false;
     bool projected_uniform = false;
@@ -23863,34 +22978,6 @@ bool read_float_output(const pxr::UsdShadeInput &input,
       return finish(false);
     }
   }
-  else if (const CellNoiseSpec *spec = cellnoise_spec(nodedef)) {
-    /* The coordinate may be omitted (UV0 / Pobject), a literal or a link. */
-    if (!shader_inputs_within_signature(
-            source, nodedef, {spec->input_name}, {"out"}, error_message) ||
-        source.GetOutput(pxr::TfToken("out")).GetTypeName() != pxr::SdfValueTypeNames->Float)
-    {
-      set_error(error_message, nodedef + " does not match its exact MaterialX signature");
-      return finish(false);
-    }
-    if (!read_procedural_coordinate_operand(source,
-                                            nodedef,
-                                            spec->input_name,
-                                            spec->input_type == Type::Vector3,
-                                            graph,
-                                            &node,
-                                            depth + 1,
-                                            error_message))
-    {
-      return finish(false);
-    }
-  }
-  else if (const WorleyNoiseSpec *spec = worleynoise_spec(nodedef);
-           spec && spec->output_type == Type::Float)
-  {
-    if (!read_worleynoise_node(source, nodedef, *spec, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
   else if (nodedef == usdprimvarreader_float_id) {
     string value;
     bool linked_fallback = false;
@@ -24723,22 +23810,6 @@ bool read_vector3_output(const pxr::UsdShadeInput &input,
       graph->nodes.push_back(std::move(coordinate));
     }
     node.links["texcoord"] = texcoord_link;
-  }
-  else if (const WorleyNoiseSpec *spec = worleynoise_spec(nodedef);
-           spec && spec->output_type == Type::Vector3)
-  {
-    if (!read_worleynoise_node(source, nodedef, *spec, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
-  }
-  else if (is_native_noise_or_fractal_family(nodedef) &&
-           !native_noise_or_fractal_is_float(nodedef) &&
-           !native_noise_or_fractal_is_color3(nodedef) &&
-           !native_noise_or_fractal_is_vector2(nodedef))
-  {
-    if (!read_native_noise_or_fractal_node(source, graph, &node, depth + 1, error_message)) {
-      return finish(false);
-    }
   }
   else if (nodedef == gltf_image_vector3_id || nodedef == gltf_normalmap_vector3_id) {
     Link texcoord;
@@ -32872,6 +31943,127 @@ bool core_shader_has_exact_signature(const pxr::UsdShadeShader &shader,
                                      string *error_message)
 {
   return shader_has_exact_signature(shader, expected_inputs, expected_outputs, error_message);
+}
+
+bool core_shader_inputs_within_signature(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    const std::initializer_list<const char *> declared_inputs,
+    const std::initializer_list<const char *> expected_outputs,
+    string *error_message)
+{
+  return shader_inputs_within_signature(
+      shader, nodedef, declared_inputs, expected_outputs, error_message);
+}
+
+bool core_constant_source_value(const pxr::UsdShadeInput &input, pxr::VtValue *value)
+{
+  return constant_source_value(input, value);
+}
+
+bool core_usd_value_types_match(const pxr::SdfValueTypeName &actual,
+                                const pxr::SdfValueTypeName &expected)
+{
+  return usd_value_types_match(actual, expected);
+}
+
+bool core_read_procedural_float_control(const pxr::UsdShadeShader &source,
+                                        const string &nodedef,
+                                        const char *name,
+                                        const float default_value,
+                                        const bool require_positive,
+                                        Graph *graph,
+                                        Node *node,
+                                        std::unordered_set<string> *active_shaders,
+                                        std::unordered_map<string, string> *emitted_shaders,
+                                        std::unordered_map<string, string> *emitted_color4_shaders,
+                                        const int depth,
+                                        string *error_message)
+{
+  return read_procedural_float_control(source,
+                                       nodedef,
+                                       name,
+                                       default_value,
+                                       require_positive,
+                                       graph,
+                                       node,
+                                       depth,
+                                       error_message,
+                                       {active_shaders, emitted_shaders, emitted_color4_shaders});
+}
+
+bool core_read_integer_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              std::unordered_map<string, string> *emitted_shaders,
+                              const int depth,
+                              string *error_message)
+{
+  return read_integer_output(
+      input, graph, result, active_shaders, emitted_shaders, depth, error_message);
+}
+
+/* Typed wrappers over the shared read_uniform_procedural_control template (a
+ * selector or uniform control: literal, constant-driven or omitted). */
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const int default_value,
+                                          int *result,
+                                          string *error_message)
+{
+  return read_uniform_procedural_control(
+      source, nodedef, name, type, default_value, result, error_message);
+}
+
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const float default_value,
+                                          float *result,
+                                          string *error_message)
+{
+  return read_uniform_procedural_control(
+      source, nodedef, name, type, default_value, result, error_message);
+}
+
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const bool default_value,
+                                          bool *result,
+                                          string *error_message)
+{
+  return read_uniform_procedural_control(
+      source, nodedef, name, type, default_value, result, error_message);
+}
+
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const pxr::GfVec2f &default_value,
+                                          pxr::GfVec2f *result,
+                                          string *error_message)
+{
+  return read_uniform_procedural_control(
+      source, nodedef, name, type, default_value, result, error_message);
+}
+
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const pxr::GfVec3f &default_value,
+                                          pxr::GfVec3f *result,
+                                          string *error_message)
+{
+  return read_uniform_procedural_control(
+      source, nodedef, name, type, default_value, result, error_message);
 }
 
 bool core_read_uniform_integer_selector(const pxr::UsdShadeInput &input,

@@ -8,7 +8,10 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include <pxr/base/gf/vec2f.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/gf/vec4f.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usdShade/input.h>
 #include <pxr/usd/usdShade/shader.h>
@@ -132,6 +135,69 @@ bool core_read_uniform_integer_selector(const pxr::UsdShadeInput &input,
                                         const char *input_name,
                                         int *value,
                                         string *error_message);
+bool core_shader_inputs_within_signature(
+    const pxr::UsdShadeShader &shader,
+    const string &nodedef,
+    std::initializer_list<const char *> declared_inputs,
+    std::initializer_list<const char *> expected_outputs,
+    string *error_message);
+bool core_constant_source_value(const pxr::UsdShadeInput &input, pxr::VtValue *value);
+bool core_usd_value_types_match(const pxr::SdfValueTypeName &actual,
+                                const pxr::SdfValueTypeName &expected);
+bool core_read_procedural_float_control(const pxr::UsdShadeShader &source,
+                                        const string &nodedef,
+                                        const char *name,
+                                        float default_value,
+                                        bool require_positive,
+                                        Graph *graph,
+                                        Node *node,
+                                        std::unordered_set<string> *active_shaders,
+                                        std::unordered_map<string, string> *emitted_shaders,
+                                        std::unordered_map<string, string> *emitted_color4_shaders,
+                                        int depth,
+                                        string *error_message);
+bool core_read_integer_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              std::unordered_map<string, string> *emitted_shaders,
+                              int depth,
+                              string *error_message);
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          int default_value,
+                                          int *result,
+                                          string *error_message);
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          float default_value,
+                                          float *result,
+                                          string *error_message);
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          bool default_value,
+                                          bool *result,
+                                          string *error_message);
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const pxr::GfVec2f &default_value,
+                                          pxr::GfVec2f *result,
+                                          string *error_message);
+bool core_read_uniform_procedural_control(const pxr::UsdShadeShader &source,
+                                          const string &nodedef,
+                                          const char *name,
+                                          const pxr::SdfValueTypeName &type,
+                                          const pxr::GfVec3f &default_value,
+                                          pxr::GfVec3f *result,
+                                          string *error_message);
 bool core_read_constant_color4_output(const pxr::UsdShadeShader &source,
                                       pxr::GfVec4f *value,
                                       string *error_message);
