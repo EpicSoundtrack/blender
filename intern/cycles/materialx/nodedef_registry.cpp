@@ -4,6 +4,8 @@
 
 #include "materialx/nodedef_registry.h"
 
+#include "materialx/nodedef_families.h"
+
 #include <cassert>
 
 CCL_NAMESPACE_BEGIN
@@ -27,8 +29,8 @@ const NodeDefRegistry &nodedef_registry()
 {
   static const NodeDefRegistry registry = []() {
     NodeDefRegistry built;
-    /* Explicit per-family registration, one call per family file; the first
-     * family lands with the triplanar move. */
+    /* Explicit per-family registration, one call per family file. */
+    register_triplanar_nodedefs(built);
     return built;
   }();
   return registry;

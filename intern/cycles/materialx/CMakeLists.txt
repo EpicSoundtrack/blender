@@ -12,6 +12,7 @@ set(INC_SYS
 set(SRC
   authority.cpp
   graph.cpp
+  lower_triplanar.cpp
   nodedef_registry.cpp
   sha256.cpp
 )
@@ -19,6 +20,7 @@ set(SRC
 set(SRC_HEADERS
   authority.h
   graph.h
+  nodedef_families.h
   nodedef_registry.h
   sha256.h
 )
@@ -31,6 +33,7 @@ if(WITH_USD)
   list(APPEND SRC
     authority_pipeline.cpp
     read_registry.cpp
+    read_triplanar.cpp
     usdshade_reader.cpp
   )
   list(APPEND SRC_HEADERS

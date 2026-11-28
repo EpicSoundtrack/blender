@@ -1,0 +1,20 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+CCL_NAMESPACE_BEGIN
+
+namespace materialx {
+
+class NodeDefRegistry;
+
+/* Per-family NodeDef registration, one function per lower_<family>.cpp file.
+ * nodedef_registry.cpp calls each exactly once, in declaration order. */
+
+void register_triplanar_nodedefs(NodeDefRegistry &registry);
+
+}  // namespace materialx
+
+CCL_NAMESPACE_END

@@ -5,7 +5,11 @@
 #pragma once
 
 #include <unordered_map>
+#include <unordered_set>
 
+#include <pxr/base/gf/vec4f.h>
+#include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usdShade/input.h>
 #include <pxr/usd/usdShade/shader.h>
 
 #include "materialx/graph.h"
@@ -57,9 +61,95 @@ class ReaderRegistry {
   unordered_map<string, ReaderHandlers> handlers_;
 };
 
-/* Built once from the explicit per-family registration functions declared in
- * nodedef_families.h (deterministic order, no static initializers). */
+/* Built once from the explicit per-family registration functions below
+ * (deterministic order, no static initializers). */
 const ReaderRegistry &reader_registry();
+
+/* Per-family reader registration, one function per read_<family>.cpp file.
+ * read_registry.cpp calls each exactly once, in declaration order. */
+void register_triplanar_reader_nodedefs(ReaderRegistry &registry);
+
+/* Shared reader services for per-family reader files. Defined in
+ * usdshade_reader.cpp, forwarding to its file-internal helpers; when a
+ * read_core.cpp is carved out, the definitions move there and the `core_`
+ * forwarders dissolve into the real names. */
+
+/* How a MaterialX procedural control input is authored. MaterialX allows
+ * every noise/fractal control to be a literal, a connection, or omitted (the
+ * NodeDef default applies); a typed USD input with no value and no connection
+ * means the same as an omitted one. */
+enum class ProceduralControl { Default, Literal, Connected, Invalid };
+
+void core_set_error(string *error_message, const string &message);
+string core_unique_node_name(const Graph &graph,
+                             const string &base_name,
+                             const string &shader_path);
+ProceduralControl core_procedural_control_state(const pxr::UsdShadeInput &input);
+bool core_is_usd_vector3_type(const pxr::SdfValueTypeName &type);
+size_t core_composed_connection_count(const pxr::UsdAttribute &attribute);
+bool core_color4_is_finite(const pxr::GfVec4f &value);
+bool core_read_filename_value_input(const pxr::UsdShadeInput &input,
+                                    const string &consumer_nodedef,
+                                    const char *input_name,
+                                    string *file_path,
+                                    string *error_message,
+                                    bool allow_empty = false);
+bool core_read_non_color_file_colorspace(const pxr::UsdShadeInput &file,
+                                         const string &nodedef,
+                                         const string &input_name,
+                                         string *colorspace,
+                                         string *error_message);
+bool core_read_float_operand(const pxr::UsdShadeShader &shader,
+                             const string &nodedef,
+                             const char *input_name,
+                             Graph *graph,
+                             Node *node,
+                             std::unordered_set<string> *active_shaders,
+                             std::unordered_map<string, string> *emitted_shaders,
+                             std::unordered_map<string, string> *emitted_color4_shaders,
+                             int depth,
+                             string *error_message);
+bool core_read_float_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_shaders,
+                            std::unordered_map<string, string> *emitted_color4_shaders,
+                            int depth,
+                            string *error_message);
+bool core_read_color_output(const pxr::UsdShadeInput &input,
+                            Graph *graph,
+                            Link *result,
+                            std::unordered_set<string> *active_shaders,
+                            std::unordered_map<string, string> *emitted_color4_shaders,
+                            int depth,
+                            string *error_message);
+bool core_read_color4_output(const pxr::UsdShadeInput &input,
+                             Graph *graph,
+                             Link *result,
+                             std::unordered_set<string> *active_shaders,
+                             std::unordered_map<string, string> *emitted_shaders,
+                             int depth,
+                             string *error_message);
+bool core_read_vector2_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              int depth,
+                              string *error_message);
+bool core_read_vector3_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              int depth,
+                              string *error_message);
+bool core_read_vector4_output(const pxr::UsdShadeInput &input,
+                              Graph *graph,
+                              Link *result,
+                              std::unordered_set<string> *active_shaders,
+                              std::unordered_map<string, string> *emitted_shaders,
+                              int depth,
+                              string *error_message);
 
 }  // namespace materialx
 
