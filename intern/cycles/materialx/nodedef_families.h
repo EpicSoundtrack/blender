@@ -26,6 +26,7 @@ void register_extract_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);
 void register_logic_nodedefs(NodeDefRegistry &registry);
 void register_math_nodedefs(NodeDefRegistry &registry);
+void register_math_color_nodedefs(NodeDefRegistry &registry);
 void register_math_integer_nodedefs(NodeDefRegistry &registry);
 void register_math_range_nodedefs(NodeDefRegistry &registry);
 void register_math_smoothstep_nodedefs(NodeDefRegistry &registry);

@@ -50,6 +50,7 @@ const NodeDefRegistry &nodedef_registry()
     register_geometric_nodedefs(built);
     register_logic_nodedefs(built);
     register_math_nodedefs(built);
+    register_math_color_nodedefs(built);
     register_math_integer_nodedefs(built);
     register_math_range_nodedefs(built);
     register_math_smoothstep_nodedefs(built);

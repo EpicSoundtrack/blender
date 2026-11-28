@@ -25,6 +25,7 @@ set(SRC
   lower_geometric.cpp
   lower_logic.cpp
   lower_math.cpp
+  lower_math_color.cpp
   lower_math_integer.cpp
   lower_math_range.cpp
   lower_math_smoothstep.cpp
