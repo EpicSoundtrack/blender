@@ -265,8 +265,6 @@ constexpr const char *remap_color4_id = "ND_remap_color4";
 constexpr const char *remap_color4fa_id = "ND_remap_color4FA";
 constexpr const char *range_color4_id = "ND_range_color4";
 constexpr const char *range_color4fa_id = "ND_range_color4FA";
-constexpr const char *contrast_color3fa_id = "ND_contrast_color3FA";
-constexpr const char *contrast_vector2fa_id = "ND_contrast_vector2FA";
 constexpr const char *contrast_vector3_id = "ND_contrast_vector3";
 constexpr const char *contrast_vector3fa_id = "ND_contrast_vector3FA";
 /* MaterialX stdlib_defs.mtlx declares the Color4 contrast siblings in the
@@ -715,8 +713,6 @@ constexpr const char *convert_vector4_color4_id = "ND_convert_vector4_color4";
 /* MaterialX stdlib_ng.mtlx declares vector2/vector3-to-color4 adapters as
  * channel-preserving conversions with missing channels filled as Z=0 and
  * alpha=1, matching the vector4 siblings but with Color4 role semantics. */
-constexpr const char *convert_vector2_color4_id = "ND_convert_vector2_color4";
-constexpr const char *convert_vector3_color4_id = "ND_convert_vector3_color4";
 /* MaterialX stdlib_defs.mtlx / stdlib_ng.mtlx declare these Color4 channel
  * adapters as exact scalar/color component assembly: float/bool/int broadcast
  * through convert-to-float, combine2_color4CF preserves Color3 RGB plus a
@@ -724,7 +720,6 @@ constexpr const char *convert_vector3_color4_id = "ND_convert_vector3_color4";
 constexpr const char *convert_float_color4_id = "ND_convert_float_color4";
 constexpr const char *convert_boolean_color4_id = "ND_convert_boolean_color4";
 constexpr const char *convert_integer_color4_id = "ND_convert_integer_color4";
-constexpr const char *combine2_color4cf_id = "ND_combine2_color4CF";
 constexpr const char *combine4_color4_id = "ND_combine4_color4";
 /* MaterialX stdlib_defs.mtlx declares ND_separate4_color4 as the Color4
  * sibling of ND_separate4_vector4, exposing RGBA as outr/outg/outb/outa; the
@@ -800,7 +795,6 @@ constexpr const char *dotproduct_vector4_id = "ND_dotproduct_vector4";
 /* MaterialX stdlib_defs.mtlx declares ND_convert_color3_color4 as a
  * color3-to-color4 adapter; stdlib_ng.mtlx's NG_convert_color3_color4
  * separates the source RGB and feeds combine4 with alpha fixed to 1.0. */
-constexpr const char *convert_color3_color4_id = "ND_convert_color3_color4";
 constexpr const char *normalmap_float_id = "ND_normalmap_float";
 constexpr const char *normalmap_vector2_id = "ND_normalmap_vector2";
 constexpr const char *combine3_vector3_id = "ND_combine3_vector3";
@@ -2531,6 +2525,16 @@ bool safepower_color3_uses_scalar_exponent(const string &nodedef)
   return nodedef == safepower_color3fa_id;
 }
 
+/* The color4-sidecar family lowers in lower_color4.cpp,
+ * lower_color4_composite.cpp, lower_color4_mix.cpp and
+ * lower_color4_adapters.cpp (which carry their own copies of these
+ * predicates and the channel folds). The originals below STAY because
+ * shared code inspects nodes of any nodedef through them: the float4
+ * literal-payload admission allow-list runs before the validate hook for
+ * every node (through is_color4_operation and its callees), and the
+ * staying fused mix/blend/composite/burn-dodge, inside/outside,
+ * smoothstep and linear-range branches still serve their float, color3
+ * and vector members. */
 bool color4_unary_math_type(const string &nodedef, NodeMathType *math_type)
 {
   NodeMathType result;
@@ -5157,14 +5161,14 @@ bool smoothstep_uses_scalar_edges(const string &nodedef)
          nodedef == smoothstep_vector4_fa_id;
 }
 
-/* The contrast family lowers in lower_color_transform.cpp. These predicates
- * stay behind (that file carries its own copies) because shared checks
- * inspect NEIGHBOR nodes of any nodedef through them: the normalmap validate
- * allowed-source list (is_contrast_vector3), the convert_color4_vector2/3 and
+/* The contrast family lowers in lower_color_transform.cpp (the float/color3/
+ * vector pairs) and lower_color4.cpp (the color4 pair); each carries its own
+ * copies. These predicates stay behind because shared checks inspect
+ * NEIGHBOR nodes of any nodedef through them: the normalmap validate
+ * allowed-source list (is_contrast_vector3), the convert_vector4_color4 and
  * extract_vector4 neighbor source checks and the vector4 literal-payload
- * admission list (is_contrast_vector4), and the staying color4-sidecar
- * contrast_color4 branches (is_contrast_color4,
- * contrast_uses_scalar_parameters). */
+ * admission list (is_contrast_vector4), and the color4 literal-payload
+ * admission list (is_contrast_color4). */
 bool is_contrast_vector3(const string &nodedef)
 {
   return nodedef == contrast_vector3_id || nodedef == contrast_vector3fa_id;
@@ -5178,13 +5182,6 @@ bool is_contrast_color4(const string &nodedef)
 bool is_contrast_vector4(const string &nodedef)
 {
   return nodedef == contrast_vector4_id || nodedef == contrast_vector4fa_id;
-}
-
-bool contrast_uses_scalar_parameters(const string &nodedef)
-{
-  return nodedef == contrast_color3fa_id || nodedef == contrast_vector2fa_id ||
-         nodedef == contrast_vector3fa_id || nodedef == contrast_color4fa_id ||
-         nodedef == contrast_vector4fa_id;
 }
 
 bool is_linear_range_float(const string &nodedef)
@@ -5864,86 +5861,6 @@ bool validate_smoothstep(const Node &node,
          node.vector3_inputs.size() == (type == Type::Vector3 ? expected_typed_literals : 0) &&
          node.vector4_inputs.size() == (type == Type::Vector4 ? expected_typed_literals : 0);
 }
-
-/* Batch 38 (lineage: certified private host 737e664d, windows-range4-v5):
- * ND_range/remap_color4(FA) with connected bounds, gamma or doclamp lower
- * per channel at shader evaluation. */
-bool linear_range4_has_runtime_operands(const Node &node)
-{
-  for (const auto &[name, link] : node.links) {
-    if (name != "in") {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool validate_runtime_linear_range_color4(const Node &node,
-                                          const bool scalar_bounds,
-                                          const unordered_map<string, const Node *> &nodes_by_name)
-{
-  const bool is_range = node.nodedef == range_color4_id || node.nodedef == range_color4fa_id;
-  const auto output = node.outputs.find("out");
-  if (output == node.outputs.end() || output->second != Type::Color4 || node.outputs.size() != 1) {
-    return false;
-  }
-  size_t links = 0, scalars = 0, colors = 0, ints = 0;
-  const auto operand = [&](const char *name, const bool scalar, const bool nonzero) {
-    const auto link = node.links.find(name);
-    if (link != node.links.end()) {
-      links++;
-      return !(scalar ? node.inputs.contains(name) : node.float4_inputs.contains(name)) &&
-             validate_link(link->second, scalar ? Type::Float : Type::Color4, nodes_by_name);
-    }
-    if (scalar) {
-      const auto value = node.inputs.find(name);
-      scalars++;
-      return value != node.inputs.end() && std::isfinite(value->second) &&
-             (!nonzero || value->second != 0.0f);
-    }
-    const auto value = node.float4_inputs.find(name);
-    colors++;
-    return value != node.float4_inputs.end() && finite_value(value->second) &&
-           (!nonzero || (value->second.x != 0.0f && value->second.y != 0.0f &&
-                         value->second.z != 0.0f && value->second.w != 0.0f));
-  };
-  if (!operand("in", false, false)) {
-    return false;
-  }
-  for (const char *name : {"inlow", "inhigh", "outlow", "outhigh"}) {
-    if (!operand(name, scalar_bounds, false)) {
-      return false;
-    }
-  }
-  if (is_range) {
-    if (!operand("gamma", scalar_bounds, true)) {
-      return false;
-    }
-    const auto link = node.links.find("doclamp");
-    if (link != node.links.end()) {
-      links++;
-      if (node.int_inputs.contains("doclamp") ||
-          !validate_link(link->second, Type::Boolean, nodes_by_name))
-      {
-        return false;
-      }
-    }
-    else {
-      const auto value = node.int_inputs.find("doclamp");
-      ints++;
-      if (value == node.int_inputs.end() || (value->second != 0 && value->second != 1)) {
-        return false;
-      }
-    }
-  }
-  return node.links.size() == links && node.inputs.size() == scalars &&
-         node.float4_inputs.size() == colors && node.int_inputs.size() == ints &&
-         node.color3_inputs.empty() && node.vector2_inputs.empty() &&
-         node.vector3_inputs.empty() && node.vector4_inputs.empty() &&
-         node.matrix33_inputs.empty() && node.matrix44_inputs.empty() &&
-         node.string_inputs.empty() && node.asset_inputs.empty();
-}
-
 bool validate_linear_range4(const Node &node,
                             const Type type,
                             const bool scalar_bounds,
@@ -6475,6 +6392,11 @@ bool validate(const Graph &source,
       }
       continue;
     }
+    /* The color4 members of this fused branch (the color4 blends and alpha
+     * composites, the exact color4 burn/dodge pair and the mix_color4 pair)
+     * validate through registered hooks in lower_color4_composite.cpp /
+     * lower_color4_mix.cpp and never reach it; the branch stays for its
+     * float, color3 and vector members. */
     if (is_mix(node.nodedef) || scalar_blend_type(node.nodedef, nullptr) ||
         is_exact_scalar_burn_dodge(node.nodedef) || color_blend_type(node.nodedef, nullptr) ||
         color4_blend_type(node.nodedef, nullptr) || is_color4_alpha_composite(node.nodedef) ||
@@ -6924,14 +6846,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_linear_range_color4(node.nodedef) && linear_range4_has_runtime_operands(node)) {
-      if (!validate_runtime_linear_range_color4(
-              node, is_linear_range_scalar_bounds(node.nodedef), *nodes_by_name))
-      {
-        return false;
-      }
-      continue;
-    }
     if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
       if (!validate_linear_range4(node,
                                   is_linear_range_color4(node.nodedef) ? Type::Color4 :
@@ -6945,41 +6859,6 @@ bool validate(const Graph &source,
     }
 
 
-    if (is_contrast_color4(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      const auto input = node.float4_inputs.find("in");
-      const auto input_link = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const bool has_pivot = scalar_parameters ? node.inputs.contains("pivot") :
-                                                 node.float4_inputs.contains("pivot");
-      const bool has_amount = scalar_parameters ? node.inputs.contains("amount") :
-                                                  node.float4_inputs.contains("amount");
-      if ((input == node.float4_inputs.end()) == (input_link == node.links.end()) ||
-          (input != node.float4_inputs.end() && !color4_has_finite_components(input->second)) ||
-          (input_link != node.links.end() &&
-           !validate_link(input_link->second, Type::Color4, *nodes_by_name)) ||
-          !has_pivot || !has_amount ||
-          (scalar_parameters && (!std::isfinite(node.inputs.at("pivot")) ||
-                                 !std::isfinite(node.inputs.at("amount")))) ||
-          (!scalar_parameters &&
-           (!color4_has_finite_components(node.float4_inputs.at("pivot")) ||
-            !color4_has_finite_components(node.float4_inputs.at("amount")))) ||
-          node.inputs.size() != (scalar_parameters ? 2 : 0) ||
-          node.float4_inputs.size() != (scalar_parameters ?
-                                            (input == node.float4_inputs.end() ? 0 : 1) :
-                                            (input == node.float4_inputs.end() ? 2 : 3)) ||
-          node.links.size() != (input_link == node.links.end() ? 0 : 1) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty() || output == node.outputs.end() ||
-          output->second != Type::Color4 || node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
 
     if (is_linear_range_color3(node.nodedef)) {
@@ -7270,6 +7149,11 @@ bool validate(const Graph &source,
       continue;
     }
 
+    /* The three from-color4 converts validate through registered hooks in
+     * lower_color4_adapters.cpp and never reach this branch; it stays for
+     * convert_vector4_color4, whose has_native_w admission is a neighbor
+     * check on arbitrary vector4 producers through the shared vector4
+     * predicate surface. */
     if (node.nodedef == convert_color4_vector2_id || node.nodedef == convert_color4_vector3_id ||
         node.nodedef == convert_color4_vector4_id || node.nodedef == convert_vector4_color4_id)
     {
@@ -8694,113 +8578,6 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (is_color4_operation(node.nodedef)) {
-      const bool unary = color4_unary_math_type(node.nodedef, nullptr);
-      const bool scalar_invert = node.nodedef == invert_color4fa_id;
-      const bool invert = is_color4_invert(node.nodedef);
-      const bool safepower = is_safepower_color4(node.nodedef);
-      const bool scalar_second = color4_binary_uses_scalar_second(node.nodedef);
-      const bool full_clamp = node.nodedef == clamp_color4_id;
-      const bool scalar_clamp = node.nodedef == clamp_color4fa_id;
-      const bool clamp = full_clamp || scalar_clamp;
-      const char *first_name = (unary || scalar_invert || clamp) ? "in" :
-                                                                   (invert ? "amount" : "in1");
-      const char *second_name = scalar_invert ? "amount" : (invert ? "in" : "in2");
-      const auto output = node.outputs.find("out");
-      const auto valid_color4_operand = [&](const char *name, const float4 &default_value) {
-        const auto literal = node.float4_inputs.find(name);
-        const auto link = node.links.find(name);
-        if (literal == node.float4_inputs.end() && link == node.links.end()) {
-          return color4_has_finite_components(default_value);
-        }
-        return (literal != node.float4_inputs.end()) != (link != node.links.end()) &&
-               (literal != node.float4_inputs.end() ?
-                    color4_has_finite_components(literal->second) :
-                    validate_link(link->second, Type::Color4, *nodes_by_name));
-      };
-      const auto valid_float_operand = [&](const char *name, const float default_value) {
-        const auto literal = node.inputs.find(name);
-        const auto link = node.links.find(name);
-        if (literal == node.inputs.end() && link == node.links.end()) {
-          return std::isfinite(default_value);
-        }
-        return (literal != node.inputs.end()) != (link != node.links.end()) &&
-               (literal != node.inputs.end() ?
-                    std::isfinite(literal->second) :
-                    validate_link(link->second, Type::Float, *nodes_by_name));
-      };
-      const float4 first_default = (invert && !scalar_invert) ?
-                                       make_float4(1.0f, 1.0f, 1.0f, 1.0f) :
-                                       make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-      const float4 second_default = (safepower ||
-                                     color4_binary_uses_identity_second(node.nodedef)) ?
-                                        make_float4(1.0f, 1.0f, 1.0f, 1.0f) :
-                                        make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-      const bool valid_scalar_clamp =
-          scalar_clamp && valid_color4_operand("in", first_default) &&
-          valid_float_operand("low", 0.0f) && valid_float_operand("high", 1.0f) &&
-          node.float4_inputs.size() + node.inputs.size() + node.links.size() <= 3 &&
-          (!node.inputs.contains("low") || !node.inputs.contains("high") ||
-           node.inputs.at("low") <= node.inputs.at("high"));
-      const bool valid_full_clamp =
-          full_clamp && valid_color4_operand("in", first_default) &&
-          valid_color4_operand("low", make_float4(0.0f, 0.0f, 0.0f, 0.0f)) &&
-          valid_color4_operand("high", make_float4(1.0f, 1.0f, 1.0f, 1.0f)) &&
-          node.float4_inputs.size() + node.inputs.size() + node.links.size() <= 3 &&
-          (!node.float4_inputs.contains("low") || !node.float4_inputs.contains("high") ||
-           (node.float4_inputs.at("low").x <= node.float4_inputs.at("high").x &&
-            node.float4_inputs.at("low").y <= node.float4_inputs.at("high").y &&
-            node.float4_inputs.at("low").z <= node.float4_inputs.at("high").z &&
-            node.float4_inputs.at("low").w <= node.float4_inputs.at("high").w));
-      const bool valid_non_clamp =
-          !clamp && valid_color4_operand(first_name, first_default) &&
-          (unary || (scalar_second ? valid_float_operand(second_name, second_default.x) :
-                                     valid_color4_operand(second_name, second_default))) &&
-          node.float4_inputs.size() + node.inputs.size() + node.links.size() <= (unary ? 1 : 2);
-      if ((!valid_scalar_clamp && !valid_full_clamp && !valid_non_clamp) ||
-          std::any_of(node.float4_inputs.begin(),
-                      node.float4_inputs.end(),
-                      [&](const auto &input) {
-                        return full_clamp ?
-                                   input.first != "in" && input.first != "low" &&
-                                       input.first != "high" :
-                               scalar_clamp ?
-                                   input.first != "in" :
-                                   input.first != first_name &&
-                                       (unary || scalar_second || input.first != second_name);
-                      }) ||
-          std::any_of(node.links.begin(),
-                      node.links.end(),
-                      [&](const auto &input) {
-                        return clamp ? input.first != "in" && input.first != "low" &&
-                                           input.first != "high" :
-                                       input.first != first_name &&
-                                           (unary || input.first != second_name);
-                      }) ||
-          std::any_of(node.inputs.begin(),
-                      node.inputs.end(),
-                      [&](const auto &input) {
-                        return scalar_clamp ? input.first != "low" && input.first != "high" :
-                               full_clamp   ? true :
-                                              (!scalar_second || input.first != second_name);
-                      }) ||
-          ((node.nodedef == modulo_color4_id) && node.float4_inputs.contains(second_name) &&
-           (node.float4_inputs.at(second_name).x == 0.0f ||
-            node.float4_inputs.at(second_name).y == 0.0f ||
-            node.float4_inputs.at(second_name).z == 0.0f ||
-            node.float4_inputs.at(second_name).w == 0.0f)) ||
-          ((node.nodedef == modulo_color4fa_id) && node.inputs.contains(second_name) &&
-           node.inputs.at(second_name) == 0.0f) ||
-          !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty() ||
-          output == node.outputs.end() || output->second != Type::Color4 ||
-          node.outputs.size() != 1)
-      {
-        return false;
-      }
-      continue;
-    }
 
 
     if (node.nodedef == extract_color4_id) {
@@ -8828,62 +8605,11 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == convert_color4_color3_id) {
-      const auto input = node.links.find("in");
-      const auto literal = node.float4_inputs.find("in");
-      const auto output = node.outputs.find("out");
-      const bool has_link = input != node.links.end();
-      const bool has_literal = literal != node.float4_inputs.end();
-      if (has_link == has_literal ||
-          (has_link && !validate_link(input->second, Type::Color4, *nodes_by_name)) ||
-          (has_literal && !finite_value(literal->second)) || output == node.outputs.end() ||
-          output->second != Type::Color3 || node.links.size() != size_t(has_link) ||
-          node.outputs.size() != 1 || !node.inputs.empty() || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || node.float4_inputs.size() != size_t(has_literal) ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == convert_color3_color4_id || node.nodedef == convert_vector2_color4_id ||
-        node.nodedef == convert_vector3_color4_id)
-    {
-      const auto input = node.links.find("in");
-      const auto output = node.outputs.find("out");
-      const Type input_type = node.nodedef == convert_color3_color4_id  ? Type::Color3 :
-                              node.nodedef == convert_vector2_color4_id ? Type::Vector2 :
-                                                                          Type::Vector3;
-      const bool has_link = input != node.links.end();
-      const bool has_literal = input_type == Type::Color3  ? node.color3_inputs.contains("in") :
-                               input_type == Type::Vector2 ? node.vector2_inputs.contains("in") :
-                                                             node.vector3_inputs.contains("in");
-      const bool literal_is_finite = !has_literal ? true :
-                                     input_type == Type::Color3 ?
-                                                    finite_value(node.color3_inputs.at("in")) :
-                                     input_type == Type::Vector2 ?
-                                                    finite_value(node.vector2_inputs.at("in")) :
-                                                    finite_value(node.vector3_inputs.at("in"));
-      if (has_link == has_literal ||
-          (has_link && !validate_link(input->second, input_type, *nodes_by_name)) ||
-          !literal_is_finite || output == node.outputs.end() || output->second != Type::Color4 ||
-          node.links.size() != size_t(has_link) || node.outputs.size() != 1 ||
-          !node.inputs.empty() || !node.int_inputs.empty() ||
-          node.color3_inputs.size() != size_t(input_type == Type::Color3 && has_literal) ||
-          !node.float4_inputs.empty() ||
-          node.vector2_inputs.size() != size_t(input_type == Type::Vector2 && has_literal) ||
-          node.vector3_inputs.size() != size_t(input_type == Type::Vector3 && has_literal) ||
-          !node.vector4_inputs.empty() || !node.matrix33_inputs.empty() ||
-          !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
+    /* The color4 members of this fused branch validate through registered
+     * hooks in lower_color4_adapters.cpp and never reach it; the branch
+     * stays for the three vector4 scalar converts. */
     if (node.nodedef == convert_float_vector4_id || node.nodedef == convert_boolean_vector4_id ||
         node.nodedef == convert_integer_vector4_id || node.nodedef == convert_float_color4_id ||
         node.nodedef == convert_boolean_color4_id || node.nodedef == convert_integer_color4_id)
@@ -8924,61 +8650,7 @@ bool validate(const Graph &source,
       continue;
     }
 
-    if (node.nodedef == combine2_color4cf_id) {
-      const auto color_link = node.links.find("in1");
-      const auto alpha_link = node.links.find("in2");
-      const auto color_literal = node.color3_inputs.find("in1");
-      const auto alpha_literal = node.inputs.find("in2");
-      const auto output = node.outputs.find("out");
-      const bool has_color_link = color_link != node.links.end();
-      const bool has_alpha_link = alpha_link != node.links.end();
-      const bool has_color_literal = color_literal != node.color3_inputs.end();
-      const bool has_alpha_literal = alpha_literal != node.inputs.end();
-      if (has_color_link == has_color_literal || has_alpha_link == has_alpha_literal ||
-          (has_color_link && !validate_link(color_link->second, Type::Color3, *nodes_by_name)) ||
-          (has_alpha_link && !validate_link(alpha_link->second, Type::Float, *nodes_by_name)) ||
-          (has_color_literal && !finite_value(color_literal->second)) ||
-          (has_alpha_literal && !std::isfinite(alpha_literal->second)) ||
-          output == node.outputs.end() || output->second != Type::Color4 ||
-          node.links.size() != size_t(has_color_link) + size_t(has_alpha_link) ||
-          node.inputs.size() != size_t(has_alpha_literal) ||
-          node.color3_inputs.size() != size_t(has_color_literal) || node.outputs.size() != 1 ||
-          !node.int_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
-    if (node.nodedef == combine4_color4_id) {
-      size_t literal_count = 0;
-      size_t link_count = 0;
-      for (const char *input_name : {"in1", "in2", "in3", "in4"}) {
-        const bool has_literal = node.inputs.contains(input_name);
-        const bool has_link = node.links.contains(input_name);
-        if (has_literal == has_link ||
-            (has_literal && !std::isfinite(node.inputs.at(input_name))) ||
-            (has_link && !validate_link(node.links.at(input_name), Type::Float, *nodes_by_name)))
-        {
-          return false;
-        }
-        literal_count += size_t(has_literal);
-        link_count += size_t(has_link);
-      }
-      const auto output = node.outputs.find("out");
-      if (literal_count + link_count != 4 || node.inputs.size() != literal_count ||
-          node.links.size() != link_count || output == node.outputs.end() ||
-          output->second != Type::Color4 || node.outputs.size() != 1 || !node.int_inputs.empty() ||
-          !node.color3_inputs.empty() || !node.float4_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.string_inputs.empty() || !node.asset_inputs.empty())
-      {
-        return false;
-      }
-      continue;
-    }
 
 
 
@@ -9336,30 +9008,6 @@ bool validate(const Graph &source,
           !node.matrix44_inputs.empty() || !node.string_inputs.empty() ||
           !node.asset_inputs.empty())
         return false;
-      continue;
-    }
-    if (node.nodedef == separate4_color4_id) {
-      const auto input = node.links.find("in");
-      const auto literal = node.float4_inputs.find("in");
-      if ((input == node.links.end()) == (literal == node.float4_inputs.end()) ||
-          (input != node.links.end() &&
-           !validate_link(input->second, Type::Color4, *nodes_by_name)) ||
-          (literal != node.float4_inputs.end() && !finite_value(literal->second)) ||
-          node.links.size() != size_t(input != node.links.end()) ||
-          node.float4_inputs.size() != size_t(literal != node.float4_inputs.end()) ||
-          node.outputs.size() != 4 || node.outputs.find("outr") == node.outputs.end() ||
-          node.outputs.find("outg") == node.outputs.end() ||
-          node.outputs.find("outb") == node.outputs.end() ||
-          node.outputs.find("outa") == node.outputs.end() ||
-          node.outputs.at("outr") != Type::Float || node.outputs.at("outg") != Type::Float ||
-          node.outputs.at("outb") != Type::Float || node.outputs.at("outa") != Type::Float ||
-          !node.inputs.empty() || !node.int_inputs.empty() || !node.color3_inputs.empty() ||
-          !node.vector2_inputs.empty() || !node.vector3_inputs.empty() ||
-          !node.vector4_inputs.empty() || !node.string_inputs.empty() ||
-          !node.asset_inputs.empty())
-      {
-        return false;
-      }
       continue;
     }
     if (node.nodedef == combine3_vector3_id) {
@@ -12339,32 +11987,11 @@ ShaderOutput *lowered_output(const Link &link,
       return lowered->output("Blue");
     return nullptr;
   }
-  if (source.nodedef == separate4_color4_id) {
-    if (link.source_output == "outr")
-      return lowered->output("Red");
-    if (link.source_output == "outg")
-      return lowered->output("Green");
-    if (link.source_output == "outb")
-      return lowered->output("Blue");
-    if (link.source_output == "outa") {
-      if (const auto input = source.links.find("in"); input != source.links.end()) {
-        return lowered_color4_alpha_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-    }
-    return nullptr;
-  }
   if (source.nodedef == extract_vector2_id) {
     static const char *channels[] = {"X", "Y"};
     return lowered->output(channels[source.int_inputs.at("index")]);
   }
   if (link.type == Type::Color3) {
-    if (source.nodedef == convert_color4_color3_id) {
-      if (const auto input = source.links.find("in"); input != source.links.end()) {
-        return lowered_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      return lowered->output("Color");
-    }
     if (source.nodedef == artistic_ior_id) {
       if (link.source_output != "ior" && link.source_output != "extinction") {
         return nullptr;
@@ -12405,9 +12032,6 @@ ShaderOutput *lowered_output(const Link &link,
         return nullptr;
       }
       return lowered_nodes.at(link.source_node + "." + link.source_output)->output("Vector");
-    }
-    if (source.nodedef == convert_color4_vector2_id) {
-      return lowered->output("Vector");
     }
     if (source.nodedef == clamp_vector2fa_id) {
       return lowered->output("Vector");
@@ -12460,7 +12084,6 @@ ShaderOutput *lowered_output(const Link &link,
         vector3_invert_type(source.nodedef, nullptr) ||
         vector3_smoothstep_type(source.nodedef, nullptr) || is_smoothstep_color3(source.nodedef) ||
         source.nodedef == clamp_vector3_id || source.nodedef == clamp_vector3fa_id ||
-        source.nodedef == convert_color4_vector3_id ||
         is_linear_range_vector3(source.nodedef) || is_transformmatrix_vector3(source.nodedef) ||
         source.nodedef == rotate3d_vector3_id)
     {
@@ -12471,35 +12094,8 @@ ShaderOutput *lowered_output(const Link &link,
     return lowered->output("Color");
   }
   if (link.type == Type::Color4) {
-    if (source.nodedef == convert_color3_color4_id) {
-      if (const auto input = source.links.find("in"); input != source.links.end()) {
-        return lowered_output(input->second, nodes_by_name, lowered_nodes);
-      }
-      return lowered->output("Color");
-    }
-    if (source.nodedef == burn_color4_id || source.nodedef == dodge_color4_id) {
-      return lowered->output("Color");
-    }
-    if (is_color4_alpha_composite(source.nodedef)) {
-      return lowered->output("Color");
-    }
-    if (color4_blend_type(source.nodedef, nullptr)) {
-      return lowered->output("Result");
-    }
     if (source.nodedef == constant_color4_id ||
-        (value_dot_type(source.nodedef, nullptr) && source.links.empty()) ||
-        source.nodedef == convert_float_color4_id || source.nodedef == convert_boolean_color4_id ||
-        source.nodedef == convert_integer_color4_id ||
-        source.nodedef == convert_vector4_color4_id ||
-        source.nodedef == convert_vector2_color4_id ||
-        source.nodedef == convert_vector3_color4_id || source.nodedef == combine2_color4cf_id ||
-        source.nodedef == combine4_color4_id || is_color4_operation(source.nodedef) ||
-        is_smoothstep_color4(source.nodedef) || is_linear_range_color4(source.nodedef) ||
-        is_contrast_color4(source.nodedef) ||
-        source.nodedef == inside_color4_id ||
-        source.nodedef == outside_color4_id || is_color4_alpha_composite(source.nodedef) ||
-        color4_blend_type(source.nodedef, nullptr) || source.nodedef == mix_color4_id ||
-        source.nodedef == mix_color4_color4_id)
+        (value_dot_type(source.nodedef, nullptr) && source.links.empty()))
     {
       return lowered->output("Color");
     }
@@ -12519,7 +12115,6 @@ ShaderOutput *lowered_output(const Link &link,
         source.nodedef == convert_vector3_vector4_id ||
         source.nodedef == convert_color3_vector4_id ||
         source.nodedef == convert_vector2_vector4_id ||
-        source.nodedef == convert_color4_vector4_id ||
         source.nodedef == convert_float_vector4_id ||
         source.nodedef == convert_boolean_vector4_id ||
         source.nodedef == convert_integer_vector4_id || is_vector4_combine(source.nodedef) ||
@@ -12586,9 +12181,9 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
    * the registry; every other id falls through to the chain below
    * unchanged. A registering family must verify that no branch above its
    * old position in this chain can match its ids (verified for triplanar,
-   * the geometric, textures, color and conditionals/switch families: every
-   * earlier branch gates on explicit ids or predicates outside the
-   * registering family). */
+   * the geometric, textures, color, conditionals/switch and color4-sidecar
+   * families: every earlier branch gates on explicit ids or predicates
+   * outside the registering family). */
   if (const NodeDefHandlers *handlers = nodedef_registry().find(source.nodedef);
       handlers && handlers->lowered_color4_alpha)
   {
@@ -12612,67 +12207,10 @@ ShaderOutput *lowered_color4_alpha_output(const Link &link,
     }
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
-  if (source.nodedef == convert_color3_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == convert_vector4_color4_id || source.nodedef == convert_vector2_color4_id ||
-      source.nodedef == convert_vector3_color4_id)
-  {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == convert_float_color4_id || source.nodedef == convert_boolean_color4_id ||
-      source.nodedef == convert_integer_color4_id)
-  {
-    if (const auto input = source.links.find("in"); input != source.links.end()) {
-      return lowered_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == combine2_color4cf_id) {
-    if (const auto input = source.links.find("in2"); input != source.links.end()) {
-      return lowered_output(input->second, nodes_by_name, lowered_nodes);
-    }
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == combine4_color4_id && source.links.contains("in4")) {
-    return lowered_output(source.links.at("in4"), nodes_by_name, lowered_nodes);
-  }
-  if (source.nodedef == combine4_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
   if (source.nodedef == constant_color4_id) {
     if (const auto value = source.links.find("value"); value != source.links.end()) {
       return lowered_color4_alpha_output(value->second, nodes_by_name, lowered_nodes);
     }
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == mix_color4_id || source.nodedef == mix_color4_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (source.nodedef == burn_color4_id || source.nodedef == dodge_color4_id) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (is_color4_alpha_composite(source.nodedef)) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (color4_blend_type(source.nodedef, nullptr)) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (is_color4_operation(source.nodedef)) {
-    return lowered_nodes
-        .at(link.source_node +
-            (source.nodedef == clamp_color4_id || source.nodedef == clamp_color4fa_id ?
-                 ".Alpha.maximum" :
-                 (is_safepower_color4(source.nodedef) ? ".Alpha.multiply" : ".Alpha")))
-        ->output("Value");
-  }
-  if (is_contrast_color4(source.nodedef)) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
-  }
-  if (is_smoothstep_color4(source.nodedef) || is_linear_range_color4(source.nodedef)) {
-    return lowered_nodes.at(link.source_node + ".Alpha")->output("Result");
-  }
-  if (source.nodedef == inside_color4_id || source.nodedef == outside_color4_id) {
     return lowered_nodes.at(link.source_node + ".Alpha")->output("Value");
   }
   return nullptr;
@@ -12687,8 +12225,9 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
    * registry; every other id falls through to the chain below unchanged.
    * A registering family must verify that no branch above its old position
  * in this chain can match its ids (verified for triplanar, the geometric,
- * textures, color and conditionals/switch families: every earlier branch
- * gates on explicit ids or predicates outside the registering family; the
+ * textures, color, conditionals/switch and color4-sidecar families: every
+ * earlier branch gates on explicit ids or predicates outside the
+ * registering family; the
  * trailing noise-named "vector4" substring catch-all below can also name the
  * REGISTERED image/tiledimage vector4 ids and the vector4-named conditional
  * and switch ids, which resolve through the hook above and never reach it). */
@@ -12716,7 +12255,7 @@ ShaderOutput *lowered_vector4_w_output(const Link &link,
   if (source.nodedef == constant_vector4_id ||
       source.nodedef == convert_color3_vector4_id ||
       source.nodedef == convert_vector2_vector4_id ||
-      source.nodedef == convert_color4_vector4_id || source.nodedef == convert_float_vector4_id ||
+      source.nodedef == convert_float_vector4_id ||
       source.nodedef == convert_boolean_vector4_id ||
       source.nodedef == convert_integer_vector4_id || is_vector4_math_or_clamp(source.nodedef) ||
       source.nodedef == normalize_vector4_id || is_vector4_combine(source.nodedef) ||
@@ -13040,175 +12579,6 @@ void add_vector_range_lowering_nodes(ShaderGraph *graph,
 }
 
 /* Entry socket for a channel built by add_range_channel_lowering_nodes(). */
-/* Batch 38 runtime color4 range/remap: per channel P = "<name>.<Red|Green|Blue|Alpha>",
- *   P.normalize   MapRange(in, inlow..inhigh -> 0..1)   [remap: -> outlow..outhigh, named P]
- *   P.abs, P.sign, P.recip (1/gamma), P.power, P.gamma  sign(t) * |t|^(1/gamma)
- *   P.denormalize MapRange(0..1 -> outlow..outhigh)
- *   P.clamp_low, P.clamp_high  min(max(r, outlow), outhigh)  (MaterialX clamp)
- *   P             MixFloat(r, clamped, doclamp)
- * Literal operands are set here; links are connected by connect_runtime_range_color4().
- * The final node exposes "Result" like add_range_channel_lowering_nodes(). */
-ShaderNode *add_runtime_range_color4_lowering_nodes(
-    const Node &node, ShaderGraph *graph, unordered_map<string, ShaderNode *> &lowered_nodes)
-{
-  const bool is_range = node.nodedef == range_color4_id || node.nodedef == range_color4fa_id;
-  const bool scalar = is_linear_range_scalar_bounds(node.nodedef);
-  const auto literal = [&](const char *name, const int channel, const float fallback) {
-    if (node.links.contains(name)) {
-      return fallback;
-    }
-    if (scalar && string(name) != "in") {
-      return node.inputs.at(name);
-    }
-    const float4 value = node.float4_inputs.at(name);
-    return channel == 0 ? value.x : channel == 1 ? value.y : channel == 2 ? value.z : value.w;
-  };
-  const auto math = [&](const string &name, const NodeMathType type) {
-    MathNode *result = graph->create_node<MathNode>();
-    result->name = name;
-    result->set_math_type(type);
-    lowered_nodes.emplace(name, result);
-    return result;
-  };
-  SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-  separate->name = node.name + ".separate";
-  separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-  lowered_nodes.emplace(separate->name, separate);
-  for (const char *bound : {"inlow", "inhigh", "outlow", "outhigh", "gamma"}) {
-    if (!scalar && node.links.contains(bound)) {
-      SeparateColorNode *components = graph->create_node<SeparateColorNode>();
-      components->name = node.name + "." + bound + ".separate";
-      components->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(components->name, components);
-    }
-  }
-  CombineColorNode *combine = graph->create_node<CombineColorNode>();
-  combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-  const char *channels[] = {"Red", "Green", "Blue", "Alpha"};
-  for (int c = 0; c < 4; c++) {
-    const string prefix = node.name + "." + channels[c];
-    MapRangeNode *normalize = graph->create_node<MapRangeNode>();
-    normalize->name = is_range ? prefix + ".normalize" : prefix;
-    normalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-    normalize->set_clamp(false);
-    normalize->set_from_min(literal("inlow", c, 0.0f));
-    normalize->set_from_max(literal("inhigh", c, 1.0f));
-    normalize->set_to_min(is_range ? 0.0f : literal("outlow", c, 0.0f));
-    normalize->set_to_max(is_range ? 1.0f : literal("outhigh", c, 1.0f));
-    if (!node.links.contains("in")) {
-      normalize->set_value(literal("in", c, 0.0f));
-    }
-    lowered_nodes.emplace(normalize->name, normalize);
-    if (!is_range) {
-      continue;
-    }
-    MathNode *absolute = math(prefix + ".abs", NODE_MATH_ABSOLUTE);
-    MathNode *sign = math(prefix + ".sign", NODE_MATH_SIGN);
-    MathNode *recip = math(prefix + ".recip", NODE_MATH_DIVIDE);
-    recip->set_value1(1.0f);
-    recip->set_value2(literal("gamma", c, 1.0f));
-    MathNode *power = math(prefix + ".power", NODE_MATH_POWER);
-    MathNode *signed_power = math(prefix + ".gamma", NODE_MATH_MULTIPLY);
-    MapRangeNode *denormalize = graph->create_node<MapRangeNode>();
-    denormalize->name = prefix + ".denormalize";
-    denormalize->set_range_type(NODE_MAP_RANGE_LINEAR);
-    denormalize->set_clamp(false);
-    denormalize->set_from_min(0.0f);
-    denormalize->set_from_max(1.0f);
-    denormalize->set_to_min(literal("outlow", c, 0.0f));
-    denormalize->set_to_max(literal("outhigh", c, 1.0f));
-    lowered_nodes.emplace(denormalize->name, denormalize);
-    MathNode *clamp_low = math(prefix + ".clamp_low", NODE_MATH_MAXIMUM);
-    clamp_low->set_value2(literal("outlow", c, 0.0f));
-    MathNode *clamp_high = math(prefix + ".clamp_high", NODE_MATH_MINIMUM);
-    clamp_high->set_value2(literal("outhigh", c, 1.0f));
-    MixFloatNode *select = graph->create_node<MixFloatNode>();
-    select->name = prefix;
-    select->set_use_clamp(false);
-    if (!node.links.contains("doclamp")) {
-      select->set_fac(node.int_inputs.at("doclamp") != 0 ? 1.0f : 0.0f);
-    }
-    lowered_nodes.emplace(select->name, select);
-    graph->connect(normalize->output("Result"), absolute->input("Value1"));
-    graph->connect(normalize->output("Result"), sign->input("Value1"));
-    graph->connect(absolute->output("Value"), power->input("Value1"));
-    graph->connect(recip->output("Value"), power->input("Value2"));
-    graph->connect(power->output("Value"), signed_power->input("Value1"));
-    graph->connect(sign->output("Value"), signed_power->input("Value2"));
-    graph->connect(signed_power->output("Value"), denormalize->input("Value"));
-    graph->connect(denormalize->output("Result"), clamp_low->input("Value1"));
-    graph->connect(clamp_low->output("Value"), clamp_high->input("Value1"));
-    graph->connect(denormalize->output("Result"), select->input("A"));
-    graph->connect(clamp_high->output("Value"), select->input("B"));
-  }
-  return combine;
-}
-
-/* Second pass of add_runtime_range_color4_lowering_nodes(). */
-void connect_runtime_range_color4(const Node &node,
-                                  ShaderGraph *graph,
-                                  const unordered_map<string, const Node *> &nodes_by_name,
-                                  unordered_map<string, ShaderNode *> &lowered_nodes)
-{
-  const bool is_range = node.nodedef == range_color4_id || node.nodedef == range_color4fa_id;
-  const bool scalar = is_linear_range_scalar_bounds(node.nodedef);
-  const char *channels[] = {"Red", "Green", "Blue", "Alpha"};
-  const auto component = [&](const char *name, const int c) -> ShaderOutput * {
-    const Link &link = node.links.at(name);
-    const bool in = string(name) == "in";
-    if (in || !scalar) {
-      if (c == 3) {
-        return lowered_color4_alpha_output(link, nodes_by_name, lowered_nodes);
-      }
-      return lowered_nodes.at(node.name + (in ? string("") : "." + string(name)) + ".separate")
-          ->output(channels[c]);
-    }
-    return lowered_output(link, nodes_by_name, lowered_nodes);
-  };
-  if (const auto input = node.links.find("in"); input != node.links.end()) {
-    graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                   lowered_nodes.at(node.name + ".separate")->input("Color"));
-  }
-  for (const char *bound : {"inlow", "inhigh", "outlow", "outhigh", "gamma"}) {
-    if (!scalar && node.links.contains(bound)) {
-      graph->connect(lowered_output(node.links.at(bound), nodes_by_name, lowered_nodes),
-                     lowered_nodes.at(node.name + "." + bound + ".separate")->input("Color"));
-    }
-  }
-  ShaderNode *combine = lowered_nodes.at(node.name);
-  for (int c = 0; c < 4; c++) {
-    const string prefix = node.name + "." + channels[c];
-    ShaderNode *normalize = lowered_nodes.at(is_range ? prefix + ".normalize" : prefix);
-    const auto link = [&](const char *name, ShaderNode *target, const char *socket) {
-      if (node.links.contains(name)) {
-        graph->connect(component(name, c), target->input(socket));
-      }
-    };
-    link("in", normalize, "Value");
-    link("inlow", normalize, "From Min");
-    link("inhigh", normalize, "From Max");
-    if (is_range) {
-      ShaderNode *denormalize = lowered_nodes.at(prefix + ".denormalize");
-      link("gamma", lowered_nodes.at(prefix + ".recip"), "Value2");
-      link("outlow", denormalize, "To Min");
-      link("outhigh", denormalize, "To Max");
-      link("outlow", lowered_nodes.at(prefix + ".clamp_low"), "Value2");
-      link("outhigh", lowered_nodes.at(prefix + ".clamp_high"), "Value2");
-      if (node.links.contains("doclamp")) {
-        graph->connect(lowered_output(node.links.at("doclamp"), nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(prefix)->input("Factor"));
-      }
-    }
-    else {
-      link("outlow", normalize, "To Min");
-      link("outhigh", normalize, "To Max");
-    }
-    if (c < 3) {
-      graph->connect(lowered_nodes.at(prefix)->output("Result"), combine->input(channels[c]));
-    }
-  }
-}
-
 ShaderNode *range_channel_entry(unordered_map<string, ShaderNode *> &lowered_nodes,
                                 const string &prefix)
 {
@@ -15081,32 +14451,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (node.nodedef == convert_color4_vector4_id) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineXYZNode *vector = graph->create_node<CombineXYZNode>();
-      MathNode *w = graph->create_node<MathNode>();
-      /* Literal operand: seed the RGB the connect pass would have wired in.
-       * This branch is separate from the color4->vector2/vector3 one above and
-       * needs its own seeding. */
-      if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-        separate->set_color(make_float3(value->second.x, value->second.y, value->second.z));
-        vector->set_x(value->second.x);
-        vector->set_y(value->second.y);
-        vector->set_z(value->second.z);
-        w->set_value1(value->second.w);
-      }
-      w->name = node.name + ".W";
-      w->set_math_type(NODE_MATH_ADD);
-      w->set_value2(0.0f);
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(w->name, w);
-      lowered = vector;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (node.nodedef == convert_float_vector4_id || node.nodedef == convert_boolean_vector4_id ||
         node.nodedef == convert_integer_vector4_id)
     {
@@ -15167,79 +14511,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (node.nodedef == convert_color4_vector3_id || node.nodedef == convert_color4_vector2_id) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".separate";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineXYZNode *combine = graph->create_node<CombineXYZNode>();
-      /* Literal operand: no upstream node for the connect pass to wire into
-       * Color, so seed the socket. Color4 literals live in float4_inputs; the
-       * separate node only consumes RGB, and W is handled by the caller for
-       * the vector4 variant. */
-      if (const auto value = node.float4_inputs.find("in"); value != node.float4_inputs.end()) {
-        separate->set_color(make_float3(value->second.x, value->second.y, value->second.z));
-        combine->set_x(value->second.x);
-        combine->set_y(value->second.y);
-        combine->set_z(value->second.z);
-      }
-      if (node.nodedef == convert_color4_vector2_id) {
-        combine->set_z(0.0f);
-      }
-      lowered_nodes.emplace(separate->name, separate);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == convert_vector2_color4_id || node.nodedef == convert_vector3_color4_id) {
-      const float3 vector = node.vector2_inputs.contains("in") ?
-                                make_float3(node.vector2_inputs.at("in").x,
-                                            node.vector2_inputs.at("in").y,
-                                            0.0f) :
-                            node.vector3_inputs.contains("in") ? node.vector3_inputs.at("in") :
-                                                                 zero_float3();
-      SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-      separate->name = node.name + ".separate";
-      separate->set_vector(vector);
-      CombineColorNode *color = graph->create_node<CombineColorNode>();
-      color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      color->set_r(vector.x);
-      color->set_g(vector.y);
-      color->set_b(vector.z);
-      MathNode *alpha = graph->create_node<MathNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_math_type(NODE_MATH_ADD);
-      alpha->set_value1(1.0f);
-      alpha->set_value2(0.0f);
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = color;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == convert_vector4_color4_id) {
-      SeparateXYZNode *separate = graph->create_node<SeparateXYZNode>();
-      separate->name = node.name + ".separate";
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        separate->set_vector(make_float3(value->second.x, value->second.y, value->second.z));
-      }
-      CombineColorNode *color = graph->create_node<CombineColorNode>();
-      color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      MathNode *alpha = graph->create_node<MathNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_math_type(NODE_MATH_ADD);
-      alpha->set_value2(0.0f);
-      if (const auto value = node.vector4_inputs.find("in"); value != node.vector4_inputs.end()) {
-        alpha->set_value1(value->second.w);
-      }
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = color;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
     if (node.nodedef == extract_vector4_id) {
       if (node.int_inputs.at("index") == 3) {
         if (const auto input = node.links.find("in"); input != node.links.end()) {
@@ -15270,136 +14541,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (node.nodedef == convert_float_color4_id || node.nodedef == convert_boolean_color4_id ||
-        node.nodedef == convert_integer_color4_id)
-    {
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      ValueNode *alpha = graph->create_node<ValueNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_value(0.0f);
-      /* Literal operand: broadcast the scalar into RGB and the alpha sidecar,
-       * since the connect pass has no upstream output to wire. */
-      if (node.inputs.contains("in") || node.int_inputs.contains("in")) {
-        const float scalar = node.inputs.contains("in") ? node.inputs.at("in") :
-                                                          float(node.int_inputs.at("in"));
-        combine->set_r(scalar);
-        combine->set_g(scalar);
-        combine->set_b(scalar);
-        alpha->set_value(scalar);
-      }
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == combine2_color4cf_id) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->name = node.name + ".input";
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto input = node.color3_inputs.find("in1"); input != node.color3_inputs.end()) {
-        separate->set_color(input->second);
-      }
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto input = node.color3_inputs.find("in1"); input != node.color3_inputs.end()) {
-        combine->set_r(input->second.x);
-        combine->set_g(input->second.y);
-        combine->set_b(input->second.z);
-      }
-      ValueNode *alpha = graph->create_node<ValueNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_value(node.inputs.contains("in2") ? node.inputs.at("in2") : 0.0f);
-      lowered_nodes.emplace(separate->name, separate);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (node.nodedef == combine4_color4_id) {
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto input = node.inputs.find("in1"); input != node.inputs.end()) {
-        combine->set_r(input->second);
-      }
-      if (const auto input = node.inputs.find("in2"); input != node.inputs.end()) {
-        combine->set_g(input->second);
-      }
-      if (const auto input = node.inputs.find("in3"); input != node.inputs.end()) {
-        combine->set_b(input->second);
-      }
-      ValueNode *alpha = graph->create_node<ValueNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_value(node.inputs.contains("in4") ? node.inputs.at("in4") : 0.0f);
-      lowered_nodes.emplace(alpha->name, alpha);
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
-    if (is_contrast_color4(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      SeparateColorNode *input = graph->create_node<SeparateColorNode>();
-      input->name = node.name + ".input";
-      input->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      SeparateColorNode *pivot = scalar_parameters ? nullptr :
-                                                     graph->create_node<SeparateColorNode>();
-      if (pivot) {
-        pivot->name = node.name + ".pivot";
-        pivot->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      }
-      SeparateColorNode *amount = scalar_parameters ? nullptr :
-                                                      graph->create_node<SeparateColorNode>();
-      if (amount) {
-        amount->name = node.name + ".amount";
-        amount->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      }
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(input->name, input);
-      if (pivot) {
-        lowered_nodes.emplace(pivot->name, pivot);
-      }
-      if (amount) {
-        lowered_nodes.emplace(amount->name, amount);
-      }
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        const bool alpha = channel[0] == 'A';
-        const float literal_in = node.float4_inputs.contains("in") ?
-                                     color4_channel_value(node.float4_inputs.at("in"), channel) :
-                                     0.0f;
-        const float literal_pivot = scalar_parameters ?
-                                        node.inputs.at("pivot") :
-                                        color4_channel_value(node.float4_inputs.at("pivot"),
-                                                             channel);
-        const float literal_amount = scalar_parameters ?
-                                         node.inputs.at("amount") :
-                                         color4_channel_value(node.float4_inputs.at("amount"),
-                                                              channel);
-        MathNode *subtract = graph->create_node<MathNode>();
-        subtract->name = node.name + "." + channel + ".subtract";
-        subtract->set_math_type(NODE_MATH_SUBTRACT);
-        subtract->set_value1(literal_in);
-        subtract->set_value2(literal_pivot);
-        MathNode *multiply = graph->create_node<MathNode>();
-        multiply->name = node.name + "." + channel + ".multiply";
-        multiply->set_math_type(NODE_MATH_MULTIPLY);
-        multiply->set_value2(literal_amount);
-        MathNode *add = graph->create_node<MathNode>();
-        add->name = node.name + (alpha ? ".Alpha" : "." + string(channel));
-        add->set_math_type(NODE_MATH_ADD);
-        add->set_value2(literal_pivot);
-        lowered_nodes.emplace(subtract->name, subtract);
-        lowered_nodes.emplace(multiply->name, multiply);
-        lowered_nodes.emplace(add->name, add);
-      }
-      lowered = combine;
-      lowered->name = node.name;
-      lowered_nodes.emplace(node.name, lowered);
-      continue;
-    }
 
 
     if (node.nodedef == dot_surfaceshader_id) {
@@ -15408,186 +14549,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(node.name, lowered);
       continue;
     }
-    if (is_color4_alpha_composite(node.nodedef)) {
-      SeparateColorNode *foreground = graph->create_node<SeparateColorNode>();
-      foreground->name = node.name + ".foreground";
-      foreground->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      SeparateColorNode *background = graph->create_node<SeparateColorNode>();
-      background->name = node.name + ".background";
-      background->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(foreground->name, foreground);
-      lowered_nodes.emplace(background->name, background);
-      const auto channel_value = [](const float4 &value, const char *channel) {
-        return channel[0] == 'R' ? value.x :
-               channel[0] == 'G' ? value.y :
-               channel[0] == 'B' ? value.z :
-                                   value.w;
-      };
-      const float4 foreground_value = node.float4_inputs.contains("fg") ?
-                                          node.float4_inputs.at("fg") :
-                                          zero_float4();
-      const float4 background_value = node.float4_inputs.contains("bg") ?
-                                          node.float4_inputs.at("bg") :
-                                          zero_float4();
-      const float mix_value = node.inputs.contains("mix") ? node.inputs.at("mix") : 1.0f;
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        const string prefix = node.name + "." + channel + ".";
-        const float fg = channel_value(foreground_value, channel);
-        const float bg = channel_value(background_value, channel);
-        const float fg_alpha = foreground_value.w;
-        const float bg_alpha = background_value.w;
-        const auto create_math = [&](const char *suffix, const NodeMathType type) {
-          MathNode *math = graph->create_node<MathNode>();
-          math->name = prefix + suffix;
-          math->set_math_type(type);
-          lowered_nodes.emplace(math->name, math);
-          return math;
-        };
-        if (node.nodedef == disjointover_color4_id) {
-          MathNode *summed_alpha = create_math("summed_alpha", NODE_MATH_ADD);
-          summed_alpha->set_value1(fg_alpha);
-          summed_alpha->set_value2(bg_alpha);
-          if (channel[0] == 'A') {
-            MathNode *composited_alpha = create_math("composited_alpha", NODE_MATH_MINIMUM);
-            composited_alpha->set_value2(1.0f);
-            MathNode *mixed_composite = create_math("mixed_composite", NODE_MATH_MULTIPLY);
-            mixed_composite->set_value2(mix_value);
-            MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
-            one_minus_mix->set_value1(1.0f);
-            one_minus_mix->set_value2(mix_value);
-            MathNode *background_term = create_math("background_term", NODE_MATH_MULTIPLY);
-            background_term->set_value1(bg);
-            MathNode *result = create_math("result", NODE_MATH_ADD);
-            (void)mixed_composite;
-            (void)background_term;
-            lowered_nodes.emplace(node.name + ".Alpha", result);
-          }
-          else {
-            MathNode *sum_color = create_math("sum_color", NODE_MATH_ADD);
-            sum_color->set_value1(fg);
-            sum_color->set_value2(bg);
-            MathNode *over_limit = create_math("over_limit", NODE_MATH_GREATER_THAN);
-            over_limit->set_value2(1.0f);
-            MathNode *one_minus_over = create_math("one_minus_over", NODE_MATH_SUBTRACT);
-            one_minus_over->set_value1(1.0f);
-            MathNode *base_term = create_math("base_term", NODE_MATH_MULTIPLY);
-            MathNode *bg_abs = create_math("bg_alpha_abs", NODE_MATH_ABSOLUTE);
-            bg_abs->set_value1(bg_alpha);
-            MathNode *bg_zero = create_math("bg_alpha_zero", NODE_MATH_LESS_THAN);
-            bg_zero->set_value2(1.0e-8f);
-            MathNode *safe_denominator = create_math("safe_denominator", NODE_MATH_ADD);
-            safe_denominator->set_value1(bg_alpha);
-            MathNode *one_minus_fg_alpha = create_math("one_minus_fg_alpha", NODE_MATH_SUBTRACT);
-            one_minus_fg_alpha->set_value1(1.0f);
-            one_minus_fg_alpha->set_value2(fg_alpha);
-            MathNode *scale = create_math("scale", NODE_MATH_DIVIDE);
-            MathNode *scaled_background = create_math("scaled_background", NODE_MATH_MULTIPLY);
-            scaled_background->set_value1(bg);
-            MathNode *scaled_composite = create_math("scaled_composite", NODE_MATH_ADD);
-            scaled_composite->set_value1(fg);
-            MathNode *inverse_bg_zero = create_math("inverse_bg_zero", NODE_MATH_SUBTRACT);
-            inverse_bg_zero->set_value1(1.0f);
-            MathNode *safe_scaled = create_math("safe_scaled", NODE_MATH_MULTIPLY);
-            MathNode *over_term = create_math("over_term", NODE_MATH_MULTIPLY);
-            MathNode *composited = create_math("composited", NODE_MATH_ADD);
-            MathNode *mixed_composite = create_math("mixed_composite", NODE_MATH_MULTIPLY);
-            mixed_composite->set_value2(mix_value);
-            MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
-            one_minus_mix->set_value1(1.0f);
-            one_minus_mix->set_value2(mix_value);
-            MathNode *background_term = create_math("background_term", NODE_MATH_MULTIPLY);
-            background_term->set_value1(bg);
-            create_math("result", NODE_MATH_ADD);
-            (void)base_term;
-            (void)scale;
-            (void)scaled_composite;
-            (void)safe_scaled;
-            (void)over_term;
-            (void)composited;
-            (void)background_term;
-          }
-        }
-        else if (node.nodedef == in_color4_id || node.nodedef == mask_color4_id) {
-          const bool mask = node.nodedef == mask_color4_id;
-          MathNode *alpha_gate = create_math(mask ? "fg_alpha_mix" : "bg_alpha_mix",
-                                             NODE_MATH_MULTIPLY);
-          alpha_gate->set_value1(mask ? fg_alpha : bg_alpha);
-          alpha_gate->set_value2(mix_value);
-          MathNode *gated = create_math("gated", NODE_MATH_MULTIPLY);
-          gated->set_value1(mask ? bg : fg);
-          MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
-          one_minus_mix->set_value1(1.0f);
-          one_minus_mix->set_value2(mix_value);
-          MathNode *background_term = create_math("background_term", NODE_MATH_MULTIPLY);
-          background_term->set_value1(bg);
-          MathNode *result = create_math("result", NODE_MATH_ADD);
-          (void)gated;
-          (void)background_term;
-          if (channel[0] == 'A') {
-            lowered_nodes.emplace(node.name + ".Alpha", result);
-          }
-        }
-        else if (node.nodedef == matte_color4_id || node.nodedef == over_color4_id) {
-          const bool matte = node.nodedef == matte_color4_id;
-          MathNode *one_minus_fg_alpha = create_math("one_minus_fg_alpha", NODE_MATH_SUBTRACT);
-          one_minus_fg_alpha->set_value1(1.0f);
-          one_minus_fg_alpha->set_value2(fg_alpha);
-          MathNode *foreground_term = matte ? create_math("foreground_term", NODE_MATH_MULTIPLY) :
-                                              nullptr;
-          if (foreground_term) {
-            foreground_term->set_value1(fg);
-            foreground_term->set_value2(channel[0] == 'A' ? 1.0f : fg_alpha);
-          }
-          MathNode *background_alpha_term = create_math("background_alpha_term",
-                                                        NODE_MATH_MULTIPLY);
-          background_alpha_term->set_value1(bg);
-          MathNode *composited = create_math("composited", NODE_MATH_ADD);
-          if (!matte) {
-            composited->set_value1(fg);
-          }
-          MathNode *mixed_composite = create_math("mixed_composite", NODE_MATH_MULTIPLY);
-          mixed_composite->set_value2(mix_value);
-          MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
-          one_minus_mix->set_value1(1.0f);
-          one_minus_mix->set_value2(mix_value);
-          MathNode *background_term = create_math("background_term", NODE_MATH_MULTIPLY);
-          background_term->set_value1(bg);
-          MathNode *result = create_math("result", NODE_MATH_ADD);
-          (void)background_alpha_term;
-          (void)mixed_composite;
-          (void)background_term;
-          if (channel[0] == 'A') {
-            lowered_nodes.emplace(node.name + ".Alpha", result);
-          }
-        }
-        else {
-          MathNode *one_minus_bg_alpha = create_math("one_minus_bg_alpha", NODE_MATH_SUBTRACT);
-          one_minus_bg_alpha->set_value1(1.0f);
-          one_minus_bg_alpha->set_value2(bg_alpha);
-          MathNode *foreground_alpha_term = create_math("foreground_alpha_term",
-                                                        NODE_MATH_MULTIPLY);
-          foreground_alpha_term->set_value1(fg);
-          MathNode *mixed_foreground = create_math("mixed_foreground", NODE_MATH_MULTIPLY);
-          mixed_foreground->set_value2(mix_value);
-          MathNode *one_minus_mix = create_math("one_minus_mix", NODE_MATH_SUBTRACT);
-          one_minus_mix->set_value1(1.0f);
-          one_minus_mix->set_value2(mix_value);
-          MathNode *background_term = create_math("background_term", NODE_MATH_MULTIPLY);
-          background_term->set_value1(bg);
-          MathNode *result = create_math("result", NODE_MATH_ADD);
-          (void)foreground_alpha_term;
-          (void)mixed_foreground;
-          (void)background_term;
-          if (channel[0] == 'A') {
-            lowered_nodes.emplace(node.name + ".Alpha", result);
-          }
-        }
-      }
-      lowered = combine;
-    }
-    else if (is_exact_scalar_burn_dodge(node.nodedef)) {
+    if (is_exact_scalar_burn_dodge(node.nodedef)) {
       const bool burn = node.nodedef == burn_float_id;
       const auto create_math = [&](const char *suffix, const NodeMathType type) {
         MathNode *math = graph->create_node<MathNode>();
@@ -16320,26 +15282,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(separate->name, separate);
       lowered = combine;
     }
-    else if (node.nodedef == convert_color3_color4_id) {
-      const float3 color = node.color3_inputs.contains("in") ? node.color3_inputs.at("in") :
-                                                               zero_float3();
-      ValueNode *alpha = graph->create_node<ValueNode>();
-      alpha->name = node.name + ".Alpha";
-      alpha->set_value(1.0f);
-      lowered_nodes.emplace(alpha->name, alpha);
-      if (node.color3_inputs.contains("in")) {
-        CombineColorNode *combine = graph->create_node<CombineColorNode>();
-        combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-        combine->set_r(color.x);
-        combine->set_g(color.y);
-        combine->set_b(color.z);
-        lowered = combine;
-      }
-      else {
-        lowered = lowered_nodes.at(node.links.at("in").source_node);
-        preserve_lowered_name = true;
-      }
-    }
     else if (node.nodedef == convert_float_vector3_id ||
              node.nodedef == convert_float_vector2_id ||
              node.nodedef == convert_boolean_vector3_id ||
@@ -16381,77 +15323,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       lowered_nodes.emplace(separate->name, separate);
       lowered = combine;
     }
-    else if (is_color4_operation(node.nodedef)) {
-      NodeMathType math_type = NODE_MATH_ADD;
-      if (!color4_unary_math_type(node.nodedef, &math_type)) {
-        color4_binary_math_type(node.nodedef, &math_type);
-      }
-      const bool scalar_invert = node.nodedef == invert_color4fa_id;
-      const bool invert = is_color4_invert(node.nodedef);
-      const bool safepower = is_safepower_color4(node.nodedef);
-      const bool unary = color4_unary_math_type(node.nodedef, nullptr);
-      const bool scalar_second = color4_binary_uses_scalar_second(node.nodedef);
-      const bool clamp = node.nodedef == clamp_color4_id || node.nodedef == clamp_color4fa_id;
-      SeparateColorNode *first = graph->create_node<SeparateColorNode>();
-      first->name = node.name + ((unary || scalar_invert || clamp) ?
-                                     ".input" :
-                                     (invert ? ".amount" : ".first"));
-      first->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      SeparateColorNode *second = nullptr;
-      if (!unary && !scalar_second && !clamp) {
-        second = graph->create_node<SeparateColorNode>();
-        second->name = node.name + (invert ? ".input" : ".second");
-        second->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      }
-      CombineColorNode *combine = graph->create_node<CombineColorNode>();
-      combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      lowered_nodes.emplace(first->name, first);
-      if (second) {
-        lowered_nodes.emplace(second->name, second);
-      }
-      if (node.nodedef == clamp_color4_id) {
-        for (const char *bound : {"low", "high"}) {
-          if (node.links.contains(bound)) {
-            SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-            separate->name = node.name + "." + bound;
-            separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-            lowered_nodes.emplace(separate->name, separate);
-          }
-        }
-      }
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        if (clamp) {
-          MathNode *minimum = graph->create_node<MathNode>();
-          minimum->name = node.name + "." + channel + ".minimum";
-          minimum->set_math_type(NODE_MATH_MINIMUM);
-          MathNode *maximum = graph->create_node<MathNode>();
-          maximum->name = node.name + "." + channel + ".maximum";
-          maximum->set_math_type(NODE_MATH_MAXIMUM);
-          lowered_nodes.emplace(minimum->name, minimum);
-          lowered_nodes.emplace(maximum->name, maximum);
-        }
-        else if (safepower) {
-          const std::pair<const char *, NodeMathType> stages[] = {
-              {"abs", NODE_MATH_ABSOLUTE},
-              {"sign", NODE_MATH_SIGN},
-              {"power", NODE_MATH_POWER},
-              {"multiply", NODE_MATH_MULTIPLY}};
-          for (const auto &[suffix, type] : stages) {
-            MathNode *math = graph->create_node<MathNode>();
-            math->name = node.name + "." + channel + "." + suffix;
-            math->set_math_type(type);
-            lowered_nodes.emplace(math->name, math);
-          }
-        }
-        else {
-          MathNode *math = graph->create_node<MathNode>();
-          math->name = node.name + "." + channel;
-          math->set_math_type(invert ? NODE_MATH_SUBTRACT : math_type);
-          lowered_nodes.emplace(math->name, math);
-        }
-      }
-      lowered = combine;
-    }
     else if (node.nodedef == combine3_color3_id) {
       CombineColorNode *combine = graph->create_node<CombineColorNode>();
       combine->set_color_type(NODE_COMBSEP_COLOR_RGB);
@@ -16474,18 +15345,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
       if (const auto input = node.color3_inputs.find("in"); input != node.color3_inputs.end()) {
         separate->set_color(input->second);
-      }
-      lowered = separate;
-    }
-    else if (node.nodedef == separate4_color4_id) {
-      SeparateColorNode *separate = graph->create_node<SeparateColorNode>();
-      separate->set_color_type(NODE_COMBSEP_COLOR_RGB);
-      if (const auto input = node.float4_inputs.find("in"); input != node.float4_inputs.end()) {
-        separate->set_color(make_float3(input->second.x, input->second.y, input->second.z));
-        ValueNode *alpha = graph->create_node<ValueNode>();
-        alpha->name = node.name + ".Alpha";
-        alpha->set_value(input->second.w);
-        lowered_nodes.emplace(alpha->name, alpha);
       }
       lowered = separate;
     }
@@ -16857,9 +15716,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
                                          clamp_result);
       }
       lowered = combine;
-    }
-    else if (is_linear_range_color4(node.nodedef) && linear_range4_has_runtime_operands(node)) {
-      lowered = add_runtime_range_color4_lowering_nodes(node, graph, lowered_nodes);
     }
     else if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
       const bool color4 = is_linear_range_color4(node.nodedef);
@@ -17637,21 +16493,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
             separate->set_color(make_float3(input->second.x, input->second.y, input->second.z));
           }
           lowered = separate;
-        }
-      }
-      else if (node.nodedef == convert_color4_color3_id) {
-        if (const auto input = node.links.find("in"); input != node.links.end()) {
-          lowered = lowered_nodes.at(input->second.source_node);
-          preserve_lowered_name = true;
-        }
-        else {
-          const float4 value = node.float4_inputs.at("in");
-          CombineColorNode *color = graph->create_node<CombineColorNode>();
-          color->set_color_type(NODE_COMBSEP_COLOR_RGB);
-          color->set_r(value.x);
-          color->set_g(value.y);
-          color->set_b(value.z);
-          lowered = color;
         }
       }
       else if (node.nodedef == normalmap_float_id || node.nodedef == normalmap_vector2_id) {
@@ -20486,245 +19327,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (is_color4_alpha_composite(node.nodedef)) {
-      ShaderNode *foreground = lowered_nodes.at(node.name + ".foreground");
-      ShaderNode *background = lowered_nodes.at(node.name + ".background");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      const auto fg_link = node.links.find("fg");
-      const auto bg_link = node.links.find("bg");
-      const auto mix_link = node.links.find("mix");
-      if (fg_link != node.links.end()) {
-        graph->connect(lowered_output(fg_link->second, nodes_by_name, lowered_nodes),
-                       foreground->input("Color"));
-      }
-      if (bg_link != node.links.end()) {
-        graph->connect(lowered_output(bg_link->second, nodes_by_name, lowered_nodes),
-                       background->input("Color"));
-      }
-      const auto alpha_output = [&](const auto link) -> ShaderOutput * {
-        return link == node.links.end() ?
-                   nullptr :
-                   lowered_color4_alpha_output(link->second, nodes_by_name, lowered_nodes);
-      };
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        const string prefix = node.name + "." + channel + ".";
-        ShaderOutput *fg = channel[0] == 'A' ?
-                               alpha_output(fg_link) :
-                               (fg_link == node.links.end() ? nullptr :
-                                                              foreground->output(channel));
-        ShaderOutput *bg = channel[0] == 'A' ?
-                               alpha_output(bg_link) :
-                               (bg_link == node.links.end() ? nullptr :
-                                                              background->output(channel));
-        if (node.nodedef == disjointover_color4_id) {
-          ShaderNode *summed_alpha = lowered_nodes.at(prefix + "summed_alpha");
-          if (fg_link != node.links.end()) {
-            graph->connect(alpha_output(fg_link), summed_alpha->input("Value1"));
-          }
-          if (bg_link != node.links.end()) {
-            graph->connect(alpha_output(bg_link), summed_alpha->input("Value2"));
-          }
-          if (channel[0] == 'A') {
-            ShaderNode *composited_alpha = lowered_nodes.at(prefix + "composited_alpha");
-            ShaderNode *mixed_composite = lowered_nodes.at(prefix + "mixed_composite");
-            ShaderNode *one_minus_mix = lowered_nodes.at(prefix + "one_minus_mix");
-            ShaderNode *background_term = lowered_nodes.at(prefix + "background_term");
-            ShaderNode *result = lowered_nodes.at(prefix + "result");
-            graph->connect(summed_alpha->output("Value"), composited_alpha->input("Value1"));
-            if (mix_link != node.links.end()) {
-              ShaderOutput *mix = lowered_output(mix_link->second, nodes_by_name, lowered_nodes);
-              graph->connect(mix, mixed_composite->input("Value2"));
-              graph->connect(mix, one_minus_mix->input("Value2"));
-            }
-            graph->connect(composited_alpha->output("Value"), mixed_composite->input("Value1"));
-            if (bg) {
-              graph->connect(bg, background_term->input("Value1"));
-            }
-            graph->connect(one_minus_mix->output("Value"), background_term->input("Value2"));
-            graph->connect(mixed_composite->output("Value"), result->input("Value1"));
-            graph->connect(background_term->output("Value"), result->input("Value2"));
-          }
-          else {
-            ShaderNode *sum_color = lowered_nodes.at(prefix + "sum_color");
-            ShaderNode *over_limit = lowered_nodes.at(prefix + "over_limit");
-            ShaderNode *one_minus_over = lowered_nodes.at(prefix + "one_minus_over");
-            ShaderNode *base_term = lowered_nodes.at(prefix + "base_term");
-            ShaderNode *bg_abs = lowered_nodes.at(prefix + "bg_alpha_abs");
-            ShaderNode *bg_zero = lowered_nodes.at(prefix + "bg_alpha_zero");
-            ShaderNode *safe_denominator = lowered_nodes.at(prefix + "safe_denominator");
-            ShaderNode *one_minus_fg_alpha = lowered_nodes.at(prefix + "one_minus_fg_alpha");
-            ShaderNode *scale = lowered_nodes.at(prefix + "scale");
-            ShaderNode *scaled_background = lowered_nodes.at(prefix + "scaled_background");
-            ShaderNode *scaled_composite = lowered_nodes.at(prefix + "scaled_composite");
-            ShaderNode *inverse_bg_zero = lowered_nodes.at(prefix + "inverse_bg_zero");
-            ShaderNode *safe_scaled = lowered_nodes.at(prefix + "safe_scaled");
-            ShaderNode *over_term = lowered_nodes.at(prefix + "over_term");
-            ShaderNode *composited = lowered_nodes.at(prefix + "composited");
-            ShaderNode *mixed_composite = lowered_nodes.at(prefix + "mixed_composite");
-            ShaderNode *one_minus_mix = lowered_nodes.at(prefix + "one_minus_mix");
-            ShaderNode *background_term = lowered_nodes.at(prefix + "background_term");
-            ShaderNode *result = lowered_nodes.at(prefix + "result");
-            if (fg) {
-              graph->connect(fg, sum_color->input("Value1"));
-              graph->connect(fg, scaled_composite->input("Value1"));
-            }
-            if (bg) {
-              graph->connect(bg, sum_color->input("Value2"));
-              graph->connect(bg, scaled_background->input("Value1"));
-              graph->connect(bg, background_term->input("Value1"));
-            }
-            if (bg_link != node.links.end()) {
-              ShaderOutput *bg_alpha = alpha_output(bg_link);
-              graph->connect(bg_alpha, bg_abs->input("Value1"));
-              graph->connect(bg_alpha, safe_denominator->input("Value1"));
-            }
-            if (fg_link != node.links.end()) {
-              graph->connect(alpha_output(fg_link), one_minus_fg_alpha->input("Value2"));
-            }
-            graph->connect(summed_alpha->output("Value"), over_limit->input("Value1"));
-            graph->connect(over_limit->output("Value"), one_minus_over->input("Value2"));
-            graph->connect(sum_color->output("Value"), base_term->input("Value1"));
-            graph->connect(one_minus_over->output("Value"), base_term->input("Value2"));
-            graph->connect(bg_abs->output("Value"), bg_zero->input("Value1"));
-            graph->connect(bg_zero->output("Value"), safe_denominator->input("Value2"));
-            graph->connect(one_minus_fg_alpha->output("Value"), scale->input("Value1"));
-            graph->connect(safe_denominator->output("Value"), scale->input("Value2"));
-            graph->connect(scale->output("Value"), scaled_background->input("Value2"));
-            graph->connect(scaled_background->output("Value"), scaled_composite->input("Value2"));
-            graph->connect(bg_zero->output("Value"), inverse_bg_zero->input("Value2"));
-            graph->connect(scaled_composite->output("Value"), safe_scaled->input("Value1"));
-            graph->connect(inverse_bg_zero->output("Value"), safe_scaled->input("Value2"));
-            graph->connect(safe_scaled->output("Value"), over_term->input("Value1"));
-            graph->connect(over_limit->output("Value"), over_term->input("Value2"));
-            graph->connect(base_term->output("Value"), composited->input("Value1"));
-            graph->connect(over_term->output("Value"), composited->input("Value2"));
-            if (mix_link != node.links.end()) {
-              ShaderOutput *mix = lowered_output(mix_link->second, nodes_by_name, lowered_nodes);
-              graph->connect(mix, mixed_composite->input("Value2"));
-              graph->connect(mix, one_minus_mix->input("Value2"));
-            }
-            graph->connect(composited->output("Value"), mixed_composite->input("Value1"));
-            graph->connect(one_minus_mix->output("Value"), background_term->input("Value2"));
-            graph->connect(mixed_composite->output("Value"), result->input("Value1"));
-            graph->connect(background_term->output("Value"), result->input("Value2"));
-            graph->connect(result->output("Value"), combine->input(channel));
-          }
-        }
-        else if (node.nodedef == in_color4_id || node.nodedef == mask_color4_id) {
-          const bool mask = node.nodedef == mask_color4_id;
-          ShaderNode *alpha_gate = lowered_nodes.at(prefix +
-                                                    (mask ? "fg_alpha_mix" : "bg_alpha_mix"));
-          ShaderNode *gated = lowered_nodes.at(prefix + "gated");
-          ShaderNode *one_minus_mix = lowered_nodes.at(prefix + "one_minus_mix");
-          ShaderNode *background_term = lowered_nodes.at(prefix + "background_term");
-          ShaderNode *result = lowered_nodes.at(prefix + "result");
-          if (mask ? fg_link != node.links.end() : bg_link != node.links.end()) {
-            graph->connect(mask ? alpha_output(fg_link) : alpha_output(bg_link),
-                           alpha_gate->input("Value1"));
-          }
-          if (mix_link != node.links.end()) {
-            ShaderOutput *mix = lowered_output(mix_link->second, nodes_by_name, lowered_nodes);
-            graph->connect(mix, alpha_gate->input("Value2"));
-            graph->connect(mix, one_minus_mix->input("Value2"));
-          }
-          if (!mask && fg) {
-            graph->connect(fg, gated->input("Value1"));
-          }
-          if (bg) {
-            if (mask) {
-              graph->connect(bg, gated->input("Value1"));
-            }
-            graph->connect(bg, background_term->input("Value1"));
-          }
-          graph->connect(alpha_gate->output("Value"), gated->input("Value2"));
-          graph->connect(one_minus_mix->output("Value"), background_term->input("Value2"));
-          graph->connect(gated->output("Value"), result->input("Value1"));
-          graph->connect(background_term->output("Value"), result->input("Value2"));
-          if (channel[0] != 'A') {
-            graph->connect(result->output("Value"), combine->input(channel));
-          }
-        }
-        else if (node.nodedef == matte_color4_id || node.nodedef == over_color4_id) {
-          const bool matte = node.nodedef == matte_color4_id;
-          ShaderNode *one_minus_fg_alpha = lowered_nodes.at(prefix + "one_minus_fg_alpha");
-          ShaderNode *foreground_term = matte ? lowered_nodes.at(prefix + "foreground_term") :
-                                                nullptr;
-          ShaderNode *background_alpha_term = lowered_nodes.at(prefix + "background_alpha_term");
-          ShaderNode *composited = lowered_nodes.at(prefix + "composited");
-          ShaderNode *mixed_composite = lowered_nodes.at(prefix + "mixed_composite");
-          ShaderNode *one_minus_mix = lowered_nodes.at(prefix + "one_minus_mix");
-          ShaderNode *background_term = lowered_nodes.at(prefix + "background_term");
-          ShaderNode *result = lowered_nodes.at(prefix + "result");
-          if (fg_link != node.links.end()) {
-            graph->connect(alpha_output(fg_link), one_minus_fg_alpha->input("Value2"));
-          }
-          if (matte && fg) {
-            graph->connect(fg, foreground_term->input("Value1"));
-            if (channel[0] != 'A') {
-              graph->connect(alpha_output(fg_link), foreground_term->input("Value2"));
-            }
-          }
-          if (bg) {
-            graph->connect(bg, background_alpha_term->input("Value1"));
-            graph->connect(bg, background_term->input("Value1"));
-          }
-          graph->connect(one_minus_fg_alpha->output("Value"),
-                         background_alpha_term->input("Value2"));
-          if (matte) {
-            graph->connect(foreground_term->output("Value"), composited->input("Value1"));
-          }
-          else if (fg) {
-            graph->connect(fg, composited->input("Value1"));
-          }
-          graph->connect(background_alpha_term->output("Value"), composited->input("Value2"));
-          if (mix_link != node.links.end()) {
-            ShaderOutput *mix = lowered_output(mix_link->second, nodes_by_name, lowered_nodes);
-            graph->connect(mix, mixed_composite->input("Value2"));
-            graph->connect(mix, one_minus_mix->input("Value2"));
-          }
-          graph->connect(composited->output("Value"), mixed_composite->input("Value1"));
-          graph->connect(one_minus_mix->output("Value"), background_term->input("Value2"));
-          graph->connect(mixed_composite->output("Value"), result->input("Value1"));
-          graph->connect(background_term->output("Value"), result->input("Value2"));
-          if (channel[0] != 'A') {
-            graph->connect(result->output("Value"), combine->input(channel));
-          }
-        }
-        else {
-          ShaderNode *one_minus_bg_alpha = lowered_nodes.at(prefix + "one_minus_bg_alpha");
-          ShaderNode *foreground_alpha_term = lowered_nodes.at(prefix + "foreground_alpha_term");
-          ShaderNode *mixed_foreground = lowered_nodes.at(prefix + "mixed_foreground");
-          ShaderNode *one_minus_mix = lowered_nodes.at(prefix + "one_minus_mix");
-          ShaderNode *background_term = lowered_nodes.at(prefix + "background_term");
-          ShaderNode *result = lowered_nodes.at(prefix + "result");
-          if (bg_link != node.links.end()) {
-            graph->connect(alpha_output(bg_link), one_minus_bg_alpha->input("Value2"));
-          }
-          if (fg) {
-            graph->connect(fg, foreground_alpha_term->input("Value1"));
-          }
-          graph->connect(one_minus_bg_alpha->output("Value"),
-                         foreground_alpha_term->input("Value2"));
-          if (mix_link != node.links.end()) {
-            ShaderOutput *mix = lowered_output(mix_link->second, nodes_by_name, lowered_nodes);
-            graph->connect(mix, mixed_foreground->input("Value2"));
-            graph->connect(mix, one_minus_mix->input("Value2"));
-          }
-          graph->connect(foreground_alpha_term->output("Value"),
-                         mixed_foreground->input("Value1"));
-          if (bg) {
-            graph->connect(bg, background_term->input("Value1"));
-          }
-          graph->connect(one_minus_mix->output("Value"), background_term->input("Value2"));
-          graph->connect(mixed_foreground->output("Value"), result->input("Value1"));
-          graph->connect(background_term->output("Value"), result->input("Value2"));
-          if (channel[0] != 'A') {
-            graph->connect(result->output("Value"), combine->input(channel));
-          }
-        }
-      }
-      continue;
-    }
     if (scalar_blend_type(node.nodedef, nullptr) || color_blend_type(node.nodedef, nullptr) ||
         color4_blend_type(node.nodedef, nullptr))
     {
@@ -21659,10 +20261,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
 
-    if (is_linear_range_color4(node.nodedef) && linear_range4_has_runtime_operands(node)) {
-      connect_runtime_range_color4(node, graph, nodes_by_name, lowered_nodes);
-      continue;
-    }
     if (is_linear_range_color4(node.nodedef) || is_linear_range_vector4(node.nodedef)) {
       const bool color4 = is_linear_range_color4(node.nodedef);
       ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
@@ -22087,32 +20685,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
         graph->connect(lowered_output(fps->second, nodes_by_name, lowered_nodes),
                        lowered_nodes.at(node.name)->input("Value2"));
       }
-      continue;
-    }
-    if (node.nodedef == combine2_color4cf_id) {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto input = node.links.find("in1"); input != node.links.end()) {
-        graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-      }
-      graph->connect(separate->output("Red"), combine->input("Red"));
-      graph->connect(separate->output("Green"), combine->input("Green"));
-      graph->connect(separate->output("Blue"), combine->input("Blue"));
-      continue;
-    }
-    if (node.nodedef == combine4_color4_id) {
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      for (const auto &[input_name, socket_name] :
-           {std::pair{"in1", "Red"}, std::pair{"in2", "Green"}, std::pair{"in3", "Blue"}})
-      {
-        if (const auto input = node.links.find(input_name); input != node.links.end()) {
-          graph->connect(lowered_output(input->second, nodes_by_name, lowered_nodes),
-                         combine->input(socket_name));
-        }
-      }
-      /* A linked alpha is forwarded by lowered_alpha_output(). The literal
-       * .Alpha sidecar is a ValueNode and has no input socket to connect. */
       continue;
     }
     if (node.nodedef == convert_float_vector3_id || node.nodedef == convert_float_vector2_id ||
@@ -22694,354 +21266,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       }
       continue;
     }
-    if (node.nodedef == convert_color4_vector2_id || node.nodedef == convert_color4_vector3_id ||
-        node.nodedef == convert_color4_vector4_id)
-    {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      /* Only the INPUT wire is conditional. separate -> combine is internal to
-       * this lowering and is needed either way; lower() seeded separate's Color
-       * from the literal, so it still has real values to split. */
-      const auto c4_link = node.links.find("in");
-      if (c4_link != node.links.end()) {
-        graph->connect(lowered_output(c4_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Color"));
-      }
-      graph->connect(separate->output("Red"), combine->input("X"));
-      graph->connect(separate->output("Green"), combine->input("Y"));
-      if (node.nodedef != convert_color4_vector2_id) {
-        graph->connect(separate->output("Blue"), combine->input("Z"));
-      }
-      if (node.nodedef == convert_color4_vector4_id) {
-        ShaderNode *w = lowered_nodes.at(node.name + ".W");
-        if (c4_link != node.links.end()) {
-          graph->connect(
-              lowered_color4_alpha_output(c4_link->second, nodes_by_name, lowered_nodes),
-              w->input("Value1"));
-        }
-        else {
-          /* The alpha the W sidecar wants is the literal's own fourth
-           * component; there is no upstream node to resolve. `.W` here is a
-           * MathNode(ADD, value2=0) -- NOT a ValueNode -- so the literal goes
-           * into Value1, which is exactly the socket the link would have fed. */
-          const auto value = node.float4_inputs.find("in");
-          static_cast<MathNode *>(w)->set_value1(
-              value != node.float4_inputs.end() ? value->second.w : 0.0f);
-        }
-      }
-      continue;
-    }
-    if (node.nodedef == convert_vector2_color4_id || node.nodedef == convert_vector3_color4_id) {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Vector"));
-      }
-      graph->connect(separate->output("X"), combine->input("Red"));
-      graph->connect(separate->output("Y"), combine->input("Green"));
-      if (node.nodedef == convert_vector3_color4_id) {
-        graph->connect(separate->output("Z"), combine->input("Blue"));
-      }
-      continue;
-    }
-    if (node.nodedef == convert_vector4_color4_id) {
-      ShaderNode *separate = lowered_nodes.at(node.name + ".separate");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      ShaderNode *alpha = lowered_nodes.at(node.name + ".Alpha");
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       separate->input("Vector"));
-      }
-      graph->connect(separate->output("X"), combine->input("Red"));
-      graph->connect(separate->output("Y"), combine->input("Green"));
-      graph->connect(separate->output("Z"), combine->input("Blue"));
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_vector4_w_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       alpha->input("Value1"));
-      }
-      continue;
-    }
-    if (is_color4_operation(node.nodedef)) {
-      const bool unary = color4_unary_math_type(node.nodedef, nullptr);
-      const bool scalar_invert = node.nodedef == invert_color4fa_id;
-      const bool invert = is_color4_invert(node.nodedef);
-      const bool safepower = is_safepower_color4(node.nodedef);
-      const bool scalar_second = color4_binary_uses_scalar_second(node.nodedef);
-      const bool full_clamp = node.nodedef == clamp_color4_id;
-      const bool scalar_clamp = node.nodedef == clamp_color4fa_id;
-      const bool clamp = full_clamp || scalar_clamp;
-      const char *first_name = (unary || scalar_invert || clamp) ? "in" :
-                                                                   (invert ? "amount" : "in1");
-      const char *second_name = scalar_invert ? "amount" : (invert ? "in" : "in2");
-      ShaderNode *first = lowered_nodes.at(node.name + ((unary || scalar_invert || clamp) ?
-                                                            ".input" :
-                                                            (invert ? ".amount" : ".first")));
-      ShaderNode *second = (unary || scalar_second || clamp) ?
-                               nullptr :
-                               lowered_nodes.at(node.name + (invert ? ".input" : ".second"));
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto link = node.links.find(first_name); link != node.links.end()) {
-        graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                       first->input("Color"));
-      }
-      if (node.nodedef == clamp_color4_id) {
-        for (const char *bound : {"low", "high"}) {
-          if (const auto link = node.links.find(bound); link != node.links.end()) {
-            graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                           lowered_nodes.at(node.name + "." + bound)->input("Color"));
-          }
-        }
-      }
-      if (!unary && !clamp) {
-        if (const auto link = node.links.find(second_name); link != node.links.end() && second) {
-          graph->connect(lowered_output(link->second, nodes_by_name, lowered_nodes),
-                         second->input("Color"));
-        }
-      }
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        const bool alpha = channel[0] == 'A';
-        ShaderOutput *first_output = nullptr;
-        ShaderOutput *second_output = nullptr;
-        if (const auto value = node.float4_inputs.find(first_name);
-            value != node.float4_inputs.end())
-        {
-          if (clamp) {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".minimum"))
-                ->set_value1(color4_channel_value(value->second, channel));
-          }
-          else if (scalar_invert) {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                ->set_value2(color4_channel_value(value->second, channel));
-          }
-          else if (!safepower) {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                ->set_value1(color4_channel_value(value->second, channel));
-          }
-          else {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".abs"))
-                ->set_value1(color4_channel_value(value->second, channel));
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".sign"))
-                ->set_value1(color4_channel_value(value->second, channel));
-          }
-        }
-        else if (const auto link = node.links.find(first_name); link != node.links.end()) {
-          first_output = alpha ? lowered_color4_alpha_output(
-                                     link->second, nodes_by_name, lowered_nodes) :
-                                 first->output(channel);
-        }
-        else if (clamp) {
-          static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".minimum"))
-              ->set_value1(0.0f);
-        }
-        else if (scalar_invert) {
-          static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))->set_value2(0.0f);
-        }
-        else if (!safepower) {
-          static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-              ->set_value1(invert ? 1.0f : 0.0f);
-        }
-        else {
-          static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".abs"))
-              ->set_value1(0.0f);
-          static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".sign"))
-              ->set_value1(0.0f);
-        }
-        if (!unary && !clamp) {
-          if (const auto scalar = node.inputs.find(second_name); scalar != node.inputs.end()) {
-            if (scalar_invert) {
-              static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                  ->set_value1(scalar->second);
-            }
-            else if (safepower) {
-              static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".power"))
-                  ->set_value2(scalar->second);
-            }
-            else {
-              static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                  ->set_value2(scalar->second);
-            }
-          }
-          else if (const auto value = node.float4_inputs.find(second_name);
-                   value != node.float4_inputs.end())
-          {
-            if (!safepower) {
-              static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                  ->set_value2(color4_channel_value(value->second, channel));
-            }
-            else {
-              static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".power"))
-                  ->set_value2(color4_channel_value(value->second, channel));
-            }
-          }
-          else if (const auto link = node.links.find(second_name); link != node.links.end()) {
-            second_output = scalar_second ?
-                                lowered_output(link->second, nodes_by_name, lowered_nodes) :
-                                (alpha ? lowered_color4_alpha_output(
-                                             link->second, nodes_by_name, lowered_nodes) :
-                                         second->output(channel));
-          }
-          else if (safepower) {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel + ".power"))
-                ->set_value2(1.0f);
-          }
-          else if (scalar_invert) {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))->set_value1(1.0f);
-          }
-          else {
-            static_cast<MathNode *>(lowered_nodes.at(node.name + "." + channel))
-                ->set_value2(color4_binary_uses_identity_second(node.nodedef) ? 1.0f : 0.0f);
-          }
-        }
-        if (clamp) {
-          ShaderNode *minimum = lowered_nodes.at(node.name + "." + channel + ".minimum");
-          ShaderNode *maximum = lowered_nodes.at(node.name + "." + channel + ".maximum");
-          if (first_output) {
-            graph->connect(first_output, minimum->input("Value1"));
-          }
-          if (const auto high = node.inputs.find("high"); high != node.inputs.end()) {
-            static_cast<MathNode *>(minimum)->set_value2(high->second);
-          }
-          else if (const auto high_color = node.float4_inputs.find("high");
-                   high_color != node.float4_inputs.end())
-          {
-            static_cast<MathNode *>(minimum)->set_value2(
-                color4_channel_value(high_color->second, channel));
-          }
-          else if (const auto high_link = node.links.find("high"); high_link != node.links.end()) {
-            graph->connect(alpha ? lowered_color4_alpha_output(
-                                       high_link->second, nodes_by_name, lowered_nodes) :
-                                   lowered_nodes.at(node.name + ".high")->output(channel),
-                           minimum->input("Value2"));
-          }
-          else {
-            static_cast<MathNode *>(minimum)->set_value2(1.0f);
-          }
-          graph->connect(minimum->output("Value"), maximum->input("Value1"));
-          if (const auto low = node.inputs.find("low"); low != node.inputs.end()) {
-            static_cast<MathNode *>(maximum)->set_value2(low->second);
-          }
-          else if (const auto low_color = node.float4_inputs.find("low");
-                   low_color != node.float4_inputs.end())
-          {
-            static_cast<MathNode *>(maximum)->set_value2(
-                color4_channel_value(low_color->second, channel));
-          }
-          else if (const auto low_link = node.links.find("low"); low_link != node.links.end()) {
-            graph->connect(alpha ? lowered_color4_alpha_output(
-                                       low_link->second, nodes_by_name, lowered_nodes) :
-                                   lowered_nodes.at(node.name + ".low")->output(channel),
-                           maximum->input("Value2"));
-          }
-          else {
-            static_cast<MathNode *>(maximum)->set_value2(0.0f);
-          }
-          if (alpha) {
-            continue;
-          }
-          graph->connect(maximum->output("Value"), combine->input(channel));
-        }
-        else if (safepower) {
-          ShaderNode *abs = lowered_nodes.at(node.name + "." + channel + ".abs");
-          ShaderNode *sign = lowered_nodes.at(node.name + "." + channel + ".sign");
-          ShaderNode *power = lowered_nodes.at(node.name + "." + channel + ".power");
-          ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-          if (first_output) {
-            graph->connect(first_output, abs->input("Value1"));
-            graph->connect(first_output, sign->input("Value1"));
-          }
-          if (second_output) {
-            graph->connect(second_output, power->input("Value2"));
-          }
-          graph->connect(abs->output("Value"), power->input("Value1"));
-          graph->connect(sign->output("Value"), multiply->input("Value1"));
-          graph->connect(power->output("Value"), multiply->input("Value2"));
-          if (alpha) {
-            continue;
-          }
-          graph->connect(multiply->output("Value"), combine->input(channel));
-        }
-        else {
-          ShaderNode *math = lowered_nodes.at(node.name + "." + channel);
-          if (first_output) {
-            graph->connect(first_output, math->input(scalar_invert ? "Value2" : "Value1"));
-          }
-          if (second_output) {
-            graph->connect(second_output, math->input(scalar_invert ? "Value1" : "Value2"));
-          }
-          if (alpha) {
-            continue;
-          }
-          graph->connect(math->output("Value"), combine->input(channel));
-        }
-      }
-      continue;
-    }
 
-    if (is_contrast_color4(node.nodedef)) {
-      const bool scalar_parameters = contrast_uses_scalar_parameters(node.nodedef);
-      ShaderNode *input = lowered_nodes.at(node.name + ".input");
-      ShaderNode *combine = lowered_nodes.at(node.name);
-      if (const auto source = node.links.find("in"); source != node.links.end()) {
-        graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                       input->input("Color"));
-      }
-      if (!scalar_parameters) {
-        if (const auto source = node.links.find("pivot"); source != node.links.end()) {
-          graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".pivot")->input("Color"));
-        }
-        if (const auto source = node.links.find("amount"); source != node.links.end()) {
-          graph->connect(lowered_output(source->second, nodes_by_name, lowered_nodes),
-                         lowered_nodes.at(node.name + ".amount")->input("Color"));
-        }
-      }
-      for (const char *channel : {"Red", "Green", "Blue", "Alpha"}) {
-        const bool alpha = channel[0] == 'A';
-        ShaderNode *subtract = lowered_nodes.at(node.name + "." + channel + ".subtract");
-        ShaderNode *multiply = lowered_nodes.at(node.name + "." + channel + ".multiply");
-        ShaderNode *add = lowered_nodes.at(node.name + (alpha ? ".Alpha" : "." + string(channel)));
-        ShaderOutput *in_output = nullptr;
-        if (const auto source = node.links.find("in"); source != node.links.end()) {
-          in_output = alpha ? lowered_color4_alpha_output(
-                                  source->second, nodes_by_name, lowered_nodes) :
-                              input->output(channel);
-        }
-        if (in_output) {
-          graph->connect(in_output, subtract->input("Value1"));
-        }
-        if (!scalar_parameters) {
-          if (const auto source = node.links.find("pivot"); source != node.links.end()) {
-            graph->connect(
-                alpha ? lowered_color4_alpha_output(source->second, nodes_by_name, lowered_nodes) :
-                        lowered_nodes.at(node.name + ".pivot")->output(channel),
-                subtract->input("Value2"));
-            graph->connect(
-                alpha ? lowered_color4_alpha_output(source->second, nodes_by_name, lowered_nodes) :
-                        lowered_nodes.at(node.name + ".pivot")->output(channel),
-                add->input("Value2"));
-          }
-          if (const auto source = node.links.find("amount"); source != node.links.end()) {
-            graph->connect(
-                alpha ? lowered_color4_alpha_output(source->second, nodes_by_name, lowered_nodes) :
-                        lowered_nodes.at(node.name + ".amount")->output(channel),
-                multiply->input("Value2"));
-          }
-        }
-        graph->connect(subtract->output("Value"), multiply->input("Value1"));
-        graph->connect(multiply->output("Value"), add->input("Value1"));
-        if (!alpha) {
-          graph->connect(add->output("Value"), combine->input(channel));
-        }
-      }
-      continue;
-    }
 
 
     if (node.nodedef == combine3_color3_id) {
@@ -23102,16 +21327,6 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
       continue;
     }
     if (node.nodedef == separate3_color3_id) {
-      /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
-       * as soon as validate() admits a literal for this input -- a renderer
-       * abort instead of a rejected graph. lower() seeds the literal. */
-      if (const auto _in_link = node.links.find("in"); _in_link != node.links.end()) {
-        graph->connect(lowered_output(_in_link->second, nodes_by_name, lowered_nodes),
-                       lowered_nodes.at(node.name)->input("Color"));
-      }
-      continue;
-    }
-    if (node.nodedef == separate4_color4_id) {
       /* Guarded: an unguarded links.at("in") throws std::out_of_range mid-render
        * as soon as validate() admits a literal for this input -- a renderer
        * abort instead of a rejected graph. lower() seeds the literal. */

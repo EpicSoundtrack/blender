@@ -15,6 +15,10 @@ class NodeDefRegistry;
 
 void register_color_nodedefs(NodeDefRegistry &registry);
 void register_color_transform_nodedefs(NodeDefRegistry &registry);
+void register_color4_nodedefs(NodeDefRegistry &registry);
+void register_color4_adapter_nodedefs(NodeDefRegistry &registry);
+void register_color4_composite_nodedefs(NodeDefRegistry &registry);
+void register_color4_mix_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_nodedefs(NodeDefRegistry &registry);
 void register_conditionals_predicate_nodedefs(NodeDefRegistry &registry);
 void register_geometric_nodedefs(NodeDefRegistry &registry);

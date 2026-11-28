@@ -21,7 +21,8 @@ namespace {
  * family's HSV/luminance/compositing color-operation siblings): the stdlib
  * colorspace-transform conversions to lin_rec709 in color3 and color4, and the
  * contrast linear pivot transforms in float, color3 and vector types. The
- * contrast color4 pair is color4-sidecar family and stays in graph.cpp. */
+ * contrast color4 pair is color4-sidecar family and lowers in
+ * lower_color4.cpp. */
 constexpr const char *g18_rec709_to_lin_rec709_color3_id = "ND_g18_rec709_to_lin_rec709_color3";
 constexpr const char *g18_rec709_to_lin_rec709_color4_id = "ND_g18_rec709_to_lin_rec709_color4";
 constexpr const char *g22_rec709_to_lin_rec709_color3_id = "ND_g22_rec709_to_lin_rec709_color3";
@@ -62,16 +63,17 @@ constexpr const char *contrast_vector3fa_id = "ND_contrast_vector3FA";
 constexpr const char *contrast_vector4_id = "ND_contrast_vector4";
 constexpr const char *contrast_vector4fa_id = "ND_contrast_vector4FA";
 /* Non-family id named only by the verbatim contrast_uses_scalar_parameters
- * copy below; its branches are color4-sidecar family and stay in graph.cpp. */
+ * copy below; its branches are color4-sidecar family and lower in
+ * lower_color4.cpp. */
 constexpr const char *contrast_color4fa_id = "ND_contrast_color4FA";
 /* Non-family id the finite-float-link admission copy below inspects. */
 constexpr const char *constant_float_id = "ND_constant_float";
 
 /* Family-local copies: graph.cpp keeps its own is_contrast_vector3 (the
  * normalmap validate allowed-source list), is_contrast_vector4 (the
- * convert_color4_vector2/3 and extract_vector4 neighbor source checks and the
- * vector4 literal-payload admission list) and contrast_uses_scalar_parameters
- * (the staying sidecar contrast_color4 branches) for nodes of any nodedef. */
+ * convert_vector4_color4 and extract_vector4 neighbor source checks and the
+ * vector4 literal-payload admission list) and is_contrast_color4 (the color4
+ * literal-payload admission list) for nodes of any nodedef. */
 bool is_contrast_float(const string &nodedef)
 {
   return nodedef == contrast_float_id;

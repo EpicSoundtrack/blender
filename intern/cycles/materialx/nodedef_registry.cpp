@@ -39,6 +39,10 @@ const NodeDefRegistry &nodedef_registry()
     /* Explicit per-family registration, one call per family file. */
     register_color_nodedefs(built);
     register_color_transform_nodedefs(built);
+    register_color4_nodedefs(built);
+    register_color4_adapter_nodedefs(built);
+    register_color4_composite_nodedefs(built);
+    register_color4_mix_nodedefs(built);
     register_conditionals_nodedefs(built);
     register_conditionals_predicate_nodedefs(built);
     register_geometric_nodedefs(built);
