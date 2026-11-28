@@ -63,6 +63,7 @@ const NodeDefRegistry &nodedef_registry()
     register_shapes2d_nodedefs(built);
     register_shapes2d_tiled_nodedefs(built);
     register_surface_interop_nodedefs(built);
+    register_surface_models_nodedefs(built);
     register_switch_nodedefs(built);
     register_textures_nodedefs(built);
     register_textures_hextiled_nodedefs(built);
