@@ -84,6 +84,7 @@ if(WITH_USD)
     read_geometric.cpp
     read_gltf_textures.cpp
     read_math.cpp
+    read_math_color.cpp
     read_math_integer.cpp
     read_math_vector.cpp
   read_matrix.cpp

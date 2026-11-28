@@ -24,6 +24,7 @@ void register_conditionals_reader_nodedefs(ReaderRegistry &registry);
 void register_convolution_reader_nodedefs(ReaderRegistry &registry);
 void register_convert_reader_nodedefs(ReaderRegistry &registry);
 void register_math_reader_nodedefs(ReaderRegistry &registry);
+void register_math_color_reader_nodedefs(ReaderRegistry &registry);
 void register_math_integer_reader_nodedefs(ReaderRegistry &registry);
 void register_math_vector_reader_nodedefs(ReaderRegistry &registry);
 void register_matrix_reader_nodedefs(ReaderRegistry &registry);

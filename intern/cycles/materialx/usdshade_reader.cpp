@@ -251,23 +251,13 @@ constexpr const char *separate3_color3_id = "ND_separate3_color3";
 constexpr const char *constant_float_id = "ND_constant_float";
 constexpr const char *constant_color3_id = "ND_constant_color3";
 constexpr const char *multiply_color3_id = "ND_multiply_color3";
-constexpr const char *absval_color3_id = "ND_absval_color3";
-constexpr const char *floor_color3_id = "ND_floor_color3";
-constexpr const char *ceil_color3_id = "ND_ceil_color3";
-constexpr const char *fract_color3_id = "ND_fract_color3";
-constexpr const char *round_color3_id = "ND_round_color3";
-constexpr const char *sign_color3_id = "ND_sign_color3";
-constexpr const char *add_color3_fa_id = "ND_add_color3FA";
-constexpr const char *subtract_color3_fa_id = "ND_subtract_color3FA";
-constexpr const char *multiply_color3_fa_id = "ND_multiply_color3FA";
-constexpr const char *divide_color3_fa_id = "ND_divide_color3FA";
-constexpr const char *min_color3_fa_id = "ND_min_color3FA";
-constexpr const char *max_color3_fa_id = "ND_max_color3FA";
+/* The color3 per-channel math family is reader-registered in
+ * read_math_color.cpp (step 16). This id STAYS because the staying shared
+ * float/color3 operand readers special-case ND_modulo_color3FA's modulus
+ * defaults for prims of any nodedef. */
 constexpr const char *modulo_color3fa_id = "ND_modulo_color3FA";
-constexpr const char *power_color3fa_id = "ND_power_color3FA";
 constexpr const char *clamp_color3_id = "ND_clamp_color3";
 constexpr const char *clamp_color3fa_id = "ND_clamp_color3FA";
-constexpr const char *safepower_color3fa_id = "ND_safepower_color3FA";
 constexpr const char *extract_color3_id = "ND_extract_color3";
 constexpr const char *geompropvalue_float_id = "ND_geompropvalue_float";
 constexpr const char *geompropvalue_vector2_id = "ND_geompropvalue_vector2";
@@ -2395,24 +2385,8 @@ bool logical_boolean_is_unary(const string &nodedef)
 
 
 
-bool is_color_unary_math(const string &nodedef)
-{
-  return nodedef == absval_color3_id || nodedef == floor_color3_id || nodedef == ceil_color3_id ||
-         nodedef == fract_color3_id || nodedef == round_color3_id || nodedef == sign_color3_id;
-}
 
-bool is_color_scalar_math(const string &nodedef)
-{
-  return nodedef == add_color3_fa_id || nodedef == subtract_color3_fa_id ||
-         nodedef == multiply_color3_fa_id || nodedef == divide_color3_fa_id ||
-         nodedef == min_color3_fa_id || nodedef == max_color3_fa_id;
-}
 
-bool is_color_scalar_component_math(const string &nodedef)
-{
-  return nodedef == modulo_color3fa_id || nodedef == power_color3fa_id ||
-         nodedef == safepower_color3fa_id;
-}
 
 bool is_procedural2d_scalar_shape(const string &nodedef)
 {
@@ -4481,104 +4455,6 @@ bool read_color_output(const pxr::UsdShadeInput &input,
 
 
 
-  if (is_color_unary_math(nodedef)) {
-    Node math;
-    /* Literal-or-connected: absval/floor/ceil/fract/round/sign_color3 all
-     * rejected a literal operand before this. Name is assigned AFTER the read,
-     * which can push nodes that unique_node_name must see. */
-    if (!read_color3_operand(source_shader,
-                             nodedef,
-                             "in",
-                             graph,
-                             &math,
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-    {
-      return finish(false);
-    }
-    math.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    math.nodedef = nodedef;
-    math.outputs["out"] = Type::Color3;
-    *result = {math.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(math));
-    return finish(true);
-  }
-
-  if (is_color_scalar_component_math(nodedef)) {
-    std::unordered_set<string> active_float_shaders;
-    std::unordered_map<string, string> emitted_float_shaders;
-    Node math;
-    if (!read_color3_operand(source_shader,
-                             nodedef,
-                             "in1",
-                             graph,
-                             &math,
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message))
-    {
-      return finish(false);
-    }
-    if (!read_float_operand(source_shader,
-                            nodedef,
-                            "in2",
-                            graph,
-                            &math,
-                            &active_float_shaders,
-                            &emitted_float_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-    math.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    math.nodedef = nodedef;
-    math.outputs["out"] = Type::Color3;
-    *result = {math.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(math));
-    return finish(true);
-  }
-
-  if (is_color_scalar_math(nodedef)) {
-    std::unordered_set<string> active_float_shaders;
-    std::unordered_map<string, string> emitted_float_shaders;
-    Node math;
-    if (!read_color3_operand(source_shader,
-                             nodedef,
-                             "in1",
-                             graph,
-                             &math,
-                             active_shaders,
-                             emitted_color4_shaders,
-                             depth + 1,
-                             error_message) ||
-        !read_float_operand(source_shader,
-                            nodedef,
-                            "in2",
-                            graph,
-                            &math,
-                            &active_float_shaders,
-                            &emitted_float_shaders,
-                            emitted_color4_shaders,
-                            depth + 1,
-                            error_message))
-    {
-      return finish(false);
-    }
-    math.name = unique_node_name(
-        *graph, source_shader.GetPrim().GetName().GetString(), shader_path);
-    math.nodedef = nodedef;
-    math.outputs["out"] = Type::Color3;
-    *result = {math.name, "out", Type::Color3};
-    graph->nodes.push_back(std::move(math));
-    return finish(true);
-  }
 
   set_error(error_message,
             string("MaterialX color input requires a supported color3 node, got ") + nodedef);
