@@ -37,6 +37,7 @@ set(SRC
   lower_ramps.cpp
   lower_shapes2d.cpp
   lower_shapes2d_tiled.cpp
+  lower_surface_interop.cpp
   lower_switch.cpp
   lower_textures.cpp
   lower_textures_hextiled.cpp
