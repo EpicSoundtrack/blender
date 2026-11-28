@@ -587,10 +587,11 @@ bool lower_create_noise_or_fractal(const Node &node, const LowerContext &ctx)
   }
   /* MaterialX's VECTOR noise is one vector-valued snoise call; Blender builds
    * each channel by offsetting the position (random_vector3_offset). That is
-   * the measured divergence -- correlation against OVRTX degraded with every
-   * added channel while channel 0 matched at 0.9999.  The family test the
-   * guard used to carry is gone on purpose: fractals need this too, and
-   * every node reaching here is already a noise or fractal. */
+   * the measured divergence -- correlation against the MaterialX reference
+   * renderer degraded with every added channel while channel 0 matched at
+   * 0.9999.  The family test the guard used to carry is gone on purpose:
+   * fractals need this too, and every node reaching here is already a noise
+   * or fractal. */
   /* Every variant, the scalar ones included, evaluates MaterialX's own
    * mx_noise.glsl Perlin (kernel mtlx_perlin_noise_float /
    * mtlx_fractal_noise_float): Blender's snoise wraps the lattice at
