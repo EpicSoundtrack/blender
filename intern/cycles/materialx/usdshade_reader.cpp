@@ -713,7 +713,17 @@ constexpr const char *uniform_edf_id = "ND_uniform_edf";
 /* LAMA (Layered Material) nodedefs from MaterialX's libraries/bxdf/lama directory.
  * This reader lowers the subset whose reference nodegraphs reduce to native
  * pbrlib leaves/combinators already represented in graph.cpp; true vertical
- * layering and generalized/iridescent Fresnel variants remain rejected below. */
+ * layering and generalized/iridescent Fresnel variants remain rejected below.
+ *
+ * The LAMA reader surface STAYS with the closure walker (measured
+ * 2026-11-28): no LAMA id has a branch in any of the ten typed
+ * read_*_output() chains, so there is nothing a ReaderRegistry entry could
+ * replace. All LAMA reader code lives in read_connected_surface_closure()
+ * (the LAMA leaf arm plus the edf/mix/add arms fused with their non-LAMA
+ * closure twins) and in read_usdshade_graph()'s terminal enumerator (the
+ * ND_lama_surface locals and commit path, interleaved with the generic- and
+ * mix-surface terminal admission). It moves as one unit with the closures
+ * family split, which owns decomposing the closure walker. */
 constexpr const char *lama_diffuse_id = "ND_lama_diffuse";
 constexpr const char *lama_translucent_id = "ND_lama_translucent";
 constexpr const char *lama_emission_id = "ND_lama_emission";

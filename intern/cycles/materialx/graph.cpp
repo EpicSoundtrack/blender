@@ -1169,6 +1169,21 @@ constexpr const char *conductor_bsdf_id = "ND_conductor_bsdf";
 constexpr const char *dielectric_bsdf_id = "ND_dielectric_bsdf";
 constexpr const char *chiang_hair_bsdf_id = "ND_chiang_hair_bsdf";
 constexpr const char *generalized_schlick_bsdf_id = "ND_generalized_schlick_bsdf";
+/* The LAMA family STAYS with the closure surface (measured 2026-11-28): every
+ * LAMA validate/create/connect branch in this file is either fused with a
+ * non-LAMA closure id in one shared branch body (oren_nayar/lama_diffuse,
+ * translucent, sheen, subsurface/lama_sss, uniform_edf/lama_emission, the
+ * add/mix combinator pairs) or is a LAMA-only branch consuming the file-static
+ * shared closure services (supported_generic_surface_closure,
+ * generic_surface_closure_type/_output_name, thin_walled_invariant_closure,
+ * is_bsdf_producer/is_bsdf_combinator membership, the Conty-Kulla sheen
+ * helpers, surface-terminal wiring). lowered_output() reaches LAMA only
+ * through the generic is_bsdf_combinator / generic_surface_closure_output_name
+ * tail. Registering LAMA ids separately would need either live duplication of
+ * those fused bodies on both sides of the same ids' lifecycle or new
+ * god-to-family call seams for the shared services; both are ruled out. The
+ * whole LAMA+closure lowering surface moves as one unit with the closures
+ * family split. */
 constexpr const char *lama_diffuse_id = "ND_lama_diffuse";
 constexpr const char *lama_translucent_id = "ND_lama_translucent";
 constexpr const char *lama_emission_id = "ND_lama_emission";
