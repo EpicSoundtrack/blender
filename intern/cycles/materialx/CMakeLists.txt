@@ -54,6 +54,7 @@ set(SRC
   lower_vector.cpp
   nodedef_registry.cpp
   sha256.cpp
+  source_registry.cpp
 )
 
 set(SRC_HEADERS
@@ -62,6 +63,7 @@ set(SRC_HEADERS
   nodedef_families.h
   nodedef_registry.h
   sha256.h
+  source_registry.h
 )
 
 set(LIB

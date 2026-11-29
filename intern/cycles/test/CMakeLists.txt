@@ -60,6 +60,7 @@ set(SRC
   materialx_principled_kernel_test.cpp
   nodedef_registry_test.cpp
   render_graph_finalize_test.cpp
+  source_registry_test.cpp
   util_aligned_malloc_test.cpp
   util_boundbox_test.cpp
   util_cache_limiter_test.cpp
