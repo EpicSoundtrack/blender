@@ -3,6 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #include "testing/testing.h"
+#if defined(WITH_USD)
+#  include <pxr/usd/sdf/layer.h>
+#  include <pxr/usd/usd/stage.h>
+#  include <pxr/usd/usdShade/material.h>
+#endif
+#include "blender/CCL_api.h"
 #include "blender/materialx_authority.h"
 #include "blender/materialx_source.h"
 #include "materialx/source_registry.h"
@@ -219,6 +225,132 @@ TEST_F(MaterialXSourceRegistryLocalization, RegistryTakesPrecedenceAndFallsThrou
   EXPECT_FALSE(build_materialx_graph_from_source_registry(*material, &fallthrough_graph));
   EXPECT_TRUE(find_blender_materialx_authority(*material, *main).is_valid());
 }
+
+#if defined(WITH_USD)
+
+/* The importer feeder seam: CCL_materialx_assign_material_source and the
+ * Python feeder's core, each against a real in-memory UsdShadeMaterial. */
+
+const char *mtlx_surface_usda =
+    "#usda 1.0\n"
+    "def Material \"Material\"\n"
+    "{\n"
+    "    token outputs:mtlx:surface.connect = </Material/Surface.outputs:out>\n"
+    "    def Shader \"Surface\"\n"
+    "    {\n"
+    "        uniform token info:id = \"ND_standard_surface_surfaceshader\"\n"
+    "        token outputs:out\n"
+    "    }\n"
+    "}\n";
+
+const char *unreadable_surface_usda =
+    "#usda 1.0\n"
+    "def Material \"Material\"\n"
+    "{\n"
+    "    token outputs:mtlx:surface.connect = </Material/Surface.outputs:out>\n"
+    "    def Shader \"Surface\"\n"
+    "    {\n"
+    "        uniform token info:id = \"ND_phase32_not_a_real_nodedef\"\n"
+    "        token outputs:out\n"
+    "    }\n"
+    "}\n";
+
+pxr::UsdShadeMaterial usd_material_from(const char *usda, pxr::UsdStageRefPtr *r_stage)
+{
+  const pxr::SdfLayerRefPtr layer = pxr::SdfLayer::CreateAnonymous(".usda");
+  EXPECT_TRUE(layer && layer->ImportFromString(usda));
+  *r_stage = pxr::UsdStage::Open(layer);
+  EXPECT_TRUE(bool(*r_stage));
+  return pxr::UsdShadeMaterial((*r_stage)->GetPrimAtPath(pxr::SdfPath("/Material")));
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, CclAssignMaterialSourceFeedsRegistry)
+{
+  pxr::UsdStageRefPtr stage;
+  const pxr::UsdShadeMaterial usd_material = usd_material_from(mtlx_surface_usda, &stage);
+  ASSERT_TRUE(bool(usd_material));
+
+  std::string error;
+  ASSERT_TRUE(blender::CCL_materialx_assign_material_source(
+      material->id.session_uid, &usd_material, &error))
+      << error;
+
+  const materialx::MaterialXSource *source = materialx::source_registry().lookup(
+      material->id.session_uid);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(source->graph.nodes.empty());
+  EXPECT_EQ(source->graph.nodes[0].nodedef, "ND_standard_surface_surfaceshader");
+  /* Identity carries root-layer identifier and prim path, split by '|'. */
+  EXPECT_NE(source->identity.find("|/Material"), string::npos);
+
+  /* The rollback seam drops exactly this entry. */
+  EXPECT_TRUE(blender::CCL_materialx_clear_material_source(material->id.session_uid));
+  EXPECT_EQ(materialx::source_registry().lookup(material->id.session_uid), nullptr);
+  EXPECT_FALSE(blender::CCL_materialx_clear_material_source(material->id.session_uid));
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, CclAssignRejectsUnreadableMaterialWithoutAnEntry)
+{
+  pxr::UsdStageRefPtr stage;
+  const pxr::UsdShadeMaterial usd_material = usd_material_from(unreadable_surface_usda, &stage);
+  ASSERT_TRUE(bool(usd_material));
+
+  std::string error;
+  EXPECT_FALSE(blender::CCL_materialx_assign_material_source(
+      material->id.session_uid, &usd_material, &error));
+  EXPECT_FALSE(error.empty());
+  /* Fail closed: a rejected read assigns nothing, so the importer's Preview
+   * Surface conversion stays the material's only form. */
+  EXPECT_EQ(materialx::source_registry().lookup(material->id.session_uid), nullptr);
+
+  std::string null_error;
+  EXPECT_FALSE(
+      blender::CCL_materialx_assign_material_source(material->id.session_uid, nullptr, &null_error));
+  EXPECT_FALSE(null_error.empty());
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, AssignSourceFromUsdaReportsPhases)
+{
+  string phase;
+  string error;
+  uint64_t revision = 0;
+  const uint32_t key = material->id.session_uid;
+
+  /* Unparseable document. */
+  EXPECT_FALSE(assign_materialx_source_from_usda(
+      key, "not a usda document", "/Material", &phase, &error, &revision));
+  EXPECT_EQ(phase, "parse");
+  EXPECT_FALSE(error.empty());
+
+  /* Non-absolute prim path. */
+  EXPECT_FALSE(assign_materialx_source_from_usda(
+      key, mtlx_surface_usda, "Material", &phase, &error, &revision));
+  EXPECT_EQ(phase, "parse");
+
+  /* Missing material prim. */
+  EXPECT_FALSE(assign_materialx_source_from_usda(
+      key, mtlx_surface_usda, "/Missing", &phase, &error, &revision));
+  EXPECT_EQ(phase, "parse");
+
+  /* Readable document, unreadable material graph. */
+  EXPECT_FALSE(assign_materialx_source_from_usda(
+      key, unreadable_surface_usda, "/Material", &phase, &error, &revision));
+  EXPECT_EQ(phase, "read");
+  EXPECT_FALSE(error.empty());
+  EXPECT_EQ(materialx::source_registry().lookup(key), nullptr);
+
+  /* Success: parsed once, read, assigned. */
+  EXPECT_TRUE(assign_materialx_source_from_usda(
+      key, mtlx_surface_usda, "/Material", &phase, &error, &revision));
+  EXPECT_EQ(phase, "assigned");
+  EXPECT_EQ(error, "");
+  EXPECT_GT(revision, 0u);
+  const materialx::MaterialXSource *source = materialx::source_registry().lookup(key);
+  ASSERT_NE(source, nullptr);
+  EXPECT_EQ(source->revision, revision);
+}
+
+#endif /* WITH_USD */
 
 }  // namespace
 CCL_NAMESPACE_END

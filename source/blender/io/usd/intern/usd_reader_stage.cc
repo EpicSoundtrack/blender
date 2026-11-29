@@ -61,6 +61,10 @@
 
 #include "CLG_log.h"
 
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+#  include "CCL_api.h"
+#endif
+
 #include "DNA_collection_types.h"
 #include "DNA_material_types.h"
 #include "DNA_object_types.h"
@@ -748,6 +752,28 @@ bool USDStageReader::call_material_import_hooks(Main *bmain) const
 
       USDMaterialReader mat_reader(this->params_, *bmain);
       mat_reader.import_usd_preview(item.value, usd_mtl);
+
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+      /* Native MaterialX source assignment for hook-claimed materials every
+       * Python hook declined: the Python hook chain above ran first, so an
+       * installed add-on keeps priority, and the Preview Surface conversion
+       * just built stays the persistent form a saved .blend keeps. */
+      if (params_.import_materialx_native) {
+        const pxr::UsdShadeOutput mtlx_surface = usd_mtl.GetSurfaceOutput(pxr::TfToken("mtlx"));
+        if (mtlx_surface && mtlx_surface.HasConnectedSource()) {
+          std::string error;
+          if (!blender::CCL_materialx_assign_material_source(
+                  item.value->id.session_uid, &usd_mtl, &error))
+          {
+            CLOG_WARN(&LOG,
+                      "USD import: MaterialX source for %s was not assigned (%s); the imported "
+                      "USD Preview Surface conversion is used instead",
+                      usd_mtl.GetPath().GetAsString().c_str(),
+                      error.c_str());
+          }
+        }
+      }
+#endif
     }
   }
   return true;

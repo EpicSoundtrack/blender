@@ -220,6 +220,15 @@ struct USDImportParams {
   bool import_render;
   bool import_usd_preview;
   bool set_material_blend;
+  /**
+   * Also hand materials with a connected mtlx-context surface output to the
+   * native Cycles MaterialX source registry (WITH_CYCLES and WITH_MATERIALX
+   * builds only). The imported USD Preview Surface node tree is still built
+   * as the persistent form a saved .blend keeps. Default off until the
+   * native path can surface unsupported documents as an explicit error
+   * material instead of a silent fallback.
+   */
+  bool import_materialx_native = false;
 
   bool validate_meshes;
   bool merge_parent_xform;

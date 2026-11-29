@@ -4,6 +4,8 @@
 
 #include "blender/materialx_source.h"
 
+#include "blender/CCL_api.h"
+
 #if defined(WITH_USD)
 #  include <pxr/usd/sdf/layer.h>
 #  include <pxr/usd/sdf/path.h>
@@ -100,3 +102,46 @@ bool assign_materialx_source_from_usda(const uint32_t material_session_uid,
 #endif
 
 CCL_NAMESPACE_END
+
+/* The CCL_api boundary for the USD importer (declared in CCL_api.h). */
+
+namespace blender {
+
+#if defined(WITH_USD)
+bool CCL_materialx_assign_material_source(const uint32_t material_session_uid,
+                                          const void *usd_shade_material,
+                                          std::string *r_error)
+{
+  const pxr::UsdShadeMaterial *material = static_cast<const pxr::UsdShadeMaterial *>(
+      usd_shade_material);
+  if (material == nullptr || !*material) {
+    if (r_error) {
+      *r_error = "MaterialX source assignment requires a valid UsdShadeMaterial";
+    }
+    return false;
+  }
+
+  ccl::materialx::Graph source;
+  ccl::string error;
+  if (!ccl::materialx::read_usdshade_graph(*material, &source, &error)) {
+    if (r_error) {
+      *r_error = std::string(error.c_str());
+    }
+    return false;
+  }
+
+  const pxr::UsdPrim prim = material->GetPrim();
+  const std::string identity = prim.GetStage()->GetRootLayer()->GetIdentifier() + "|" +
+                               prim.GetPath().GetAsString();
+  ccl::materialx::source_registry().assign(
+      material_session_uid, std::move(source), ccl::string(identity.c_str()));
+  return true;
+}
+#endif
+
+bool CCL_materialx_clear_material_source(const uint32_t material_session_uid)
+{
+  return ccl::materialx::source_registry().clear(material_session_uid);
+}
+
+}  // namespace blender

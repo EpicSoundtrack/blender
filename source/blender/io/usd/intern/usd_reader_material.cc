@@ -43,6 +43,10 @@
 
 #include "CLG_log.h"
 
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+#  include "CCL_api.h"
+#endif
+
 namespace blender {
 
 static CLG_LogRef LOG = {"io.usd"};
@@ -460,6 +464,32 @@ Material *USDMaterialReader::add_material(const pxr::UsdShadeMaterial &usd_mater
 
   if (read_usd_preview) {
     import_usd_preview(mtl, usd_material);
+
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+    /* Native MaterialX source assignment for the stock (no-import-hook)
+     * path. The Preview Surface node tree built above stays the persistent
+     * form a saved .blend keeps; the registry entry is the session-scoped
+     * render source Cycles prefers while it exists. Hook-handled materials
+     * never take this branch (read_usd_preview is false for them), so an
+     * installed Python material-import hook keeps priority. */
+    if (params_.import_materialx_native) {
+      const pxr::UsdShadeOutput mtlx_surface = usd_material.GetSurfaceOutput(
+          pxr::TfToken("mtlx"));
+      if (mtlx_surface && mtlx_surface.HasConnectedSource()) {
+        std::string error;
+        if (!blender::CCL_materialx_assign_material_source(
+                mtl->id.session_uid, &usd_material, &error))
+        {
+          BKE_reportf(reports(),
+                      RPT_WARNING,
+                      "USD import: MaterialX source for %s was not assigned (%s); the imported "
+                      "USD Preview Surface conversion is used instead",
+                      usd_material.GetPath().GetAsString().c_str(),
+                      error.c_str());
+        }
+      }
+    }
+#endif
   }
 
   /* Load custom properties directly from the Material's prim. */

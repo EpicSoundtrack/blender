@@ -154,6 +154,6 @@ if(WITH_GTESTS AND WITH_MATERIALX)
     "materialx_source_registry_test.cpp"
     "${INC}"
     "${INC_SYS}"
-    "${LIB};PRIVATE;bf_intern_cycles"
+    "${LIB};PRIVATE;bf_intern_cycles;PRIVATE;bf::dependencies::optional::usd"
   )
 endif()

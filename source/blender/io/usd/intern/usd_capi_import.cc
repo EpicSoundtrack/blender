@@ -57,6 +57,10 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+#  include "CCL_api.h"
+#endif
+
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/metrics.h>
 
@@ -277,6 +281,20 @@ class ImportRollbackState {
   {
     const Map<ID *, unsigned int> live = main_identities(bmain_);
     bool restored = true;
+
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+    /* Drop MaterialX source-registry entries assigned for imported
+     * materials before any of them are deleted: the registry is keyed by
+     * session_uid (captured at ownership time, so no ID is dereferenced
+     * after deletion), and an entry must not outlive the import that fed
+     * it. Materials the deletion pass ends up retaining simply degrade to
+     * their imported Preview Surface node tree. */
+    for (const auto owned : owned_ids_.items()) {
+      if (GS(owned.key->name) == ID_MA) {
+        CCL_materialx_clear_material_source(owned.value);
+      }
+    }
+#endif
     /* Restore required object-data links BEFORE considering deletion. Hooks may have assigned
      * imported geometry to an existing object (including the startup cube). */
     for (const ObjectData &saved : object_data_) {

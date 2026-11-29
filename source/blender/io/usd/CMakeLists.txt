@@ -221,6 +221,15 @@ if(WITH_MATERIALX)
   list(APPEND LIB MaterialXCore)
 endif()
 
+if(WITH_CYCLES)
+  # Importer -> Cycles MaterialX source-registry seam (CCL_api.h); the same
+  # include-plus-define pattern editors/render uses for its CCL_api calls.
+  add_definitions(-DWITH_CYCLES)
+  list(APPEND INC
+    ../../../../intern/cycles/blender
+  )
+endif()
+
 blender_add_lib(bf_io_usd "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 
 # RNA_prototypes.hh
