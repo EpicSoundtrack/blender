@@ -18,6 +18,7 @@
 #include "blender/image.h"
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
 #  include "blender/materialx_authority.h"
+#  include "blender/materialx_source.h"
 #endif
 #include "blender/sync.h"
 #include "blender/util.h"
@@ -1738,8 +1739,16 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * USDShade source.
        * Normal Cycles materials keep their existing path. */
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
-      const bool materialx_source_selected = build_materialx_graph_from_id_authority(
-          b_mat, *b_data, graph.get());
+      /* SourceRegistry first, ID-property authority second. While both
+       * transports coexist, a material with an assigned registry entry
+       * renders that entry's graph; the registry is empty for every
+       * pre-existing workflow, so those behave exactly as before. */
+      bool materialx_source_selected = build_materialx_graph_from_source_registry(b_mat,
+                                                                                  graph.get());
+      if (!materialx_source_selected) {
+        materialx_source_selected = build_materialx_graph_from_id_authority(
+            b_mat, *b_data, graph.get());
+      }
 #else
       const bool materialx_source_selected = false;
 #endif

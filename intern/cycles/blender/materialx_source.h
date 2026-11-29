@@ -1,0 +1,62 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+#include "util/string.h"
+#include "util/types.h"
+
+namespace blender {
+struct ID;
+struct Material;
+}  // namespace blender
+
+CCL_NAMESPACE_BEGIN
+
+class ShaderGraph;
+
+/**
+ * The SourceRegistry key for a Blender ID as seen during Cycles sync.
+ *
+ * Cycles shader sync iterates depsgraph-EVALUATED IDs. An evaluated copy's
+ * ID header is rebuilt rather than copied (BKE_libblock_copy_in_lib only
+ * copies past the ID header), so the copy does not carry the original's
+ * session_uid; the depsgraph instead points the copy at its original through
+ * orig_id. Feeders key the registry by the ORIGINAL material's session_uid,
+ * so the lookup resolves through orig_id when it is present.
+ */
+uint32_t materialx_source_key(const blender::ID &id);
+
+/**
+ * Lower the material's assigned SourceRegistry graph into `graph`.
+ *
+ * Returns false only when the material has no registry entry (the caller
+ * falls through to its other material sources). Once an entry exists the
+ * material is selected: a lowering failure logs one stable line
+ * ("MaterialX source could not be lowered: ...") and leaves the graph empty
+ * rather than letting an unrelated node tree replace the assigned source.
+ */
+bool build_materialx_graph_from_source_registry(const blender::Material &material,
+                                                ShaderGraph *graph);
+
+#if defined(WITH_USD)
+/**
+ * Parse a USDA document once, read the named material into the MaterialX
+ * intermediate graph, and assign it to the SourceRegistry under the given
+ * Material session_uid. This is the one downstream assignment entry the
+ * `_cycles.materialx_assign_source` Python function wraps.
+ *
+ * On success `r_phase` is "assigned" and `r_revision` carries the new
+ * registry revision; on failure `r_phase` is "parse" or "read" and `r_error`
+ * says why, and the registry is left unchanged.
+ */
+bool assign_materialx_source_from_usda(uint32_t material_session_uid,
+                                       const string &usda,
+                                       const string &material_path,
+                                       string *r_phase,
+                                       string *r_error,
+                                       uint64_t *r_revision);
+#endif
+
+CCL_NAMESPACE_END

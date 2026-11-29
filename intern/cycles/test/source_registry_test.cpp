@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "materialx/source_registry.h"
+#include "scene/shader_graph.h"
+#include "scene/shader_nodes.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -134,6 +136,81 @@ TEST(materialx_source_registry, concurrent_assign_and_lookup_on_distinct_keys_is
 
   for (uint32_t key = 0; key < uint32_t(threads_count * keys_per_thread); key++) {
     EXPECT_NE(registry.lookup(key), nullptr);
+  }
+}
+
+bool lowered_value_node_present(ShaderGraph &graph, const char *node_name)
+{
+  for (ShaderNode *node : graph.nodes) {
+    if (string(node->name.c_str()) == node_name) {
+      return dynamic_cast<ValueNode *>(node) != nullptr;
+    }
+  }
+  return false;
+}
+
+TEST(materialx_source_registry, hit_relowers_cached_graph_without_reassignment)
+{
+  materialx::SourceRegistry registry;
+  registry.assign(9u, graph_with_float_constant("Constant", 0.25f), "cached|/M");
+
+  const materialx::MaterialXSource *entry = registry.lookup(9u);
+  ASSERT_NE(entry, nullptr);
+  const uint64_t revision = entry->revision;
+
+  /* The per-sync shape after assignment: lookup + lower, repeatedly. This
+   * translation unit (and the registry's own) has no USD parse path at all --
+   * parsing exists only in the assignment feeders -- so a stable entry
+   * pointer and an unchanged revision across repeated lowers are the
+   * observable no-re-parse property: nothing re-parsed because nothing
+   * re-assigned. */
+  for (int iteration = 0; iteration < 100; iteration++) {
+    const materialx::MaterialXSource *source = registry.lookup(9u);
+    ASSERT_EQ(source, entry);
+    ASSERT_EQ(source->revision, revision);
+    ShaderGraph graph;
+    string error;
+    ASSERT_TRUE(materialx::lower(source->graph, &graph, &error)) << error;
+    ASSERT_TRUE(lowered_value_node_present(graph, "Constant"));
+  }
+}
+
+TEST(materialx_source_registry, miss_returns_null_so_callers_fall_through)
+{
+  materialx::SourceRegistry registry;
+  registry.assign(21u, graph_with_float_constant("Unrelated", 0.5f), "other|/M");
+
+  /* The sync seam's miss contract: an unassigned material returns null --
+   * never some other material's entry -- and the caller falls through to its
+   * other material sources unchanged. */
+  EXPECT_EQ(registry.lookup(22u), nullptr);
+  EXPECT_EQ(registry.lookup(0u), nullptr);
+}
+
+TEST(materialx_source_registry, reassign_switches_the_lowered_result)
+{
+  materialx::SourceRegistry registry;
+  registry.assign(13u, graph_with_float_constant("First", 0.25f), "first|/M");
+
+  {
+    ShaderGraph graph;
+    string error;
+    const materialx::MaterialXSource *source = registry.lookup(13u);
+    ASSERT_NE(source, nullptr);
+    ASSERT_TRUE(materialx::lower(source->graph, &graph, &error)) << error;
+    EXPECT_TRUE(lowered_value_node_present(graph, "First"));
+  }
+
+  registry.assign(13u, graph_with_float_constant("Second", 0.75f), "second|/M");
+
+  {
+    ShaderGraph graph;
+    string error;
+    const materialx::MaterialXSource *source = registry.lookup(13u);
+    ASSERT_NE(source, nullptr);
+    ASSERT_TRUE(materialx::lower(source->graph, &graph, &error)) << error;
+    EXPECT_TRUE(lowered_value_node_present(graph, "Second"));
+    EXPECT_FALSE(lowered_value_node_present(graph, "First"));
   }
 }
 

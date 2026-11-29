@@ -16,6 +16,7 @@
 
 #include "materialx/authority.h"
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
+#  include "blender/materialx_source.h"
 #  include "materialx/authority_pipeline.h"
 #  include "scene/shader_graph.h"
 #endif
@@ -1058,6 +1059,77 @@ static PyObject *materialx_validate_authority_func(PyObject * /*self*/,
 #endif
 }
 
+/**
+ * Assign a MaterialX source to the process-wide SourceRegistry.
+ *
+ * materialx_assign_source(session_uid, usda, material_path) parses the USDA
+ * document ONCE, reads the named material into the MaterialX intermediate
+ * graph and stores it under the Material's session_uid; every later Cycles
+ * sync re-lowers the stored graph without re-parsing. Nothing is written to
+ * Blender data and nothing persists in the .blend file. Returns
+ * {"ok": bool, "phase": "parse"|"read"|"assigned", "error": str,
+ * "revision": int}; assignment fails closed with the phase that rejected it.
+ */
+static PyObject *materialx_assign_source_func(PyObject * /*self*/,
+                                              PyObject *args,
+                                              PyObject *keywords)
+{
+  static const char *keyword_list[] = {"session_uid", "usda", "material_path", nullptr};
+  unsigned int session_uid = 0;
+  const char *usda = nullptr;
+  const char *material_path = nullptr;
+
+  if (!PyArg_ParseTupleAndKeywords(args,
+                                   keywords,
+                                   "Iss" /* Exact Material session_uid, USDA text, prim path. */,
+                                   (char **)keyword_list,
+                                   &session_uid,
+                                   &usda,
+                                   &material_path))
+  {
+    return nullptr;
+  }
+
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
+  string phase;
+  string error;
+  uint64_t revision = 0;
+  const bool ok = assign_materialx_source_from_usda(
+      session_uid, usda, material_path, &phase, &error, &revision);
+  return Py_BuildValue("{s:O,s:s,s:s,s:K}",
+                       "ok",
+                       ok ? Py_True : Py_False,
+                       "phase",
+                       phase.c_str(),
+                       "error",
+                       error.c_str(),
+                       "revision",
+                       (unsigned long long)revision);
+#elif defined(WITH_MATERIALX)
+  return Py_BuildValue(
+      "{s:O,s:s,s:s,s:K}",
+      "ok",
+      Py_False,
+      "phase",
+      "unavailable",
+      "error",
+      "Cycles was built without WITH_USD; native MaterialX source assignment is unavailable.",
+      "revision",
+      (unsigned long long)0);
+#else
+  return Py_BuildValue("{s:O,s:s,s:s,s:K}",
+                       "ok",
+                       Py_False,
+                       "phase",
+                       "unavailable",
+                       "error",
+                       "Cycles was built without WITH_MATERIALX; native MaterialX source "
+                       "assignment is unavailable.",
+                       "revision",
+                       (unsigned long long)0);
+#endif
+}
+
 #ifdef __GNUC__
 #  ifdef __clang__
 #    pragma clang diagnostic push
@@ -1108,6 +1180,12 @@ static PyMethodDef methods[] = {
     {"materialx_capabilities", materialx_capabilities_func, METH_NOARGS, ""},
     {"materialx_validate_authority",
      (PyCFunction)materialx_validate_authority_func,
+     METH_VARARGS | METH_KEYWORDS,
+     ""},
+
+    /* MaterialX source registry assignment (parse once, re-lower per sync). */
+    {"materialx_assign_source",
+     (PyCFunction)materialx_assign_source_func,
      METH_VARARGS | METH_KEYWORDS,
      ""},
 

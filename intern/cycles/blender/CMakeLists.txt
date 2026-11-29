@@ -86,10 +86,18 @@ if(WITH_MATERIALX)
   list(APPEND SRC
     materialx_authority.cpp
     materialx_authority.h
+    materialx_source.cpp
+    materialx_source.h
   )
   list(APPEND LIB
     PRIVATE cycles_materialx
   )
+  if(WITH_USD)
+    # materialx_source.cpp parses USDA documents at assignment time.
+    list(APPEND LIB
+      PRIVATE bf::dependencies::optional::usd
+    )
+  endif()
 endif()
 
 set(ADDON_FILES
@@ -134,6 +142,16 @@ delayed_install(${CMAKE_CURRENT_SOURCE_DIR} "${ADDON_FILES}" ${CYCLES_INSTALL_PA
 if(WITH_GTESTS AND WITH_MATERIALX)
   blender_add_test_suite_lib(cycles_blender_authority
     "materialx_authority_test.cpp"
+    "${INC}"
+    "${INC_SYS}"
+    "${LIB};PRIVATE;bf_intern_cycles"
+  )
+
+  # SourceRegistry session_uid semantics under evaluated/localized Material
+  # copies, and the registry-first/authority-second sync precedence; no
+  # render execution.
+  blender_add_test_suite_lib(cycles_blender_source_registry
+    "materialx_source_registry_test.cpp"
     "${INC}"
     "${INC_SYS}"
     "${LIB};PRIVATE;bf_intern_cycles"
