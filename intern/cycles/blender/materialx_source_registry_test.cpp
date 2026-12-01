@@ -351,6 +351,78 @@ TEST_F(MaterialXSourceRegistryLocalization, ThrowingLoweringIsContainedAndRolled
   EXPECT_EQ(passthrough_error, "plain failure");
 }
 
+TEST_F(MaterialXSourceRegistryLocalization, StatusReplyNamesEveryState)
+{
+  const uint32_t key = material->id.session_uid;
+
+  MaterialXSourceStatusReply reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "unassigned");
+  EXPECT_EQ(reply.phase, "");
+  EXPECT_EQ(reply.error, "");
+  EXPECT_EQ(reply.revision, 0u);
+
+  materialx::source_registry().record_refusal(key, "read", "reader refused");
+  reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "refused");
+  EXPECT_EQ(reply.phase, "read");
+  EXPECT_EQ(reply.error, "reader refused");
+  EXPECT_EQ(reply.revision, 0u);
+
+  const uint64_t revision = assign_constant("Reported", 0.25f);
+  reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "assigned");
+  EXPECT_EQ(reply.phase, "assigned");
+  EXPECT_EQ(reply.error, "");
+  EXPECT_EQ(reply.revision, revision);
+
+  ShaderGraph lowered;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &lowered));
+  reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "lowered");
+  EXPECT_EQ(reply.phase, "lower");
+  EXPECT_EQ(reply.error, "");
+  EXPECT_EQ(reply.revision, revision);
+
+  const uint64_t failing_revision = materialx::source_registry().assign(
+      key, graph_with_unsupported_nodedef(), "test|unsupported");
+  ShaderGraph failed;
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &failed, &reason));
+  reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "lower_failed");
+  EXPECT_EQ(reply.phase, "lower");
+  EXPECT_EQ(reply.error, reason);
+  EXPECT_EQ(reply.revision, failing_revision);
+
+  /* The error text is present exactly for the two failure states. */
+  EXPECT_FALSE(reply.error.empty());
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, StatusReplyIsReadOnlyAndFollowsClear)
+{
+  const uint32_t key = material->id.session_uid;
+  assign_constant("Reported", 0.25f);
+
+  /* Reading never changes the state it reports. */
+  const MaterialXSourceStatusReply first = materialx_source_status_reply(key);
+  const MaterialXSourceStatusReply second = materialx_source_status_reply(key);
+  EXPECT_EQ(first.state, "assigned");
+  EXPECT_EQ(second.state, first.state);
+  EXPECT_EQ(second.revision, first.revision);
+
+  /* Clearing, repeatedly, leaves the material unassigned. */
+  EXPECT_TRUE(clear_materialx_source(key));
+  EXPECT_FALSE(clear_materialx_source(key));
+  const MaterialXSourceStatusReply cleared = materialx_source_status_reply(key);
+  EXPECT_EQ(cleared.state, "unassigned");
+  EXPECT_EQ(cleared.revision, 0u);
+
+  /* A preview alias reports the original's state. */
+  assign_constant("Reported", 0.5f);
+  materialx::source_registry().alias(key + 1000u, key);
+  EXPECT_EQ(materialx_source_status_reply(key + 1000u).state, "assigned");
+}
+
 #if defined(WITH_USD)
 
 /* The importer feeder seam: CCL_materialx_assign_material_source and the

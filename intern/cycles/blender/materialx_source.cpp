@@ -101,6 +101,21 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
   return true;
 }
 
+MaterialXSourceStatusReply materialx_source_status_reply(const uint32_t material_session_uid)
+{
+  MaterialXSourceStatusReply reply;
+  materialx::LoweringStatus status;
+  if (!materialx::source_registry().status(material_session_uid, &status)) {
+    reply.state = "unassigned";
+    return reply;
+  }
+  reply.state = materialx::lowering_state_name(status.state);
+  reply.phase = status.phase;
+  reply.error = status.error;
+  reply.revision = status.revision;
+  return reply;
+}
+
 bool clear_materialx_source(const uint32_t material_session_uid)
 {
   return materialx::source_registry().clear(material_session_uid);

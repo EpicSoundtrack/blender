@@ -65,6 +65,23 @@ bool lower_with_containment(ShaderGraph *graph,
                             const std::function<bool(string *)> &lowering);
 
 /**
+ * What the Python status query reports for one material: the registry's
+ * LoweringStatus in the four fields the reply carries. `state` is one of
+ * "unassigned" (no entry and no recorded refusal), "refused", "assigned",
+ * "lowered" or "lower_failed"; `error` is non-empty exactly for "refused" and
+ * "lower_failed".
+ */
+struct MaterialXSourceStatusReply {
+  string state;
+  string phase;
+  string error;
+  uint64_t revision = 0;
+};
+
+/** The status reply for the material's original session_uid. */
+MaterialXSourceStatusReply materialx_source_status_reply(uint32_t material_session_uid);
+
+/**
  * Remove the material's SourceRegistry entry, deselecting MaterialX for it:
  * the next sync falls through to the material's ordinary node-tree path. This
  * is the one downstream removal entry the `_cycles.materialx_clear_source`

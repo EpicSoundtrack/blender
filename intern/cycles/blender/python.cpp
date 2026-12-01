@@ -1029,6 +1029,70 @@ static PyObject *materialx_clear_source_func(PyObject * /*self*/,
 #endif
 }
 
+/**
+ * Report what the SourceRegistry knows about a material's MaterialX source.
+ *
+ * materialx_source_status(session_uid) returns {"state": str, "phase": str,
+ * "error": str, "revision": int}. state is "unassigned" (no entry and no
+ * recorded refusal), "refused" (an assignment was refused and no entry
+ * exists), "assigned" (an entry exists and no sync has lowered it yet),
+ * "lowered" or "lower_failed" (the last sync's lowering of this entry
+ * revision), or "unavailable" (a build without native MaterialX source
+ * support). error is non-empty exactly for "refused", "lower_failed" and
+ * "unavailable". The query only reads; it never changes the registry.
+ */
+static PyObject *materialx_source_status_func(PyObject * /*self*/,
+                                              PyObject *args,
+                                              PyObject *keywords)
+{
+  static const char *keyword_list[] = {"session_uid", nullptr};
+  unsigned int session_uid = 0;
+
+  if (!PyArg_ParseTupleAndKeywords(args,
+                                   keywords,
+                                   "I" /* Exact Material session_uid. */,
+                                   (char **)keyword_list,
+                                   &session_uid))
+  {
+    return nullptr;
+  }
+
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
+  const MaterialXSourceStatusReply reply = materialx_source_status_reply(session_uid);
+  return Py_BuildValue("{s:s,s:s,s:s,s:K}",
+                       "state",
+                       reply.state.c_str(),
+                       "phase",
+                       reply.phase.c_str(),
+                       "error",
+                       reply.error.c_str(),
+                       "revision",
+                       (unsigned long long)reply.revision);
+#elif defined(WITH_MATERIALX)
+  return Py_BuildValue(
+      "{s:s,s:s,s:s,s:K}",
+      "state",
+      "unavailable",
+      "phase",
+      "unavailable",
+      "error",
+      "Cycles was built without WITH_USD; native MaterialX source status is unavailable.",
+      "revision",
+      (unsigned long long)0);
+#else
+  return Py_BuildValue("{s:s,s:s,s:s,s:K}",
+                       "state",
+                       "unavailable",
+                       "phase",
+                       "unavailable",
+                       "error",
+                       "Cycles was built without WITH_MATERIALX; native MaterialX source "
+                       "status is unavailable.",
+                       "revision",
+                       (unsigned long long)0);
+#endif
+}
+
 #ifdef __GNUC__
 #  ifdef __clang__
 #    pragma clang diagnostic push
@@ -1085,6 +1149,10 @@ static PyMethodDef methods[] = {
      ""},
     {"materialx_clear_source",
      (PyCFunction)materialx_clear_source_func,
+     METH_VARARGS | METH_KEYWORDS,
+     ""},
+    {"materialx_source_status",
+     (PyCFunction)materialx_source_status_func,
      METH_VARARGS | METH_KEYWORDS,
      ""},
 
