@@ -100,6 +100,10 @@
 #include "ANIM_action.hh"
 #include "ANIM_pose.hh"
 
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+#  include "CCL_api.h"
+#endif
+
 namespace blender {
 
 #ifndef NDEBUG
@@ -417,6 +421,18 @@ static ID *duplicate_ids(ID *id, const bool allow_failure)
                                    nullptr,
                                    LIB_ID_CREATE_LOCAL | LIB_ID_COPY_LOCALIZE |
                                        LIB_ID_COPY_NO_ANIMDATA);
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+      /* The copy's ID header is rebuilt, not copied: it carries a fresh
+       * session_uid and no orig_id link back to `id` (orig_id is
+       * depsgraph-evaluation semantics). Register the copy's session_uid as
+       * a lookup alias so Cycles' MaterialX source registry - keyed by the
+       * original material's session_uid - still resolves while this
+       * localized copy stands in for the material. The alias is dropped
+       * with the copy in #preview_id_copy_free. */
+      if (id_copy != nullptr && GS(id->name) == ID_MA) {
+        CCL_materialx_alias_material_source(id_copy->session_uid, id->session_uid);
+      }
+#endif
       return id_copy;
     }
     case ID_GR: {
@@ -1325,6 +1341,13 @@ static void shader_preview_startjob(void *customdata, bool *stop, bool *do_updat
 
 static void preview_id_copy_free(ID *id)
 {
+#if defined(WITH_CYCLES) && defined(WITH_MATERIALX)
+  /* Drop the MaterialX source-registry alias #duplicate_ids registered for
+   * a localized Material copy (idempotent; a no-op for IDs without one). */
+  if (GS(id->name) == ID_MA) {
+    CCL_materialx_unalias_material_source(id->session_uid);
+  }
+#endif
   BKE_libblock_free_datablock(id, 0);
   BKE_libblock_free_data(id, false);
   MEM_delete(id);
