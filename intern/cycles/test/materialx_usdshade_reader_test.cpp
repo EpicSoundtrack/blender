@@ -35,7 +35,6 @@
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/usdshade_reader.h"
 #include "device/device.h"
@@ -49,7 +48,6 @@
 #include "util/image_metadata.h"
 #include "util/profiling.h"
 #include "util/stats.h"
-#include "materialx/sha256.h"
 #include "materialx_vector3_canonical_fixtures.h"
 #include "materialx_standard_surface_scalar_fixtures.h"
 #include <limits>
@@ -2407,93 +2405,6 @@ TEST(materialx_usdshade_reader, rejects_cyclic_nodegraph_without_mutating_graph)
   EXPECT_EQ(graph.nodes[0].name, "sentinel");
 }
 
-
-TEST(materialx_authority_pipeline, rejects_tampered_usda_digest_without_mutating_graph)
-{
-  const string original_usda =
-      "#usda 1.0\n"
-      "\n"
-      "def Scope \"Looks\"\n"
-      "{\n"
-      "    def Material \"TestMaterial\"\n"
-      "    {\n"
-      "        token outputs:mtlx:surface.connect = "
-      "</Looks/TestMaterial/OpenPBR.outputs:out>\n"
-      "\n"
-      "        def Shader \"OpenPBR\"\n"
-      "        {\n"
-      "            uniform token info:id = \"ND_open_pbr_surface_surfaceshader\"\n"
-      "            color3f inputs:base_color = (0.02, 0.8, 0.08)\n"
-      "            token outputs:out\n"
-      "        }\n"
-      "    }\n"
-      "}\n";
-  const materialx::Authority authority = {
-      "9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "sha256:c36fe4ed7ff2385201bb534535f924f3951f1f086825bebce851e59b66acd022",
-      ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "/Looks/TestMaterial",
-      original_usda + "# tampered after digest\n",
-  };
-
-  ShaderGraph graph;
-  EmissionNode *sentinel = graph.create_node<EmissionNode>();
-  graph.connect(sentinel->output("Emission"), graph.output()->input("Surface"));
-  const size_t original_node_count = graph.nodes.size();
-  ShaderOutput *const original_surface_link = graph.output()->input("Surface")->link;
-  string error;
-  EXPECT_FALSE(materialx::lower_usdshade_authority(authority, &graph, &error));
-  EXPECT_NE(error.find("contract"), string::npos) << error;
-  EXPECT_EQ(graph.nodes.size(), original_node_count);
-  EXPECT_EQ(graph.output()->input("Surface")->link, original_surface_link);
-}
-
-TEST(materialx_authority_pipeline, rejects_malformed_digest_without_mutating_graph)
-{
-  const string usda =
-      "#usda 1.0\n"
-      "\n"
-      "def Scope \"Looks\" {}\n";
-  const materialx::Authority authority = {
-      "9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "sha256:not-a-canonical-digest",
-      ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "/Looks/TestMaterial",
-      usda,
-  };
-
-  ShaderGraph graph;
-  EmissionNode *sentinel = graph.create_node<EmissionNode>();
-  graph.connect(sentinel->output("Emission"), graph.output()->input("Surface"));
-  const size_t original_node_count = graph.nodes.size();
-  ShaderOutput *const original_surface_link = graph.output()->input("Surface")->link;
-  string error;
-  EXPECT_FALSE(materialx::lower_usdshade_authority(authority, &graph, &error));
-  EXPECT_NE(error.find("contract"), string::npos) << error;
-  EXPECT_EQ(graph.nodes.size(), original_node_count);
-  EXPECT_EQ(graph.output()->input("Surface")->link, original_surface_link);
-}
-
-TEST(materialx_authority_pipeline, rejects_invalid_authority_without_mutating_graph)
-{
-  const materialx::Authority authority = {
-      "not-a-uuid",
-      "not-a-digest",
-      ".materialx_usdshade_not-a-uuid",
-      "Looks/TestMaterial",
-      "#usda 1.0\n",
-  };
-
-  ShaderGraph graph;
-  string error;
-  EXPECT_FALSE(materialx::lower_usdshade_authority(authority, &graph, &error));
-  EXPECT_FALSE(error.empty());
-
-  for (ShaderNode *node : graph.nodes) {
-    EXPECT_EQ(dynamic_cast<ColorNode *>(node), nullptr);
-    EXPECT_EQ(dynamic_cast<PrincipledBsdfNode *>(node), nullptr);
-  }
-}
 
 TEST(materialx_usdshade_reader, reads_and_lowers_vector_operations_to_normal_and_roughness)
 {
@@ -7146,85 +7057,6 @@ TEST(materialx_usdshade_reader, rejects_manifest_nonaffine_matrix44_literal_with
   EXPECT_TRUE(results.empty());
 }
 
-TEST(materialx_authority_pipeline, resolves_manifest_authority_outputs_into_shared_graph)
-{
-  const ManifestFixture fixture = build_manifest_fixture();
-
-  string usda;
-  ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&usda));
-  materialx::Authority authority;
-  authority.document_uuid = "9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.digest = materialx::usda_sha256_digest(usda);
-  authority.usda_text_name = ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.material_path = "/Looks/TestMaterial";
-  authority.usda = usda;
-  authority.render_context = "mtlx";
-  authority.selected_outputs = {
-      {fixture.multiply_path, "ND_multiply_float", "out", materialx::Type::Float},
-  };
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  ASSERT_TRUE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error))
-      << error;
-  ASSERT_EQ(results.size(), 1);
-  EXPECT_EQ(results[0].type, materialx::Type::Float);
-}
-
-TEST(materialx_authority_pipeline, rejects_tampered_digest_for_manifest_outputs_without_mutating_graph)
-{
-  const ManifestFixture fixture = build_manifest_fixture();
-
-  string usda;
-  ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&usda));
-  materialx::Authority authority;
-  authority.document_uuid = "9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.digest = materialx::usda_sha256_digest(usda);
-  authority.usda_text_name = ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.material_path = "/Looks/TestMaterial";
-  authority.usda = usda + "# tampered after digest\n";
-  authority.render_context = "mtlx";
-  authority.selected_outputs = {
-      {fixture.multiply_path, "ND_multiply_float", "out", materialx::Type::Float},
-  };
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  EXPECT_FALSE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error));
-  EXPECT_NE(error.find("contract"), string::npos) << error;
-  EXPECT_TRUE(graph.nodes.empty());
-  EXPECT_TRUE(results.empty());
-}
-
-TEST(materialx_authority_pipeline,
-    rejects_manifest_authority_nodedef_mismatch_without_mutating_graph)
-{
-  const ManifestFixture fixture = build_manifest_fixture();
-
-  string usda;
-  ASSERT_TRUE(fixture.stage->GetRootLayer()->ExportToString(&usda));
-  materialx::Authority authority;
-  authority.document_uuid = "9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.digest = materialx::usda_sha256_digest(usda);
-  authority.usda_text_name = ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814";
-  authority.material_path = "/Looks/TestMaterial";
-  authority.usda = usda;
-  authority.render_context = "mtlx";
-  authority.selected_outputs = {
-      {fixture.multiply_path, "ND_add_float", "out", materialx::Type::Float},
-  };
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  EXPECT_FALSE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error));
-  EXPECT_NE(error.find("NodeDef"), string::npos) << error;
-  EXPECT_TRUE(graph.nodes.empty());
-  EXPECT_TRUE(results.empty());
-}
-
 /* ------------------------------------------------------------------------ */
 /* Task 7: fixture-bound cases (texture bytes, UV/primvar geometry).        */
 /* ------------------------------------------------------------------------ */
@@ -7289,147 +7121,6 @@ TEST(materialx_usdshade_reader, resolves_manifest_bound_image_output_reachable_t
 }
 
 
-
-namespace {
-
-/** Task 7: a minimal Authority + image-node fixture for fixture-byte
- *  authentication tests, mirroring ManifestFixture's shape. */
-struct FixtureBoundAuthorityFixture {
-  materialx::Authority authority;
-  string image_path;
-};
-
-FixtureBoundAuthorityFixture build_fixture_bound_authority_fixture(const TemporaryImage &image_asset)
-{
-  const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
-  const pxr::UsdShadeMaterial material = pxr::UsdShadeMaterial::Define(
-      stage, pxr::SdfPath("/Looks/FixtureBound"));
-  pxr::UsdShadeShader surface = pxr::UsdShadeShader::Define(
-      stage, pxr::SdfPath("/Looks/FixtureBound/OpenPBR"));
-  pxr::UsdShadeShader image = pxr::UsdShadeShader::Define(
-      stage, pxr::SdfPath("/Looks/FixtureBound/BaseColorImage"));
-  pxr::UsdShadeShader uv = pxr::UsdShadeShader::Define(
-      stage, pxr::SdfPath("/Looks/FixtureBound/UV"));
-  surface.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_open_pbr_surface_surfaceshader")));
-  surface.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Token);
-  uv.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_geompropvalue_vector2")));
-  uv.CreateInput(pxr::TfToken("geomprop"), pxr::SdfValueTypeNames->String).Set("st");
-  uv.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Float2);
-  image.CreateIdAttr(pxr::VtValue(pxr::TfToken("ND_image_color3")));
-  image.CreateInput(pxr::TfToken("file"), pxr::SdfValueTypeNames->Asset)
-      .Set(pxr::SdfAssetPath(image_asset.path()));
-  image.CreateOutput(pxr::TfToken("out"), pxr::SdfValueTypeNames->Color3f);
-  image.CreateInput(pxr::TfToken("texcoord"), pxr::SdfValueTypeNames->Float2)
-      .ConnectToSource(uv.ConnectableAPI(), pxr::TfToken("out"));
-  surface.CreateInput(pxr::TfToken("base_color"), pxr::SdfValueTypeNames->Color3f)
-      .ConnectToSource(image.ConnectableAPI(), pxr::TfToken("out"));
-  const pxr::TfToken context("mtlx", pxr::TfToken::Immortal);
-  material.CreateSurfaceOutput(context).ConnectToSource(surface.ConnectableAPI(),
-                                                        pxr::TfToken("out"));
-
-  string usda;
-  stage->GetRootLayer()->ExportToString(&usda);
-
-  FixtureBoundAuthorityFixture fixture;
-  fixture.authority.document_uuid = "3f9c9a34-7d5e-4a1e-9d2b-4c6b6e6c9b31";
-  fixture.authority.digest = materialx::usda_sha256_digest(usda);
-  fixture.authority.usda_text_name = ".materialx_usdshade_3f9c9a34-7d5e-4a1e-9d2b-4c6b6e6c9b31";
-  fixture.authority.material_path = "/Looks/FixtureBound";
-  fixture.authority.usda = usda;
-  fixture.authority.render_context = "mtlx";
-  fixture.authority.selected_outputs = {
-      {"/Looks/FixtureBound/BaseColorImage", "ND_image_color3", "out", materialx::Type::Color3},
-  };
-  fixture.image_path = image_asset.path();
-  return fixture;
-}
-
-string sha256_of_file(const string &path)
-{
-  std::ifstream file(path, std::ios::binary);
-  const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-  return "sha256:" + materialx_sha256_string(bytes);
-}
-
-}  // namespace
-
-TEST(materialx_authority_pipeline, authenticates_resolved_fixture_bytes_against_manifest_digest)
-{
-  const TemporaryImage image_asset;
-  const FixtureBoundAuthorityFixture fixture = build_fixture_bound_authority_fixture(image_asset);
-  materialx::Authority authority = fixture.authority;
-  authority.fixture_digests[fixture.image_path] = sha256_of_file(fixture.image_path);
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  ASSERT_TRUE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error))
-      << error;
-  ASSERT_EQ(results.size(), 1);
-}
-
-TEST(materialx_authority_pipeline, rejects_tampered_fixture_digest_without_mutating_graph)
-{
-  const TemporaryImage image_asset;
-  const FixtureBoundAuthorityFixture fixture = build_fixture_bound_authority_fixture(image_asset);
-  materialx::Authority authority = fixture.authority;
-  /* A well-formed but wrong digest -- the fixture's real bytes hash to
-   * something else. */
-  authority.fixture_digests[fixture.image_path] =
-      "sha256:0000000000000000000000000000000000000000000000000000000000000";
-
-  materialx::Graph graph;
-  graph.has_displacement = true;
-  graph.displacement.value = 42.0f;
-  vector<materialx::Link> results;
-  results.push_back({"sentinel", "out", materialx::Type::Float});
-  string error;
-  EXPECT_FALSE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error));
-  EXPECT_NE(error.find("digest mismatch"), string::npos) << error;
-  EXPECT_TRUE(graph.has_displacement);
-  EXPECT_FLOAT_EQ(graph.displacement.value, 42.0f);
-  ASSERT_EQ(results.size(), 1);
-  EXPECT_EQ(results[0].source_node, "sentinel");
-}
-
-TEST(materialx_authority_pipeline, rejects_fixture_with_no_manifest_declared_digest_without_mutating_graph)
-{
-  /* No fixture is implicitly trusted: a resolved graph containing an
-   * image/texture node, but an authority that declares zero fixture
-   * digests for it specifically (a non-empty map missing this exact
-   * path), fails closed rather than silently skipping authentication. */
-  const TemporaryImage image_asset;
-  const FixtureBoundAuthorityFixture fixture = build_fixture_bound_authority_fixture(image_asset);
-  materialx::Authority authority = fixture.authority;
-  authority.fixture_digests["/some/other/unrelated/path.png"] =
-      "sha256:0000000000000000000000000000000000000000000000000000000000000";
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  EXPECT_FALSE(materialx::resolve_usdshade_authority_outputs(authority, &graph, &results, &error));
-  EXPECT_NE(error.find(fixture.image_path), string::npos) << error;
-  EXPECT_TRUE(graph.nodes.empty());
-  EXPECT_TRUE(results.empty());
-}
-
-TEST(materialx_authority_pipeline, allows_fixture_bound_resolution_without_declared_digests_unchanged)
-{
-  /* Backward compatibility: an authority with an empty fixture_digests
-   * map (the default -- every Task 2-6 test's Authority) behaves exactly
-   * as before this task, even when the resolved graph contains a
-   * fixture-bound node. */
-  const TemporaryImage image_asset;
-  const FixtureBoundAuthorityFixture fixture = build_fixture_bound_authority_fixture(image_asset);
-
-  materialx::Graph graph;
-  vector<materialx::Link> results;
-  string error;
-  ASSERT_TRUE(
-      materialx::resolve_usdshade_authority_outputs(fixture.authority, &graph, &results, &error))
-      << error;
-  ASSERT_EQ(results.size(), 1);
-}
 
 /* ------------------------------------------------------------------------ */
 /* Task 3: metadata-driven terminal routing.                                */
@@ -11660,7 +11351,6 @@ void expect_exact_vector3_fixture_lowers(const size_t index)
 {
   auto &fixture = materialx_vector3_fixtures::fixtures[index];
   SCOPED_TRACE(fixture.name);
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   auto material = pxr::UsdShadeMaterial(
@@ -12041,7 +11731,6 @@ namespace {
 void expect_exact_vector3_family_lowers(const size_t index)
 {
   const auto &fixture = materialx_vector3_fixtures::remaining_fixtures[index];
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   materialx::Graph graph;
@@ -12232,7 +11921,6 @@ void expect_viewport_vector3_fixture_lowers(const size_t index)
 {
   const auto &fixture = viewport_vector3_fixtures::fixtures[index];
   SCOPED_TRACE(fixture.name);
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   string before;
@@ -12554,7 +12242,6 @@ pxr::UsdShadeOutput ss_scalar_source(StandardSurfaceGeometryFixture &fixture, co
 void ss_scalar_exact_fixture(const size_t index)
 {
   const auto &fixture = materialx_standard_surface_scalar_fixtures::fixtures[index];
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   const auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   const auto material = pxr::UsdShadeMaterial(

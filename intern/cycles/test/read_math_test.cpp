@@ -38,7 +38,6 @@
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/usdshade_reader.h"
 #include "device/device.h"
@@ -52,7 +51,6 @@
 #include "util/image_metadata.h"
 #include "util/profiling.h"
 #include "util/stats.h"
-#include "materialx/sha256.h"
 #include "materialx_vector3_canonical_fixtures.h"
 #include "materialx_standard_surface_scalar_fixtures.h"
 #include <limits>
@@ -462,7 +460,6 @@ namespace {
 void expect_exact_vector3_family_lowers(const size_t index)
 {
   const auto &fixture = materialx_vector3_fixtures::remaining_fixtures[index];
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   materialx::Graph graph;
@@ -2496,7 +2493,7 @@ TEST(materialx_usdshade_reader, reads_float_operand_from_nodegraph_interface_lit
   EXPECT_EQ(rejected.nodes[0].name, "sentinel");
 }
 
-TEST(materialx_authority_pipeline, lowers_canonical_usdshade_through_shared_graph)
+TEST(materialx_usdshade_reader, lowers_canonical_usdshade_through_shared_graph)
 {
   const pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage);
@@ -2540,19 +2537,12 @@ TEST(materialx_authority_pipeline, lowers_canonical_usdshade_through_shared_grap
   ASSERT_TRUE(material.CreateSurfaceOutput(mtlx_render_context)
                   .ConnectToSource(surface.ConnectableAPI(), pxr::TfToken("out")));
 
-  string usda;
-  ASSERT_TRUE(stage->GetRootLayer()->ExportToString(&usda));
-  const materialx::Authority authority = {
-      "9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      materialx::usda_sha256_digest(usda),
-      ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "/Looks/TestMaterial",
-      usda,
-  };
+  materialx::Graph source;
+  string error;
+  ASSERT_TRUE(materialx::read_usdshade_graph(material, &source, &error)) << error;
 
   ShaderGraph graph;
-  string error;
-  ASSERT_TRUE(materialx::lower_usdshade_authority(authority, &graph, &error)) << error;
+  ASSERT_TRUE(materialx::lower(source, &graph, &error)) << error;
 
   ColorNode *color = nullptr;
   MathNode *math = nullptr;

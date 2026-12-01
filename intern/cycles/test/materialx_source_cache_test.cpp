@@ -14,8 +14,6 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdShade/material.h>
 
-#include "materialx/authority.h"
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/source_registry.h"
 #include "materialx/usdshade_reader.h"
@@ -25,20 +23,20 @@ CCL_NAMESPACE_BEGIN
 #include "materialx_standard_surface_defaults_fixtures.h"
 namespace {
 
-/* The one measured sync-cost comparison for the source-registry cache, taken
- * while both transports coexist in one binary:
+/* The sync-cost regression canary for the source-registry cache. The dual
+ * transport window measured loop A (the deleted ID-property authority's
+ * per-sync digest+parse+read+lower pipeline) against these loops in one
+ * binary; the retained Phase 3.2 F4 evidence pins that headline number.
+ * With the old path deleted, the canary keeps:
  *
- *   loop A -- the ID-property authority's per-sync cost today: digest check,
- *             USDA parse, anonymous stage open, graph read, lower.
  *   loop B -- the registry's per-sync cost: lower alone, over the Graph
  *             parsed once at assignment.
  *   loop C -- the assignment cost paid once per import/publish: parse + read
  *             into a fresh Graph.
  *
- * The headline number is median(A) - median(B): the per-interactive-sync cost
- * the parse-once registry removes on the canonical standard-surface document.
- * Non-rendering; medians and p90s are reported through RecordProperty and
- * stdout for the retained test log.
+ * If parse work ever creeps back into the per-sync path, median(B) climbs
+ * toward median(C) and the assertion below trips. Non-rendering; medians and
+ * p90s are reported through RecordProperty and stdout for the retained log.
  */
 
 constexpr int iterations = 100;
@@ -76,22 +74,6 @@ TEST(materialx_source_cache, per_sync_relower_beats_per_sync_reparse)
   const auto &fixture = ss_completion_data::fixtures[0];
   const string usda = fixture.usda;
   const string material_path = "/Looks/Material";
-  const string document_uuid = "00000000-0000-0000-0000-000000000042";
-
-  materialx::Authority authority;
-  authority.document_uuid = document_uuid;
-  authority.usda_text_name = string(materialx::usda_text_prefix) + document_uuid;
-  authority.material_path = material_path;
-  authority.usda = usda;
-  authority.digest = materialx::usda_sha256_digest(usda);
-
-  /* Loop A: the authority pipeline end to end, as every triggered sync runs
-   * it today. */
-  const LoopStats loop_a = time_loop([&]() {
-    ShaderGraph graph;
-    string error;
-    ASSERT_TRUE(materialx::lower_usdshade_authority(authority, &graph, &error)) << error;
-  });
 
   /* Parse once, as assignment does. */
   const auto parse_and_read = [&](materialx::Graph *source) {
@@ -127,32 +109,23 @@ TEST(materialx_source_cache, per_sync_relower_beats_per_sync_reparse)
     parse_and_read(&source);
   });
 
-  const int64_t eliminated_us = loop_a.median_us - loop_b.median_us;
-
-  RecordProperty("old_per_sync_median_us", std::to_string(loop_a.median_us));
-  RecordProperty("old_per_sync_p90_us", std::to_string(loop_a.p90_us));
   RecordProperty("cached_relower_median_us", std::to_string(loop_b.median_us));
   RecordProperty("cached_relower_p90_us", std::to_string(loop_b.p90_us));
   RecordProperty("assign_parse_read_median_us", std::to_string(loop_c.median_us));
   RecordProperty("assign_parse_read_p90_us", std::to_string(loop_c.p90_us));
-  RecordProperty("eliminated_per_sync_median_us", std::to_string(eliminated_us));
 
-  printf("materialx_source_cache: old per-sync (parse+read+lower) median %lld us, p90 %lld us\n",
-         (long long)loop_a.median_us,
-         (long long)loop_a.p90_us);
   printf("materialx_source_cache: cached re-lower               median %lld us, p90 %lld us\n",
          (long long)loop_b.median_us,
          (long long)loop_b.p90_us);
   printf("materialx_source_cache: assignment (parse+read)       median %lld us, p90 %lld us\n",
          (long long)loop_c.median_us,
          (long long)loop_c.p90_us);
-  printf("materialx_source_cache: eliminated per-sync median    %lld us\n",
-         (long long)eliminated_us);
 
   /* The structural claim, kept loose against machine noise: re-lowering the
-   * cached graph never costs more than the full re-parse pipeline it
-   * replaces. */
-  EXPECT_LE(loop_b.median_us, loop_a.median_us);
+   * cached graph never costs more than the parse+read it spares every sync.
+   * (While both transports coexisted this TU also timed the old authority
+   * pipeline; the retained F4 log pins that eliminated per-sync cost.) */
+  EXPECT_LE(loop_b.median_us, loop_c.median_us);
 }
 
 }  // namespace

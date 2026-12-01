@@ -10,7 +10,6 @@ set(INC_SYS
 )
 
 set(SRC
-  authority.cpp
   graph.cpp
   lower_closures_combine.cpp
   lower_closures_leaf.cpp
@@ -53,16 +52,13 @@ set(SRC
   lower_triplanar.cpp
   lower_vector.cpp
   nodedef_registry.cpp
-  sha256.cpp
   source_registry.cpp
 )
 
 set(SRC_HEADERS
-  authority.h
   graph.h
   nodedef_families.h
   nodedef_registry.h
-  sha256.h
   source_registry.h
 )
 
@@ -72,7 +68,6 @@ set(LIB
 
 if(WITH_USD)
   list(APPEND SRC
-    authority_pipeline.cpp
     read_closures_combine.cpp
     read_closures_lama.cpp
     read_closures_leaf.cpp
@@ -107,7 +102,6 @@ if(WITH_USD)
     usdshade_reader.cpp
   )
   list(APPEND SRC_HEADERS
-    authority_pipeline.h
     read_families.h
     read_registry.h
     usdshade_reader.h

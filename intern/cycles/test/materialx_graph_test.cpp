@@ -15,7 +15,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "materialx/authority.h"
 #include "materialx/graph.h"
 #include "kernel/svm/noisetex.h"
 #include "kernel/svm/voronoi.h"
@@ -2559,72 +2558,6 @@ TEST(materialx_graph, lowers_vector4_reference_adjustment_and_switch_nodes)
   EXPECT_FLOAT_EQ(switch_color->get_b(), 0.7f);
   EXPECT_FLOAT_EQ(switch_alpha->get_value1(), 0.6f);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-TEST(materialx_authority, accepts_complete_canonical_usdshade_contract)
-{
-  EXPECT_EQ(materialx::usda_sha256_digest("abc"),
-            "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-
-  const materialx::Authority authority = {
-      "9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      materialx::usda_sha256_digest("#usda 1.0\n\ndef Scope \"Looks\" {}\n"),
-      ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "/Looks/Material",
-      "#usda 1.0\n\ndef Scope \"Looks\" {}\n",
-  };
-
-  EXPECT_TRUE(materialx::is_valid(authority));
-}
-
-TEST(materialx_authority, rejects_partial_or_mismatched_contract)
-{
-  const materialx::Authority valid = {
-      "9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      materialx::usda_sha256_digest("#usda 1.0\n\ndef Scope \"Looks\" {}\n"),
-      ".materialx_usdshade_9c37e82e-63a1-470d-a704-e0daf9cfd814",
-      "/Looks/Material",
-      "#usda 1.0\n\ndef Scope \"Looks\" {}\n",
-  };
-
-  materialx::Authority authority = valid;
-  authority.digest = "not-a-digest";
-  EXPECT_FALSE(materialx::is_valid(authority));
-
-  authority = valid;
-  authority.usda_text_name = ".materialx_usdshade_other-document";
-  EXPECT_FALSE(materialx::is_valid(authority));
-
-  authority = valid;
-  authority.material_path = "Looks/Material";
-  EXPECT_FALSE(materialx::is_valid(authority));
-
-  authority = valid;
-  authority.usda = "<materialx />";
-  EXPECT_FALSE(materialx::is_valid(authority));
-
-  authority = valid;
-  authority.usda += "# tampered\n";
-  EXPECT_FALSE(materialx::is_valid(authority));
-}
-
-
-
-
-
-
 
 
 

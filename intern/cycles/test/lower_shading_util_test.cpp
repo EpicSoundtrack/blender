@@ -23,7 +23,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "materialx/authority.h"
 #include "materialx/graph.h"
 #include "kernel/svm/noisetex.h"
 #include "kernel/svm/voronoi.h"

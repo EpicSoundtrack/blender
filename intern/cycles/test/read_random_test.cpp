@@ -41,7 +41,6 @@
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/usdshade_reader.h"
 #include "device/device.h"
@@ -55,7 +54,6 @@
 #include "util/image_metadata.h"
 #include "util/profiling.h"
 #include "util/stats.h"
-#include "materialx/sha256.h"
 #include "materialx_vector3_canonical_fixtures.h"
 #include "materialx_standard_surface_scalar_fixtures.h"
 #include <limits>
@@ -769,8 +767,8 @@ TEST(materialx_usdshade_reader, randomfloat_randomcolor_accept_default_constant_
 /* ND_randomcolor_float: 'in' driven by a POINT float
  * primvar through a convert_color3_surfaceshader terminal. read_color_output
  * forwarded its optional (nullptr) emitted_float_shaders map into
- * read_float_output, an EXCEPTION_ACCESS_VIOLATION under
- * materialx_validate_authority. Must read and lower. */
+ * read_float_output, an EXCEPTION_ACCESS_VIOLATION under the
+ * retired USDA validation entry point. Must read and lower. */
 TEST(materialx_usdshade_reader, randomcolor_float_primvar_in_under_convert_terminal_does_not_crash)
 {
   const string usda =

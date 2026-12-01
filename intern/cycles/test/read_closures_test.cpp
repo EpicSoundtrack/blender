@@ -38,7 +38,6 @@
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/usdshade_reader.h"
 #include "device/device.h"
@@ -52,7 +51,6 @@
 #include "util/image_metadata.h"
 #include "util/profiling.h"
 #include "util/stats.h"
-#include "materialx/sha256.h"
 #include "materialx_vector3_canonical_fixtures.h"
 #include "materialx_standard_surface_scalar_fixtures.h"
 #include <limits>

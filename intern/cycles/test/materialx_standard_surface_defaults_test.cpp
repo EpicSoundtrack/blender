@@ -17,7 +17,6 @@
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
 #include "scene/shader_nodes_materialx.h"
-#include "materialx/sha256.h"
 
 CCL_NAMESPACE_BEGIN
 #include "materialx_standard_surface_defaults_fixtures.h"
@@ -157,7 +156,6 @@ TEST(materialx_usdshade_reader, standard_surface_exact_broad_canonical_omissions
 {
   for (const auto &fixture : ss_completion_data::fixtures) {
     SCOPED_TRACE(fixture.name);
-    ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha);
     const auto stage = pxr::UsdStage::CreateInMemory();
     ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
     const string before = layer_bytes(stage->GetRootLayer());

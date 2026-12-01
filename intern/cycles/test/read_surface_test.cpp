@@ -41,7 +41,6 @@
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 
-#include "materialx/authority_pipeline.h"
 #include "materialx/graph.h"
 #include "materialx/usdshade_reader.h"
 #include "device/device.h"
@@ -55,7 +54,6 @@
 #include "util/image_metadata.h"
 #include "util/profiling.h"
 #include "util/stats.h"
-#include "materialx/sha256.h"
 #include "materialx_vector3_canonical_fixtures.h"
 #include "materialx_standard_surface_scalar_fixtures.h"
 #include <limits>
@@ -374,7 +372,6 @@ pxr::UsdShadeOutput ss_scalar_source(StandardSurfaceGeometryFixture &fixture, co
 void ss_scalar_exact_fixture(const size_t index)
 {
   const auto &fixture = materialx_standard_surface_scalar_fixtures::fixtures[index];
-  ASSERT_EQ(materialx_sha256_string(fixture.usda), fixture.sha256);
   const auto stage = pxr::UsdStage::CreateInMemory();
   ASSERT_TRUE(stage->GetRootLayer()->ImportFromString(fixture.usda));
   const auto material = pxr::UsdShadeMaterial(
