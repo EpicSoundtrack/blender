@@ -7,9 +7,6 @@
 #include "scene/background.h"
 #include "scene/integrator.h"
 #include "scene/light.h"
-#if defined(WITH_USD) && defined(WITH_MATERIALX)
-#  include "materialx/authority_pipeline.h"
-#endif
 #include "scene/osl.h"
 #include "scene/scene.h"
 #include "scene/shader_graph.h"
@@ -17,7 +14,6 @@
 
 #include "blender/image.h"
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
-#  include "blender/materialx_authority.h"
 #  include "blender/materialx_source.h"
 #endif
 #include "blender/sync.h"
@@ -82,38 +78,6 @@ static EmissionSampling get_emission_sampling(blender::PointerRNA &ptr)
   return (EmissionSampling)get_enum(
       ptr, "emission_sampling", EMISSION_SAMPLING_NUM, EMISSION_SAMPLING_AUTO);
 }
-
-#if defined(WITH_USD) && defined(WITH_MATERIALX)
-/**
- * Read the explicit Material ID-property authority contract.
- *
- * Return false only when
- * MaterialX authority was not selected. Once selected,
- * every malformed or missing field fails
- * closed so an unrelated Blender node
- * tree cannot silently replace the authored MaterialX
- * document.
- */
-static bool build_materialx_graph_from_id_authority(const blender::Material &material,
-                                                    blender::Main &b_data,
-                                                    ShaderGraph *graph)
-{
-  BlenderMaterialXAuthority authority = find_blender_materialx_authority(material, b_data);
-  if (!authority.selected) {
-    return false;
-  }
-  if (!authority.is_valid()) {
-    LOG_ERROR << "MaterialX authority is invalid: " << authority.error;
-    return true;
-  }
-
-  string error;
-  if (!materialx::lower_usdshade_authority(authority.source, graph, &error)) {
-    LOG_ERROR << "MaterialX authority could not be lowered: " << error;
-  }
-  return true;
-}
-#endif
 
 static int validate_enum_value(const int value, const int num_values, const int default_value)
 {
@@ -1739,16 +1703,10 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
        * USDShade source.
        * Normal Cycles materials keep their existing path. */
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
-      /* SourceRegistry first, ID-property authority second. While both
-       * transports coexist, a material with an assigned registry entry
-       * renders that entry's graph; the registry is empty for every
-       * pre-existing workflow, so those behave exactly as before. */
-      bool materialx_source_selected = build_materialx_graph_from_source_registry(b_mat,
-                                                                                  graph.get());
-      if (!materialx_source_selected) {
-        materialx_source_selected = build_materialx_graph_from_id_authority(
-            b_mat, *b_data, graph.get());
-      }
+      /* A material with an assigned SourceRegistry entry renders that entry's
+       * graph; every other material keeps its ordinary path below. */
+      const bool materialx_source_selected = build_materialx_graph_from_source_registry(
+          b_mat, graph.get());
 #else
       const bool materialx_source_selected = false;
 #endif

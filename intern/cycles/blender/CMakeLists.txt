@@ -81,11 +81,10 @@ set(LIB
   PRIVATE bf::dependencies::optional::osl
 )
 
-# MaterialX-only: native USDShade authority lookup and lowering (cycles_materialx).
+# MaterialX-only: native USDShade source registry feeders and sync lookup
+# (cycles_materialx).
 if(WITH_MATERIALX)
   list(APPEND SRC
-    materialx_authority.cpp
-    materialx_authority.h
     materialx_source.cpp
     materialx_source.h
   )
@@ -138,15 +137,7 @@ add_dependencies(bf_intern_cycles bf_rna)
 
 delayed_install(${CMAKE_CURRENT_SOURCE_DIR} "${ADDON_FILES}" ${CYCLES_INSTALL_PATH})
 
-# Actual localized Material copies and a separate preview Main; no render execution.
 if(WITH_GTESTS AND WITH_MATERIALX)
-  blender_add_test_suite_lib(cycles_blender_authority
-    "materialx_authority_test.cpp"
-    "${INC}"
-    "${INC_SYS}"
-    "${LIB};PRIVATE;bf_intern_cycles"
-  )
-
   # SourceRegistry session_uid semantics under evaluated/localized Material
   # copies, and the registry-first/authority-second sync precedence; no
   # render execution.

@@ -9,19 +9,15 @@
 #  include <pxr/usd/usdShade/material.h>
 #endif
 #include "blender/CCL_api.h"
-#include "blender/materialx_authority.h"
 #include "blender/materialx_source.h"
 #include "materialx/source_registry.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
 #include "MEM_guardedalloc.h"
 #include "BKE_gtest_base.hh"
-#include "BKE_idprop.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
-#include "BKE_text.h"
 #include "DNA_material_types.h"
-#include "DNA_text_types.h"
 
 CCL_NAMESPACE_BEGIN
 namespace {
@@ -32,14 +28,12 @@ using namespace blender;
  * iterates) and material-preview localized copies. These pin the measured
  * ID-header behavior the registry lookup depends on -- including the
  * localization alias that carries the original's entry to its re-uided
- * preview copy -- standing in for the Text-pointer localization contract of
- * MaterialXTextDependency once the ID-property authority is deleted. */
+ * preview copy -- standing in for the Text-pointer localization contract
+ * that the deleted ID-property authority's test suite used to pin. */
 class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
  protected:
   Main *main = nullptr;
   Material *material = nullptr;
-  const string usda = "#usda 1.0\ndef Material \"Material\" {}\n";
-  const string document_uuid = "00000000-0000-0000-0000-000000000007";
 
   void SetUp() override
   {
@@ -109,11 +103,6 @@ class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
       }
     }
     return false;
-  }
-
-  void set_string(const char *key, const string &value)
-  {
-    IDP_ReplaceInGroup(material->id.properties, IDP_NewString(value.c_str(), key));
   }
 };
 
@@ -222,39 +211,24 @@ TEST_F(MaterialXSourceRegistryLocalization, EvaluatedCopySeesCurrentAssignmentOn
   free_evaluated_copy(copy);
 }
 
-TEST_F(MaterialXSourceRegistryLocalization, RegistryTakesPrecedenceAndFallsThroughToAuthority)
+TEST_F(MaterialXSourceRegistryLocalization, RegistryMembershipSelectsAndClearDeselects)
 {
-  /* A material carrying BOTH transports: a valid ID-property authority
-   * (fixture shape from the MaterialXTextDependency tests) and a registry
-   * entry. */
-  Text *text = BKE_text_add(main,
-                            (string(materialx::usda_text_prefix) + document_uuid).c_str());
-  txt_insert_buf(text, usda.c_str(), int(usda.size()));
-  material->id.properties = IDP_New(IDP_GROUP, nullptr, "properties");
-  IDPropertyTemplate enabled = {};
-  enabled.i = 1;
-  IDP_AddToGroup(material->id.properties,
-                 IDP_New(IDP_BOOLEAN, &enabled, materialx::authority_enabled_property));
-  set_string(materialx::document_uuid_property, document_uuid);
-  set_string(materialx::document_digest_property, materialx::usda_sha256_digest(usda));
-  set_string(materialx::document_usda_text_property, text->id.name + 2);
-  set_string(materialx::material_path_property, "/Material");
-  ASSERT_TRUE(find_blender_materialx_authority(*material, *main).is_valid());
-
+  /* Registry membership IS MaterialX selection: the sync seam selects the
+   * entry's graph while one exists, and reports no selection once it is
+   * cleared so the caller falls through to the material's node-tree path.
+   * (Until the ID-property authority was deleted, this test additionally
+   * pinned registry-first/authority-second ordering of the coexistence
+   * window; the window is gone, so membership is the whole contract.) */
   assign_constant("RegistryConstant", 0.25f);
 
-  /* Registry first: the sync seam selects the registry entry's graph. */
   ShaderGraph lowered;
   EXPECT_TRUE(build_materialx_graph_from_source_registry(*material, &lowered));
   EXPECT_TRUE(lowered_value_node_present(lowered, "RegistryConstant"));
 
-  /* Authority second: with the entry cleared the seam reports no selection,
-   * and the still-intact ID-property authority remains valid for the
-   * caller's fall-through arm. */
   EXPECT_TRUE(materialx::source_registry().clear(material->id.session_uid));
   ShaderGraph fallthrough_graph;
   EXPECT_FALSE(build_materialx_graph_from_source_registry(*material, &fallthrough_graph));
-  EXPECT_TRUE(find_blender_materialx_authority(*material, *main).is_valid());
+  EXPECT_FALSE(lowered_value_node_present(fallthrough_graph, "RegistryConstant"));
 }
 
 #if defined(WITH_USD)

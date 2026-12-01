@@ -2,17 +2,16 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Composed MaterialX authority smoke for Cycles CPU/CUDA parity."""
+"""Composed MaterialX source smoke for Cycles CPU/CUDA parity."""
 
 import bpy
-import hashlib
 import math
 import os
 import tempfile
 
+import _cycles
 
-DOCUMENT_UUID = "bad2d3d7-f39b-4e7d-9f09-555c4a35b410"
-TEXT_NAME = f".materialx_usdshade_{DOCUMENT_UUID}"
+
 MATERIAL_PATH = "/Looks/SourceMaterial"
 
 
@@ -170,10 +169,8 @@ texture_path = os.path.join(tempfile.gettempdir(), "materialx_composed_cuda_text
 render_path = os.path.join(tempfile.gettempdir(), "materialx_composed_cuda_render.png")
 write_green_texture(texture_path)
 source_text = source_usda(texture_path)
-source = bpy.data.texts.new(TEXT_NAME)
-source.write(source_text)
 
-material = bpy.data.materials.new("MaterialXComposedAuthority")
+material = bpy.data.materials.new("MaterialXComposedSource")
 material.use_nodes = True
 nodes = material.node_tree.nodes
 nodes.clear()
@@ -182,12 +179,10 @@ decoy = nodes.new("ShaderNodeEmission")
 decoy.inputs["Color"].default_value = (1.0, 0.0, 0.0, 1.0)
 decoy.inputs["Strength"].default_value = 5.0
 material.node_tree.links.new(decoy.outputs["Emission"], output.inputs["Surface"])
-material["materialx_authoring.cycles_native_authority"] = True
-material["materialx_authoring.document_uuid"] = DOCUMENT_UUID
-material["materialx_authoring.document_digest"] = "sha256:" + hashlib.sha256(
-    source_text.encode("utf-8")).hexdigest()
-material["materialx_authoring.document_usda_text_name"] = TEXT_NAME
-material["materialx_authoring.document_material_path"] = MATERIAL_PATH
+assigned = _cycles.materialx_assign_source(
+    session_uid=material.session_uid, usda=source_text, material_path=MATERIAL_PATH)
+require(assigned["ok"] is True,
+        "SourceRegistry assignment was refused: " + assigned["error"])
 
 bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0)
 sphere = bpy.context.object
@@ -204,4 +199,4 @@ red, green, blue = render_pixel(scene, render_path)
 print("MATERIALX_COMPOSED_PIXEL red=%.6f green=%.6f blue=%.6f" % (red, green, blue))
 require(green > red * 2.0 and blue > red * 2.0,
         "Composed MaterialX graph did not produce the expected image/scalar-mix color")
-print("MATERIALX_COMPOSED_AUTHORITY_CYCLES_SMOKE_PASS")
+print("MATERIALX_COMPOSED_SOURCE_CYCLES_SMOKE_PASS")

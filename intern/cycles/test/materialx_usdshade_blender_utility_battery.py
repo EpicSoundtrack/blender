@@ -2,14 +2,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""One-process canonical authority render battery for supported utility nodes."""
+"""One-process canonical source render battery for supported utility nodes."""
 
 import bpy
-import hashlib
 import math
 import os
 import tempfile
-import uuid
+
+import _cycles
 
 
 MATERIAL_PATH = "/Looks/SourceMaterial"
@@ -172,11 +172,7 @@ CASES = (
 )
 
 
-def authority_material(case_name, source_usda):
-    document_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"materialx-utility-battery/{case_name}"))
-    text_name = f".materialx_usdshade_{document_uuid}"
-    source = bpy.data.texts.new(text_name)
-    source.write(source_usda)
+def source_material(case_name, source_usda):
     material = bpy.data.materials.new(f"MaterialXUtilityBattery_{case_name}")
     material.use_nodes = True
     nodes = material.node_tree.nodes
@@ -186,13 +182,11 @@ def authority_material(case_name, source_usda):
     decoy.inputs["Color"].default_value = (1.0, 0.0, 0.0, 1.0)
     decoy.inputs["Strength"].default_value = 5.0
     material.node_tree.links.new(decoy.outputs["Emission"], output.inputs["Surface"])
-    material["materialx_authoring.cycles_native_authority"] = True
-    material["materialx_authoring.document_uuid"] = document_uuid
-    material["materialx_authoring.document_digest"] = "sha256:" + hashlib.sha256(
-        source_usda.encode("utf-8")).hexdigest()
-    material["materialx_authoring.document_usda_text_name"] = text_name
-    material["materialx_authoring.document_material_path"] = MATERIAL_PATH
-    return material, source
+    assigned = _cycles.materialx_assign_source(
+        session_uid=material.session_uid, usda=source_usda, material_path=MATERIAL_PATH)
+    require(assigned["ok"] is True,
+            f"{case_name}: SourceRegistry assignment was refused: " + assigned["error"])
+    return material
 
 
 def render_pixel(scene, case_name):
@@ -231,26 +225,34 @@ scene.camera = bpy.context.object
 bpy.ops.object.light_add(type="POINT", location=(1.5, -2.5, 2.0))
 bpy.context.object.data.energy = 1000.0
 
-tamper_source = None
-tamper_material = None
+cleared_case_material = None
 for case_name, source_usda, expectation in CASES:
-    material, source = authority_material(case_name, source_usda)
+    material = source_material(case_name, source_usda)
     sphere.data.materials.clear()
     sphere.data.materials.append(material)
     pixel = render_pixel(scene, case_name)
     print("MATERIALX_UTILITY_BATTERY_PIXEL %s red=%.6f green=%.6f blue=%.6f" %
           ((case_name,) + pixel))
-    require(expectation(pixel), f"{case_name}: canonical authority result was unexpected")
+    require(expectation(pixel), f"{case_name}: canonical source result was unexpected")
     if case_name == "scalar_utilities":
-        tamper_source = source
-        tamper_material = material
+        cleared_case_material = material
 
-require(tamper_source is not None and tamper_material is not None, "Battery has no tamper case")
-tamper_source.write("# tampered after canonical digest\n")
-tamper_material.update_tag()
+require(cleared_case_material is not None, "Battery has no clear case")
+# A refused re-assignment never replaces the retained entry; a clear deselects
+# MaterialX so the red decoy node tree renders again.
+refused = _cycles.materialx_assign_source(
+    session_uid=cleared_case_material.session_uid,
+    usda="#usda 1.0\nthis is not parseable usda {",
+    material_path=MATERIAL_PATH)
+require(refused["ok"] is False and refused["phase"] == "parse",
+        "Malformed USDA was not refused at the parse phase")
+require(_cycles.materialx_clear_source(session_uid=cleared_case_material.session_uid) is True,
+        "Clearing the assigned source did not report removal")
+cleared_case_material.update_tag()
 sphere.data.materials.clear()
-sphere.data.materials.append(tamper_material)
-tampered = render_pixel(scene, "tampered")
-print("MATERIALX_UTILITY_BATTERY_TAMPERED_PIXEL red=%.6f green=%.6f blue=%.6f" % tampered)
-require(max(tampered) < 0.01, "Utility battery did not fail closed for tampered authority")
+sphere.data.materials.append(cleared_case_material)
+cleared = render_pixel(scene, "cleared")
+print("MATERIALX_UTILITY_BATTERY_CLEARED_PIXEL red=%.6f green=%.6f blue=%.6f" % cleared)
+require(cleared[0] > max(cleared[1], cleared[2]) * 1.5,
+        "Utility battery did not fall back to the node tree after the source was cleared")
 print("MATERIALX_UTILITY_BATTERY_CYCLES_SMOKE_PASS")

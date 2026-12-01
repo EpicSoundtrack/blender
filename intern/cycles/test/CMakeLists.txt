@@ -177,33 +177,7 @@ endif()
 
 if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
   add_test(
-    NAME cycles_materialx_conversion_authority_blender
-    COMMAND $<TARGET_FILE:blender>
-      --background
-      --factory-startup
-      --python-exit-code 1
-      --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
-      --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_usdshade_blender_conversion_operator_test.py
-  )
-  set_tests_properties(cycles_materialx_conversion_authority_blender PROPERTIES
-    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    LABELS "cycles;materialx"
-  )
-  add_test(
-    NAME cycles_materialx_native_authority_validation
-    COMMAND $<TARGET_FILE:blender>
-      --background
-      --factory-startup
-      --python-exit-code 1
-      --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
-      --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_native_authority_validation.py
-  )
-  set_tests_properties(cycles_materialx_native_authority_validation PROPERTIES
-    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    LABELS "cycles;materialx"
-  )
-  add_test(
-    NAME cycles_materialx_authority_blender
+    NAME cycles_materialx_source_blender
     COMMAND $<TARGET_FILE:blender>
       --background
       --factory-startup
@@ -211,12 +185,12 @@ if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
       --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
       --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_usdshade_blender_smoke.py
   )
-  set_tests_properties(cycles_materialx_authority_blender PROPERTIES
+  set_tests_properties(cycles_materialx_source_blender PROPERTIES
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     LABELS "cycles;materialx"
   )
   add_test(
-    NAME cycles_materialx_texture_authority_blender
+    NAME cycles_materialx_texture_source_blender
     COMMAND $<TARGET_FILE:blender>
       --background
       --factory-startup
@@ -224,12 +198,12 @@ if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
       --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
       --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_usdshade_blender_texture_smoke.py
   )
-  set_tests_properties(cycles_materialx_texture_authority_blender PROPERTIES
+  set_tests_properties(cycles_materialx_texture_source_blender PROPERTIES
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     LABELS "cycles;materialx"
   )
   add_test(
-    NAME cycles_materialx_ramp_authority_blender
+    NAME cycles_materialx_ramp_source_blender
     COMMAND $<TARGET_FILE:blender>
       --background
       --factory-startup
@@ -237,7 +211,7 @@ if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
       --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
       --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_usdshade_blender_ramp_smoke.py
   )
-  set_tests_properties(cycles_materialx_ramp_authority_blender PROPERTIES
+  set_tests_properties(cycles_materialx_ramp_source_blender PROPERTIES
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     LABELS "cycles;materialx"
   )
@@ -255,7 +229,7 @@ if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
     LABELS "cycles;materialx"
   )
   add_test(
-    NAME cycles_materialx_composed_cuda_authority_blender
+    NAME cycles_materialx_composed_cuda_source_blender
     COMMAND $<TARGET_FILE:blender>
       --background
       --factory-startup
@@ -263,7 +237,7 @@ if(WITH_CYCLES_BLENDER AND WITH_USD AND WITH_MATERIALX)
       --env-system-scripts ${CMAKE_SOURCE_DIR}/scripts
       --python ${CMAKE_CURRENT_SOURCE_DIR}/materialx_usdshade_blender_composed_cuda_smoke.py
   )
-  set_tests_properties(cycles_materialx_composed_cuda_authority_blender PROPERTIES
+  set_tests_properties(cycles_materialx_composed_cuda_source_blender PROPERTIES
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin
     LABELS "cycles;materialx"
   )

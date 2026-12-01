@@ -2,17 +2,16 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Headless authority smoke for the exact MaterialX top-to-bottom color ramp."""
+"""Headless source smoke for the exact MaterialX top-to-bottom color ramp."""
 
 import bpy
-import hashlib
 import math
 import os
 import tempfile
 
+import _cycles
 
-DOCUMENT_UUID = "556a8170-23bd-4765-8f38-c6d073d3d509"
-TEXT_NAME = f".materialx_usdshade_{DOCUMENT_UUID}"
+
 MATERIAL_PATH = "/Looks/SourceMaterial"
 SOURCE_USDA = """#usda 1.0
 
@@ -93,12 +92,10 @@ scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "Standard"
 if scene.world is None:
-    scene.world = bpy.data.worlds.new("MaterialXRampAuthorityWorld")
+    scene.world = bpy.data.worlds.new("MaterialXRampSourceWorld")
 scene.world.color = (0.0, 0.0, 0.0)
 
-source = bpy.data.texts.new(TEXT_NAME)
-source.write(SOURCE_USDA)
-material = bpy.data.materials.new("CanonicalMaterialXRampAuthority")
+material = bpy.data.materials.new("CanonicalMaterialXRampSource")
 material.use_nodes = True
 nodes = material.node_tree.nodes
 nodes.clear()
@@ -107,13 +104,11 @@ decoy = nodes.new("ShaderNodeEmission")
 decoy.inputs["Color"].default_value = (1.0, 0.0, 0.0, 1.0)
 decoy.inputs["Strength"].default_value = 5.0
 material.node_tree.links.new(decoy.outputs["Emission"], output.inputs["Surface"])
-material["materialx_authoring.cycles_native_authority"] = True
-material["materialx_authoring.document_uuid"] = DOCUMENT_UUID
-material["materialx_authoring.document_digest"] = "sha256:" + hashlib.sha256(
-    SOURCE_USDA.encode("utf-8")
-).hexdigest()
-material["materialx_authoring.document_usda_text_name"] = TEXT_NAME
-material["materialx_authoring.document_material_path"] = MATERIAL_PATH
+
+assigned = _cycles.materialx_assign_source(
+    session_uid=material.session_uid, usda=SOURCE_USDA, material_path=MATERIAL_PATH)
+require(assigned["ok"] is True,
+        "SourceRegistry assignment was refused: " + assigned["error"])
 
 bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0)
 sphere = bpy.context.object
@@ -131,17 +126,25 @@ print("MATERIALX_RAMP_CANONICAL_PIXEL red=%.6f green=%.6f blue=%.6f" % tuple(can
 require(max(canonical[1], canonical[2]) > canonical[0] * 1.5,
         "Cycles rendered the red Blender decoy instead of the canonical MaterialX ramp")
 
-source.write("# tampered after canonical digest\n")
+# A refused re-assignment keeps the retained ramp entry rendering.
+refused = _cycles.materialx_assign_source(
+    session_uid=material.session_uid,
+    usda="#usda 1.0\nthis is not parseable usda {",
+    material_path=MATERIAL_PATH)
+require(refused["ok"] is False and refused["phase"] == "parse",
+        "Malformed USDA was not refused at the parse phase")
 material.update_tag()
-tampered = render_pixel(scene, os.path.join(tempfile.gettempdir(), "materialx_ramp_tampered.png"))
-print("MATERIALX_RAMP_TAMPERED_PIXEL red=%.6f green=%.6f blue=%.6f" % tuple(tampered))
-require(max(tampered) < 0.01, "Cycles did not fail closed for tampered ramp authority")
+retained = render_pixel(scene, os.path.join(tempfile.gettempdir(), "materialx_ramp_retained.png"))
+print("MATERIALX_RAMP_RETAINED_PIXEL red=%.6f green=%.6f blue=%.6f" % tuple(retained))
+require(max(retained[1], retained[2]) > retained[0] * 1.5,
+        "A refused assignment replaced the retained MaterialX ramp source")
 
-source.clear()
-source.write(SOURCE_USDA)
-material["materialx_authoring.document_digest"] = "sha256:not-a-canonical-digest"
+# Clearing the source deselects MaterialX: the next sync renders the decoy.
+require(_cycles.materialx_clear_source(session_uid=material.session_uid) is True,
+        "Clearing the assigned source did not report removal")
 material.update_tag()
-malformed = render_pixel(scene, os.path.join(tempfile.gettempdir(), "materialx_ramp_malformed.png"))
-print("MATERIALX_RAMP_MALFORMED_PIXEL red=%.6f green=%.6f blue=%.6f" % tuple(malformed))
-require(max(malformed) < 0.01, "Cycles did not fail closed for malformed ramp authority")
-print("MATERIALX_RAMP_AUTHORITY_CYCLES_SMOKE_PASS")
+cleared = render_pixel(scene, os.path.join(tempfile.gettempdir(), "materialx_ramp_cleared.png"))
+print("MATERIALX_RAMP_CLEARED_PIXEL red=%.6f green=%.6f blue=%.6f" % tuple(cleared))
+require(cleared[0] > max(cleared[1], cleared[2]) * 1.5,
+        "Cycles did not fall back to the node tree after the ramp source was cleared")
+print("MATERIALX_RAMP_SOURCE_CYCLES_SMOKE_PASS")

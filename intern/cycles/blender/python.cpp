@@ -14,14 +14,9 @@
 #include "session/denoising.h"
 #include "session/merge.h"
 
-#include "materialx/authority.h"
 #include "materialx/source_registry.h"
 #ifdef WITH_MATERIALX
 #  include "blender/materialx_source.h"
-#endif
-#if defined(WITH_USD) && defined(WITH_MATERIALX)
-#  include "materialx/authority_pipeline.h"
-#  include "scene/shader_graph.h"
 #endif
 
 #include "util/colorspace.h"
@@ -925,120 +920,6 @@ static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*a
                        native_compilation_flag);
 }
 
-static PyObject *materialx_validate_authority_func(PyObject * /*self*/,
-                                                   PyObject *args,
-                                                   PyObject *keywords)
-{
-  static const char *keyword_list[] = {"document_uuid",
-                                       "digest",
-                                       "usda_text_name",
-                                       "material_path",
-                                       "usda",
-                                       "api_version",
-                                       nullptr};
-  const char *document_uuid = nullptr;
-  const char *digest = nullptr;
-  const char *usda_text_name = nullptr;
-  const char *material_path = nullptr;
-  const char *usda = nullptr;
-  PyObject *api_version = nullptr;
-
-  if (!PyArg_ParseTupleAndKeywords(
-          args,
-          keywords,
-          "sssss|O" /* Required authority fields, optional exact integer API version. */,
-          (char **)keyword_list,
-          &document_uuid,
-          &digest,
-          &usda_text_name,
-          &material_path,
-          &usda,
-          &api_version))
-  {
-    return nullptr;
-  }
-
-#if defined(WITH_USD) && defined(WITH_MATERIALX)
-  if (api_version && (!PyLong_CheckExact(api_version) || PyLong_AsLong(api_version) != 1)) {
-    PyErr_Clear();
-    return Py_BuildValue("{s:O,s:O,s:s,s:s}",
-                         "available",
-                         Py_True,
-                         "valid",
-                         Py_False,
-                         "phase",
-                         "contract",
-                         "error",
-                         "Unsupported MaterialX validation API version");
-  }
-
-  materialx::Authority authority;
-  authority.document_uuid = document_uuid;
-  authority.digest = digest;
-  authority.usda_text_name = usda_text_name;
-  authority.material_path = material_path;
-  authority.usda = usda;
-
-  if (!materialx::is_valid(authority)) {
-    return Py_BuildValue("{s:O,s:O,s:s,s:s}",
-                         "available",
-                         Py_True,
-                         "valid",
-                         Py_False,
-                         "phase",
-                         "contract",
-                         "error",
-                         "MaterialX authority contract is invalid");
-  }
-
-  ShaderGraph graph;
-  string error;
-  if (!materialx::lower_usdshade_authority(authority, &graph, &error)) {
-    return Py_BuildValue("{s:O,s:O,s:s,s:s}",
-                         "available",
-                         Py_True,
-                         "valid",
-                         Py_False,
-                         "phase",
-                         "lowering",
-                         "error",
-                         error.c_str());
-  }
-
-  return Py_BuildValue("{s:O,s:O,s:s,s:s}",
-                       "available",
-                       Py_True,
-                       "valid",
-                       Py_True,
-                       "phase",
-                       "lowered",
-                       "error",
-                       "");
-#elif defined(WITH_MATERIALX)
-  return Py_BuildValue(
-      "{s:O,s:O,s:s,s:s}",
-      "available",
-      Py_False,
-      "valid",
-      Py_False,
-      "phase",
-      "unavailable",
-      "error",
-      "Cycles was built without WITH_USD; native MaterialX authority validation is unavailable.");
-#else
-  return Py_BuildValue("{s:O,s:O,s:s,s:s}",
-                       "available",
-                       Py_False,
-                       "valid",
-                       Py_False,
-                       "phase",
-                       "unavailable",
-                       "error",
-                       "Cycles was built without WITH_MATERIALX; native MaterialX authority "
-                       "validation is unavailable.");
-#endif
-}
-
 /**
  * Assign a MaterialX source to the process-wide SourceRegistry.
  *
@@ -1194,12 +1075,8 @@ static PyMethodDef methods[] = {
     /* Texture cache */
     {"maketx", (PyCFunction)maketx_func, METH_VARARGS | METH_KEYWORDS, ""},
 
-    /* MaterialX native authority capability. */
+    /* MaterialX native source capability. */
     {"materialx_capabilities", materialx_capabilities_func, METH_NOARGS, ""},
-    {"materialx_validate_authority",
-     (PyCFunction)materialx_validate_authority_func,
-     METH_VARARGS | METH_KEYWORDS,
-     ""},
 
     /* MaterialX source registry assignment (parse once, re-lower per sync). */
     {"materialx_assign_source",

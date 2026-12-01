@@ -301,6 +301,20 @@ TEST(materialx_source_registry, unalias_and_clear_all_drop_aliases_without_touch
   EXPECT_EQ(registry.lookup(93u), nullptr);
 }
 
+TEST(materialx_source_registry, alias_to_an_aliased_uid_misses_rather_than_chaining)
+{
+  /* The documented one-hop contract: an alias pointing at a uid that is
+   * itself only an alias does NOT resolve transitively. A refactor to
+   * chained resolution would change the carrier's semantics class, so the
+   * miss is pinned here. */
+  materialx::SourceRegistry registry;
+  registry.assign(5u, graph_with_float_constant("Original", 0.25f), "original|/M");
+  registry.alias(50u, 5u);
+  registry.alias(51u, 50u);
+  ASSERT_NE(registry.lookup(50u), nullptr);
+  EXPECT_EQ(registry.lookup(51u), nullptr);
+}
+
 TEST(materialx_source_registry, capabilities_transport_names_the_source_registry_contract)
 {
   /* The exact capability transport id the Python materialx_capabilities()
