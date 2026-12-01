@@ -15,6 +15,7 @@
 #include "session/merge.h"
 
 #include "materialx/authority.h"
+#include "materialx/source_registry.h"
 #ifdef WITH_MATERIALX
 #  include "blender/materialx_source.h"
 #endif
@@ -891,29 +892,6 @@ static PyObject *maketx_func(PyObject * /*self*/, PyObject *args, PyObject *keyw
 
 static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*args*/)
 {
-  PyObject *required_properties = PyTuple_New(5);
-  if (required_properties == nullptr) {
-    return nullptr;
-  }
-
-  PyTuple_SET_ITEM(
-      required_properties, 0, PyUnicode_FromString(ccl::materialx::authority_enabled_property));
-  PyTuple_SET_ITEM(
-      required_properties, 1, PyUnicode_FromString(ccl::materialx::document_uuid_property));
-  PyTuple_SET_ITEM(
-      required_properties, 2, PyUnicode_FromString(ccl::materialx::document_digest_property));
-  PyTuple_SET_ITEM(
-      required_properties, 3, PyUnicode_FromString(ccl::materialx::document_usda_text_property));
-  PyTuple_SET_ITEM(
-      required_properties, 4, PyUnicode_FromString(ccl::materialx::material_path_property));
-
-  for (int index = 0; index < 5; index++) {
-    if (PyTuple_GET_ITEM(required_properties, index) == nullptr) {
-      Py_DECREF(required_properties);
-      return nullptr;
-    }
-  }
-
 #if defined(WITH_MATERIALX) && defined(WITH_USD)
   PyObject *available = Py_True;
   PyObject *native_compilation_flag = Py_True;
@@ -930,21 +908,21 @@ static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*a
       "Cycles was built without WITH_MATERIALX; native MaterialX authority is unavailable.";
 #endif
 
-  PyObject *capabilities = Py_BuildValue("{s:O,s:s,s:i,s:O,s:s,s:O}",
-                                         "available",
-                                         available,
-                                         "transport",
-                                         "cycles-native-idproperties-v1",
-                                         "api_version",
-                                         1,
-                                         "required_id_properties",
-                                         required_properties,
-                                         "reason",
-                                         reason,
-                                         "native_compilation_flag",
-                                         native_compilation_flag);
-  Py_DECREF(required_properties);
-  return capabilities;
+  /* The v2 capability reply: availability + transport + api_version + reason
+   * (ruling R4). The v1 required_id_properties field died with the
+   * five-ID-property transport; the source-registry transport stores nothing
+   * on the Material. */
+  return Py_BuildValue("{s:O,s:s,s:i,s:s,s:O}",
+                       "available",
+                       available,
+                       "transport",
+                       materialx::source_registry_transport,
+                       "api_version",
+                       1,
+                       "reason",
+                       reason,
+                       "native_compilation_flag",
+                       native_compilation_flag);
 }
 
 static PyObject *materialx_validate_authority_func(PyObject * /*self*/,

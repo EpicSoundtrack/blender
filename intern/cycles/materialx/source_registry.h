@@ -16,6 +16,15 @@ CCL_NAMESPACE_BEGIN
 namespace materialx {
 
 /**
+ * The transport id the Python materialx_capabilities() reply reports: the
+ * source-registry contract (a document parsed once at assignment, keyed by
+ * the Material's session_uid, re-lowered per sync) that replaced the
+ * five-ID-property transport ("cycles-native-idproperties-v1"). External
+ * consumers gate on this exact string.
+ */
+inline constexpr char source_registry_transport[] = "cycles-native-source-v2";
+
+/**
  * One assigned MaterialX source for a Blender Material: the intermediate
  * `Graph` parsed exactly once when the source was assigned, plus a
  * provenance string and a monotonic assignment revision.

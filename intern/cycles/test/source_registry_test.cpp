@@ -214,6 +214,15 @@ TEST(materialx_source_registry, reassign_switches_the_lowered_result)
   }
 }
 
+TEST(materialx_source_registry, capabilities_transport_names_the_source_registry_contract)
+{
+  /* The exact capability transport id the Python materialx_capabilities()
+   * reply reports (it reads this same constant) and the one external
+   * consumers gate on: the v2 source-registry contract, not the retired
+   * five-ID-property id. */
+  EXPECT_STREQ(materialx::source_registry_transport, "cycles-native-source-v2");
+}
+
 TEST(materialx_source_registry, clear_of_unknown_key_reports_absence_and_changes_nothing)
 {
   materialx::SourceRegistry registry;
