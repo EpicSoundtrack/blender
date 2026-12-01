@@ -51,6 +51,48 @@ struct MaterialXSource {
 };
 
 /**
+ * What the registry knows about the most recent attempt to use a material's
+ * MaterialX source. Lowering happens later than assignment, per Cycles sync,
+ * so this record is the only place a refusal or a lowering failure outlives
+ * the call that produced it.
+ *
+ * One record per ORIGINAL material key (never per alias). Invariant:
+ * `error` is non-empty and single-line exactly when `state` is Refused or
+ * LowerFailed.
+ */
+struct LoweringStatus {
+  enum class State {
+    /** An assignment was refused and the material has no entry. */
+    Refused,
+    /** An entry exists and no sync has lowered it yet. */
+    Assigned,
+    /** The last sync lowered this entry revision successfully. */
+    Lowered,
+    /** The last sync's lowering of this entry revision failed. */
+    LowerFailed,
+  };
+
+  State state = State::Assigned;
+  /** "parse" or "read" (Refused), "assigned", or "lower" (Lowered, LowerFailed). */
+  string phase;
+  string error;
+  /** The entry revision this record describes; 0 for a refusal with no entry. */
+  uint64_t revision = 0;
+};
+
+/** The lowercase name of a status state, as external consumers see it. */
+const char *lowering_state_name(LoweringStatus::State state);
+
+/**
+ * Turn a raw failure reason into the single non-empty line every consumer
+ * (log scrapers, the status record, UI reports) can rely on: an empty or
+ * whitespace-only reason becomes `unrecorded_lowering_failure_reason`, runs of
+ * CR/LF collapse to one space, and surrounding whitespace is trimmed.
+ * Idempotent.
+ */
+string describe_lowering_failure(const string &raw);
+
+/**
  * Process-wide map from a Blender Material's `ID::session_uid` to its
  * assigned MaterialX source.
  *
@@ -112,13 +154,43 @@ class SourceRegistry {
    */
   bool unalias(uint32_t alias_session_uid);
 
-  /** Remove every entry and alias (test support / whole-session reset). */
+  /** Remove every entry, alias and status record (test support / whole-session reset). */
   void clear_all();
+
+  /**
+   * Record that an assignment for this material was refused. Ignored when the
+   * material has an entry: a refused re-assignment leaves the previous valid
+   * entry and its status untouched, exactly as it leaves the entry. The error
+   * is stored single-line and never empty.
+   */
+  void record_refusal(uint32_t material_session_uid, const string &phase, const string &error);
+
+  /**
+   * Record the outcome of lowering the entry at `entry_revision`. The uid is
+   * resolved like lookup() (one alias hop), so a preview copy and its
+   * original share one record. The write is dropped when the material has no
+   * entry or its entry has since been replaced (`entry_revision` is no longer
+   * current), so a concurrent re-assignment can never be marked lowered or
+   * failed by a stale result. A failure's error is stored via
+   * describe_lowering_failure().
+   */
+  void record_lowering(uint32_t material_session_uid,
+                       uint64_t entry_revision,
+                       bool ok,
+                       const string &error);
+
+  /**
+   * The status record for the key, resolved like lookup(). False when the
+   * material has neither an entry nor a recorded refusal (unassigned).
+   * assign() resets the record to Assigned; clear() and clear_all() erase it.
+   */
+  bool status(uint32_t material_session_uid, LoweringStatus *r_status) const;
 
  private:
   mutable thread_mutex mutex_;
   unordered_map<uint32_t, MaterialXSource> sources_;
   unordered_map<uint32_t, uint32_t> aliases_;
+  unordered_map<uint32_t, LoweringStatus> statuses_;
   uint64_t next_revision_ = 0;
 };
 

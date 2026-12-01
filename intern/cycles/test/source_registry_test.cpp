@@ -372,6 +372,242 @@ TEST(materialx_source_registry, reassign_after_clear_creates_a_fresh_newer_entry
   EXPECT_FALSE(lowered_value_node_present(graph, "First"));
 }
 
+
+materialx::Graph graph_with_unsupported_nodedef()
+{
+  materialx::Graph source;
+  materialx::Node node;
+  node.name = "Unsupported";
+  node.nodedef = "ND_not_a_registered_nodedef";
+  node.outputs["out"] = materialx::Type::Float;
+  source.nodes.push_back(std::move(node));
+  return source;
+}
+
+TEST(materialx_source_registry, status_moves_from_assigned_to_lowered_or_lower_failed)
+{
+  materialx::SourceRegistry registry;
+  materialx::LoweringStatus status;
+  EXPECT_FALSE(registry.status(60u, &status));
+
+  const uint64_t revision = registry.assign(60u, graph_with_float_constant("C", 0.5f), "a|/M");
+  ASSERT_TRUE(registry.status(60u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+  EXPECT_EQ(status.phase, "assigned");
+  EXPECT_TRUE(status.error.empty());
+  EXPECT_EQ(status.revision, revision);
+
+  registry.record_lowering(60u, revision, true, "");
+  ASSERT_TRUE(registry.status(60u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Lowered);
+  EXPECT_EQ(status.phase, "lower");
+  EXPECT_TRUE(status.error.empty());
+  EXPECT_EQ(status.revision, revision);
+
+  registry.record_lowering(60u, revision, false, "node 'N' was rejected");
+  ASSERT_TRUE(registry.status(60u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::LowerFailed);
+  EXPECT_EQ(status.phase, "lower");
+  EXPECT_EQ(status.error, "node 'N' was rejected");
+  EXPECT_EQ(status.revision, revision);
+
+  /* A later success of the same revision clears the failure text. */
+  registry.record_lowering(60u, revision, true, "");
+  ASSERT_TRUE(registry.status(60u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Lowered);
+  EXPECT_TRUE(status.error.empty());
+
+  EXPECT_STREQ(materialx::lowering_state_name(materialx::LoweringStatus::State::Refused),
+               "refused");
+  EXPECT_STREQ(materialx::lowering_state_name(materialx::LoweringStatus::State::Assigned),
+               "assigned");
+  EXPECT_STREQ(materialx::lowering_state_name(materialx::LoweringStatus::State::Lowered),
+               "lowered");
+  EXPECT_STREQ(materialx::lowering_state_name(materialx::LoweringStatus::State::LowerFailed),
+               "lower_failed");
+}
+
+TEST(materialx_source_registry, reassign_resets_status_and_revision)
+{
+  materialx::SourceRegistry registry;
+  const uint64_t first = registry.assign(61u, graph_with_float_constant("A", 0.1f), "a|/M");
+  registry.record_lowering(61u, first, false, "broken");
+
+  const uint64_t second = registry.assign(61u, graph_with_float_constant("B", 0.2f), "b|/M");
+  ASSERT_GT(second, first);
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(registry.status(61u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+  EXPECT_TRUE(status.error.empty());
+  EXPECT_EQ(status.revision, second);
+
+  /* A refusal followed by a successful assignment is Assigned, not Refused. */
+  registry.record_refusal(62u, "parse", "bad document");
+  ASSERT_TRUE(registry.status(62u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Refused);
+  const uint64_t third = registry.assign(62u, graph_with_float_constant("C", 0.3f), "c|/M");
+  ASSERT_TRUE(registry.status(62u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+  EXPECT_EQ(status.revision, third);
+}
+
+TEST(materialx_source_registry, clear_and_clear_all_drop_status_records)
+{
+  materialx::SourceRegistry registry;
+  materialx::LoweringStatus status;
+
+  const uint64_t revision = registry.assign(63u, graph_with_float_constant("A", 0.1f), "a|/M");
+  registry.record_lowering(63u, revision, true, "");
+  registry.record_refusal(64u, "read", "refused");
+  registry.assign(65u, graph_with_float_constant("B", 0.2f), "b|/M");
+
+  EXPECT_TRUE(registry.clear(63u));
+  EXPECT_FALSE(registry.status(63u, &status));
+  EXPECT_FALSE(registry.clear(63u));
+
+  /* A refusal record has no entry; clear() drops the record and reports
+   * that no entry was removed. */
+  EXPECT_FALSE(registry.clear(64u));
+  EXPECT_FALSE(registry.status(64u, &status));
+
+  ASSERT_TRUE(registry.status(65u, &status));
+  registry.record_refusal(66u, "parse", "x");
+  registry.clear_all();
+  EXPECT_FALSE(registry.status(65u, &status));
+  EXPECT_FALSE(registry.status(66u, &status));
+}
+
+TEST(materialx_source_registry, status_resolves_through_an_alias_and_shares_one_record)
+{
+  materialx::SourceRegistry registry;
+  const uint64_t revision = registry.assign(67u, graph_with_float_constant("A", 0.1f), "a|/M");
+  registry.alias(68u, 67u);
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(registry.status(68u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+
+  /* A write made through the alias lands on the original's record. */
+  registry.record_lowering(68u, revision, false, "preview failure");
+  ASSERT_TRUE(registry.status(67u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::LowerFailed);
+  EXPECT_EQ(status.error, "preview failure");
+  ASSERT_TRUE(registry.status(68u, &status));
+  EXPECT_EQ(status.error, "preview failure");
+
+  /* Removing the alias never touches the record; an unaliased uid misses. */
+  EXPECT_TRUE(registry.unalias(68u));
+  EXPECT_FALSE(registry.status(68u, &status));
+  EXPECT_TRUE(registry.status(67u, &status));
+
+  /* An alias of an unrecorded original misses like lookup() does. */
+  registry.alias(69u, 70u);
+  EXPECT_FALSE(registry.status(69u, &status));
+}
+
+TEST(materialx_source_registry, stale_revision_and_entryless_writes_are_ignored)
+{
+  materialx::SourceRegistry registry;
+  const uint64_t first = registry.assign(71u, graph_with_float_constant("A", 0.1f), "a|/M");
+  const uint64_t second = registry.assign(71u, graph_with_float_constant("B", 0.2f), "b|/M");
+
+  /* A result computed for the replaced revision must not mark the new one. */
+  registry.record_lowering(71u, first, false, "stale");
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(registry.status(71u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+  EXPECT_EQ(status.revision, second);
+
+  /* A write for a material with no entry creates nothing. */
+  registry.record_lowering(72u, 1u, true, "");
+  EXPECT_FALSE(registry.status(72u, &status));
+  registry.record_lowering(71u, second, true, "");
+  ASSERT_TRUE(registry.status(71u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Lowered);
+}
+
+TEST(materialx_source_registry, refusal_is_recorded_only_when_no_entry_exists)
+{
+  materialx::SourceRegistry registry;
+  materialx::LoweringStatus status;
+
+  registry.record_refusal(73u, "parse", "MaterialX source USDA could not be parsed");
+  ASSERT_TRUE(registry.status(73u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Refused);
+  EXPECT_EQ(status.phase, "parse");
+  EXPECT_EQ(status.error, "MaterialX source USDA could not be parsed");
+  EXPECT_EQ(status.revision, 0u);
+  EXPECT_EQ(registry.lookup(73u), nullptr);
+
+  /* An empty reason is replaced, never stored empty. */
+  registry.record_refusal(74u, "read", "");
+  ASSERT_TRUE(registry.status(74u, &status));
+  EXPECT_FALSE(status.error.empty());
+
+  /* A refusal that leaves a previous valid entry in place leaves its status
+   * in place too. */
+  const uint64_t revision = registry.assign(75u, graph_with_float_constant("A", 0.1f), "a|/M");
+  registry.record_lowering(75u, revision, true, "");
+  registry.record_refusal(75u, "read", "later refusal");
+  ASSERT_TRUE(registry.status(75u, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Lowered);
+  EXPECT_EQ(status.revision, revision);
+  EXPECT_TRUE(status.error.empty());
+}
+
+TEST(materialx_source_registry, describe_failure_is_never_empty_and_single_line)
+{
+  using materialx::describe_lowering_failure;
+  const string fallback = materialx::unrecorded_lowering_failure_reason;
+
+  EXPECT_EQ(describe_lowering_failure(""), fallback);
+  EXPECT_EQ(describe_lowering_failure("   \t \r\n "), fallback);
+  EXPECT_EQ(describe_lowering_failure("one reason"), "one reason");
+  EXPECT_EQ(describe_lowering_failure("first\nsecond\r\n\r\nthird"), "first second third");
+  EXPECT_EQ(describe_lowering_failure("  padded \n"), "padded");
+  /* Inner spaces are kept; only CR/LF runs collapse. */
+  EXPECT_EQ(describe_lowering_failure("a  b"), "a  b");
+
+  /* Idempotent, so applying it at several layers cannot drift. */
+  const string once = describe_lowering_failure("x\ny");
+  EXPECT_EQ(describe_lowering_failure(once), once);
+
+  /* The record applies it: a failing lowering is never stored empty. */
+  materialx::SourceRegistry registry;
+  const uint64_t revision = registry.assign(76u, graph_with_float_constant("A", 0.1f), "a|/M");
+  registry.record_lowering(76u, revision, false, "");
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(registry.status(76u, &status));
+  EXPECT_EQ(status.error, fallback);
+  registry.record_lowering(76u, revision, false, "two\nlines");
+  ASSERT_TRUE(registry.status(76u, &status));
+  EXPECT_EQ(status.error, "two lines");
+}
+
+TEST(materialx_source_registry, lower_never_fails_with_an_empty_reason)
+{
+  /* Null destination graph. */
+  {
+    string error;
+    EXPECT_FALSE(materialx::lower(graph_with_float_constant("C", 0.5f), nullptr, &error));
+    EXPECT_FALSE(error.empty());
+  }
+
+  /* A NodeDef that no family registers, with and without a pre-seeded
+   * message. */
+  {
+    ShaderGraph graph;
+    string error;
+    EXPECT_FALSE(materialx::lower(graph_with_unsupported_nodedef(), &graph, &error));
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(error.find('\n'), string::npos);
+    error.clear();
+    EXPECT_FALSE(materialx::lower(graph_with_unsupported_nodedef(), &graph, &error));
+    EXPECT_FALSE(error.empty());
+  }
+}
+
 }  // namespace
 
 CCL_NAMESPACE_END

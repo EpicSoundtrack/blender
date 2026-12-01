@@ -192,10 +192,17 @@ struct Graph {
 
 bool validate(const Graph &source);
 
+/* The reason lower() reports when a failing lowering recorded none.
+ * Defined here so the lowering entry and the source registry share one text. */
+inline constexpr char unrecorded_lowering_failure_reason[] =
+    "MaterialX graph could not be lowered (no reason was recorded)";
+
 /* `error_message`, when supplied, names the node validate() rejected. Without it
  * a failure is indistinguishable from any other, and Cycles logs the reason and
  * then renders an EMPTY graph (scene/shader.cpp), so an unnamed rejection
- * surfaces to the user only as a silently wrong image. */
+ * surfaces to the user only as a silently wrong image. A failing lower() never
+ * leaves a supplied `error_message` empty: when no reason was recorded it holds
+ * `unrecorded_lowering_failure_reason`. */
 bool lower(const Graph &source, ShaderGraph *graph, string *error_message = nullptr);
 
 }  // namespace materialx

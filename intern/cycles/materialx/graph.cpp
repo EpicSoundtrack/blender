@@ -3313,6 +3313,11 @@ bool lower(const Graph &source, ShaderGraph *graph, string *error_message)
 {
   const size_t first_new_node = graph ? graph->nodes.size() : 0;
   if (!lower_nodes(source, graph, error_message)) {
+    /* A handler may fail after routing its reason through the context but without
+     * writing one; keep the failure attributable. */
+    if (error_message != nullptr && error_message->empty()) {
+      *error_message = unrecorded_lowering_failure_reason;
+    }
     return false;
   }
   for (size_t i = first_new_node; i < graph->nodes.size(); i++) {
