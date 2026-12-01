@@ -24,10 +24,9 @@ CCL_NAMESPACE_BEGIN
 namespace {
 
 /* The sync-cost regression canary for the source-registry cache. The dual
- * transport window measured loop A (the deleted ID-property authority's
- * per-sync digest+parse+read+lower pipeline) against these loops in one
- * binary; the retained Phase 3.2 F4 evidence pins that headline number.
- * With the old path deleted, the canary keeps:
+ * transport window measured a per-sync digest+parse+read+lower loop against
+ * these loops in one binary; the retained Phase 3.2 F4 evidence pins that
+ * headline number. The canary keeps:
  *
  *   loop B -- the registry's per-sync cost: lower alone, over the Graph
  *             parsed once at assignment.
@@ -122,9 +121,7 @@ TEST(materialx_source_cache, per_sync_relower_beats_per_sync_reparse)
          (long long)loop_c.p90_us);
 
   /* The structural claim, kept loose against machine noise: re-lowering the
-   * cached graph never costs more than the parse+read it spares every sync.
-   * (While both transports coexisted this TU also timed the old authority
-   * pipeline; the retained F4 log pins that eliminated per-sync cost.) */
+   * cached graph never costs more than the parse+read it spares every sync. */
   EXPECT_LE(loop_b.median_us, loop_c.median_us);
 }
 

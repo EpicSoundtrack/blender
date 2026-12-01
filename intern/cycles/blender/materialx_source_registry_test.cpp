@@ -28,8 +28,7 @@ using namespace blender;
  * iterates) and material-preview localized copies. These pin the measured
  * ID-header behavior the registry lookup depends on -- including the
  * localization alias that carries the original's entry to its re-uided
- * preview copy -- standing in for the Text-pointer localization contract
- * that the deleted ID-property authority's test suite used to pin. */
+ * preview copy. */
 class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
  protected:
   Main *main = nullptr;
@@ -136,7 +135,7 @@ TEST_F(MaterialXSourceRegistryLocalization, PreviewLocalizedCopyMissesUntilAlias
                             LIB_ID_CREATE_LOCAL | LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_NO_ANIMDATA);
   ASSERT_NE(copy, nullptr);
 
-  /* Measured, load-bearing for the later authority deletion: a preview
+  /* Measured, load-bearing: a preview
    * localized copy gets a FRESH session_uid and a null orig_id, so uid
    * lineage does not survive this copy shape and the bare registry lookup
    * MISSES. This is why the localization carrier below exists; keep these
@@ -215,10 +214,7 @@ TEST_F(MaterialXSourceRegistryLocalization, RegistryMembershipSelectsAndClearDes
 {
   /* Registry membership IS MaterialX selection: the sync seam selects the
    * entry's graph while one exists, and reports no selection once it is
-   * cleared so the caller falls through to the material's node-tree path.
-   * (Until the ID-property authority was deleted, this test additionally
-   * pinned registry-first/authority-second ordering of the coexistence
-   * window; the window is gone, so membership is the whole contract.) */
+   * cleared so the caller falls through to the material's node-tree path. */
   assign_constant("RegistryConstant", 0.25f);
 
   ShaderGraph lowered;

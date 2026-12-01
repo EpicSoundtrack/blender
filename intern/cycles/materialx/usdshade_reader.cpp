@@ -1480,7 +1480,7 @@ bool read_identity_dot_string_input(const pxr::UsdShadeShader &shader,
  * or dot. A refused or unresolvable relative path is returned verbatim, so
  * every caller's existing path_is_relative() check still refuses it
  * (fail-closed). Absolute paths (the add-on's managed transport) are
- * unchanged. An anonymous layer (the native authority pipeline imports USDA
+ * unchanged. An anonymous layer (the source-registry assignment imports USDA
  * text) has no directory and therefore still refuses relative paths. */
 bool document_relative_asset_is_safe(const string &authored)
 {

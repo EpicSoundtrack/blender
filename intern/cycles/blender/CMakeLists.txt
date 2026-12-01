@@ -139,8 +139,8 @@ delayed_install(${CMAKE_CURRENT_SOURCE_DIR} "${ADDON_FILES}" ${CYCLES_INSTALL_PA
 
 if(WITH_GTESTS AND WITH_MATERIALX)
   # SourceRegistry session_uid semantics under evaluated/localized Material
-  # copies, and the registry-first/authority-second sync precedence; no
-  # render execution.
+  # copies, and registry-membership selection at the sync seam; no render
+  # execution.
   blender_add_test_suite_lib(cycles_blender_source_registry
     "materialx_source_registry_test.cpp"
     "${INC}"

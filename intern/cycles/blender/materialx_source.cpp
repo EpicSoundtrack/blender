@@ -44,10 +44,10 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
 
   string error;
   if (!materialx::lower(source->graph, graph, &error)) {
-    /* Fail closed, like the ID-property authority arm: the material stays
-     * selected and renders the (empty) graph instead of an unrelated node
-     * tree. One stable log line for external log consumers; the structured
-     * error-shader channel replaces this arm in a later phase. */
+    /* Fail closed: the material stays selected and renders the (empty)
+     * graph instead of an unrelated node tree. One stable log line for
+     * external log consumers; the structured error-shader channel replaces
+     * this arm in a later phase. */
     LOG_ERROR << "MaterialX source could not be lowered: " << error;
   }
   return true;

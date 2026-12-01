@@ -895,18 +895,18 @@ static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*a
   PyObject *available = Py_False;
   PyObject *native_compilation_flag = Py_True;
   const char *reason =
-      "Cycles was built without WITH_USD; native MaterialX authority is unavailable.";
+      "Cycles was built without WITH_USD; native MaterialX source rendering is unavailable.";
 #else
   PyObject *available = Py_False;
   PyObject *native_compilation_flag = Py_False;
   const char *reason =
-      "Cycles was built without WITH_MATERIALX; native MaterialX authority is unavailable.";
+      "Cycles was built without WITH_MATERIALX; native MaterialX source rendering is "
+      "unavailable.";
 #endif
 
-  /* The v2 capability reply: availability + transport + api_version + reason
-   * (ruling R4). The v1 required_id_properties field died with the
-   * five-ID-property transport; the source-registry transport stores nothing
-   * on the Material. */
+  /* The capability reply: availability + transport + api_version + reason.
+   * The source-registry transport stores nothing on the Material, so no
+   * per-Material property list is reported. */
   return Py_BuildValue("{s:O,s:s,s:i,s:s,s:O}",
                        "available",
                        available,
