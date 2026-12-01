@@ -15,8 +15,10 @@
 #include "session/merge.h"
 
 #include "materialx/authority.h"
-#if defined(WITH_USD) && defined(WITH_MATERIALX)
+#ifdef WITH_MATERIALX
 #  include "blender/materialx_source.h"
+#endif
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
 #  include "materialx/authority_pipeline.h"
 #  include "scene/shader_graph.h"
 #endif
@@ -1130,6 +1132,44 @@ static PyObject *materialx_assign_source_func(PyObject * /*self*/,
 #endif
 }
 
+/**
+ * Remove a material's assigned MaterialX source from the SourceRegistry.
+ *
+ * materialx_clear_source(session_uid) is the disable semantics of the
+ * source-registry transport: after the call the material has no registry
+ * entry, so the next Cycles sync falls through to its ordinary node-tree
+ * path. Returns True when an assigned entry was removed and False when the
+ * material had none; clearing a material with no entry is not an error and
+ * changes nothing, so repeated clears are safe (idempotent).
+ */
+static PyObject *materialx_clear_source_func(PyObject * /*self*/,
+                                             PyObject *args,
+                                             PyObject *keywords)
+{
+  static const char *keyword_list[] = {"session_uid", nullptr};
+  unsigned int session_uid = 0;
+
+  if (!PyArg_ParseTupleAndKeywords(args,
+                                   keywords,
+                                   "I" /* Exact Material session_uid. */,
+                                   (char **)keyword_list,
+                                   &session_uid))
+  {
+    return nullptr;
+  }
+
+#ifdef WITH_MATERIALX
+  if (clear_materialx_source(session_uid)) {
+    Py_RETURN_TRUE;
+  }
+  Py_RETURN_FALSE;
+#else
+  /* This build carries no MaterialX SourceRegistry, so no material has an
+   * entry to remove; report absence exactly like an unassigned material. */
+  Py_RETURN_FALSE;
+#endif
+}
+
 #ifdef __GNUC__
 #  ifdef __clang__
 #    pragma clang diagnostic push
@@ -1186,6 +1226,10 @@ static PyMethodDef methods[] = {
     /* MaterialX source registry assignment (parse once, re-lower per sync). */
     {"materialx_assign_source",
      (PyCFunction)materialx_assign_source_func,
+     METH_VARARGS | METH_KEYWORDS,
+     ""},
+    {"materialx_clear_source",
+     (PyCFunction)materialx_clear_source_func,
      METH_VARARGS | METH_KEYWORDS,
      ""},
 

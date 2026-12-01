@@ -53,6 +53,11 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
   return true;
 }
 
+bool clear_materialx_source(const uint32_t material_session_uid)
+{
+  return materialx::source_registry().clear(material_session_uid);
+}
+
 #if defined(WITH_USD)
 bool assign_materialx_source_from_usda(const uint32_t material_session_uid,
                                        const string &usda,

@@ -214,6 +214,54 @@ TEST(materialx_source_registry, reassign_switches_the_lowered_result)
   }
 }
 
+TEST(materialx_source_registry, clear_of_unknown_key_reports_absence_and_changes_nothing)
+{
+  materialx::SourceRegistry registry;
+  /* Clearing a key that was never assigned is not an error: it reports
+   * absence, repeatedly, and leaves every other entry untouched. The Python
+   * removal entry (materialx_clear_source) surfaces exactly this bool as
+   * False, so a disable call for a material with no entry is safely
+   * idempotent. */
+  EXPECT_FALSE(registry.clear(40u));
+  EXPECT_FALSE(registry.clear(40u));
+
+  registry.assign(41u, graph_with_float_constant("Kept", 0.5f), "kept|/M");
+  EXPECT_FALSE(registry.clear(40u));
+
+  const materialx::MaterialXSource *kept = registry.lookup(41u);
+  ASSERT_NE(kept, nullptr);
+  EXPECT_EQ(kept->graph.nodes[0].name, "Kept");
+}
+
+TEST(materialx_source_registry, reassign_after_clear_creates_a_fresh_newer_entry)
+{
+  materialx::SourceRegistry registry;
+  const uint64_t first = registry.assign(
+      17u, graph_with_float_constant("First", 0.25f), "first|/M");
+
+  /* The full disable/re-enable round trip: clear removes the entry (the
+   * material falls through to its node tree), and a later assignment of the
+   * same key starts a fresh entry with a strictly newer revision rather than
+   * resurrecting anything from before the clear. */
+  EXPECT_TRUE(registry.clear(17u));
+  EXPECT_EQ(registry.lookup(17u), nullptr);
+
+  const uint64_t second = registry.assign(
+      17u, graph_with_float_constant("Second", 0.75f), "second|/M");
+  EXPECT_GT(second, first);
+
+  const materialx::MaterialXSource *entry = registry.lookup(17u);
+  ASSERT_NE(entry, nullptr);
+  EXPECT_EQ(entry->revision, second);
+  EXPECT_EQ(entry->identity, "second|/M");
+
+  ShaderGraph graph;
+  string error;
+  ASSERT_TRUE(materialx::lower(entry->graph, &graph, &error)) << error;
+  EXPECT_TRUE(lowered_value_node_present(graph, "Second"));
+  EXPECT_FALSE(lowered_value_node_present(graph, "First"));
+}
+
 }  // namespace
 
 CCL_NAMESPACE_END

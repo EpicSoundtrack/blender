@@ -40,6 +40,19 @@ uint32_t materialx_source_key(const blender::ID &id);
 bool build_materialx_graph_from_source_registry(const blender::Material &material,
                                                 ShaderGraph *graph);
 
+/**
+ * Remove the material's SourceRegistry entry, deselecting MaterialX for it:
+ * the next sync falls through to the material's ordinary node-tree path. This
+ * is the one downstream removal entry the `_cycles.materialx_clear_source`
+ * Python function wraps, the disable semantics of the source-registry
+ * transport.
+ *
+ * Returns true when an assigned entry was removed and false when the material
+ * had none. Clearing a material with no entry is not an error and changes
+ * nothing, so repeated clears are safe (idempotent).
+ */
+bool clear_materialx_source(uint32_t material_session_uid);
+
 #if defined(WITH_USD)
 /**
  * Parse a USDA document once, read the named material into the MaterialX
