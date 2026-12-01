@@ -1694,7 +1694,8 @@ class CyclesPreferences(bpy.types.AddonPreferences):
     use_materialx_error_shader: BoolProperty(
         name="MaterialX Error Shader",
         description="Render materials whose MaterialX source cannot be lowered as bright magenta and "
-                    "report the reason, instead of silently rendering an empty shader. "
+                    "report the reason, instead of silently rendering an empty shader. A debugging aid: "
+                    "the magenta is not sampled as a light but can still tint nearby surfaces indirectly. "
                     "Takes effect the next time the material is synced",
         default=False,
     )
@@ -2024,12 +2025,19 @@ class CyclesPreferences(bpy.types.AddonPreferences):
                         row.active = False
                 row.prop(device, "use", text=name, translate=False)
 
+    def _draw_materialx_error_shader(self, layout):
+        import _cycles
+        capabilities = getattr(_cycles, "materialx_capabilities", None)
+        if callable(capabilities) and capabilities()["available"]:
+            layout.prop(self, "use_materialx_error_shader")
+
     def draw_impl(self, layout, context):
         row = layout.row()
         row.prop(self, "compute_device_type", expand=True)
 
         compute_device_type = self.get_compute_device_type()
         if compute_device_type == 'NONE':
+            self._draw_materialx_error_shader(layout)
             return
         row = layout.row()
         devices = self.get_device_list(compute_device_type)
@@ -2092,13 +2100,10 @@ class CyclesPreferences(bpy.types.AddonPreferences):
             row.active = has_hardware_rt
             row.prop(self, "use_oneapirt")
 
+        self._draw_materialx_error_shader(layout)
+
     def draw(self, context):
         self.draw_impl(self.layout, context)
-
-        import _cycles
-        capabilities = getattr(_cycles, "materialx_capabilities", None)
-        if callable(capabilities) and capabilities()["available"]:
-            self.layout.prop(self, "use_materialx_error_shader")
 
 
 class CyclesView3DShadingSettings(bpy.types.PropertyGroup):

@@ -57,9 +57,11 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
 
 /**
  * Run a lowering step so that an exception escaping it becomes a failure:
- * the step's reason is replaced by "internal error: <what>", and everything
- * it added to `graph` is removed again, links included. The sync seam's
- * exception boundary; exposed so the containment itself can be exercised.
+ * the step's reason is replaced by "internal error: <what>" ("internal error:
+ * unknown exception" when the thrown object is not a std::exception), and
+ * everything it added to `graph` is removed again, links included. The sync
+ * seam's exception boundary; exposed so the containment itself can be
+ * exercised.
  */
 bool lower_with_containment(ShaderGraph *graph,
                             string *r_error,

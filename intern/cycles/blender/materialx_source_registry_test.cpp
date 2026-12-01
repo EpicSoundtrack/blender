@@ -351,6 +351,61 @@ TEST_F(MaterialXSourceRegistryLocalization, ThrowingLoweringIsContainedAndRolled
   EXPECT_EQ(passthrough_error, "plain failure");
 }
 
+TEST_F(MaterialXSourceRegistryLocalization, RollbackNeverUnlinksAnUnlinkedSocket)
+{
+  /* ShaderGraph::disconnect(ShaderInput *) requires a link: it asserts in
+   * assert-enabled builds and clears the `simplified` flag in every build.
+   * Rolling back a node none of whose sockets were ever linked must therefore
+   * not go through it. The flag is the observable that also holds in builds
+   * without asserts: it stays as the lowering left it. */
+  ShaderGraph graph;
+  const size_t node_count_before = graph.nodes.size();
+
+  string error;
+  const bool lowered = lower_with_containment(&graph, &error, [&](string *) {
+    graph.create_node<EmissionNode>();
+    graph.simplified = true;
+    throw std::runtime_error("unlinked sockets only");
+    return true;
+  });
+
+  EXPECT_FALSE(lowered);
+  EXPECT_EQ(error, "internal error: unlinked sockets only");
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  EXPECT_TRUE(graph.simplified);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, NonStandardExceptionIsContainedAndRolledBack)
+{
+  struct NotAStandardException {
+    int code;
+  };
+
+  ShaderGraph graph;
+  EmissionNode *kept = graph.create_node<EmissionNode>();
+  const size_t node_count_before = graph.nodes.size();
+
+  string error = "stale";
+  const bool lowered = lower_with_containment(&graph, &error, [&](string *) {
+    EmissionNode *added = graph.create_node<EmissionNode>();
+    graph.connect(added->output("Emission"), graph.output()->input("Surface"));
+    graph.connect(kept->output("Emission"), added->input("Color"));
+    throw NotAStandardException{7};
+    return true;
+  });
+
+  EXPECT_FALSE(lowered);
+  EXPECT_EQ(error, "internal error: unknown exception");
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  EXPECT_TRUE(kept->output("Emission")->links.empty());
+
+  /* The reason is optional at the boundary. */
+  EXPECT_FALSE(lower_with_containment(&graph, nullptr, [](string *) -> bool {
+    throw NotAStandardException{8};
+  }));
+}
+
 TEST_F(MaterialXSourceRegistryLocalization, StatusReplyNamesEveryState)
 {
   const uint32_t key = material->id.session_uid;
@@ -395,6 +450,21 @@ TEST_F(MaterialXSourceRegistryLocalization, StatusReplyNamesEveryState)
   EXPECT_EQ(reply.revision, failing_revision);
 
   /* The error text is present exactly for the two failure states. */
+  EXPECT_FALSE(reply.error.empty());
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, StatusReplyErrorsAreSingleLine)
+{
+  const uint32_t key = material->id.session_uid;
+
+  materialx::source_registry().record_refusal(key, "read", "first line\r\nsecond line\n");
+  EXPECT_EQ(materialx_source_status_reply(key).error, "first line second line");
+
+  const uint64_t revision = assign_constant("Reported", 0.25f);
+  materialx::source_registry().record_lowering(key, revision, false, "\n  failed\nbecause\n");
+  const MaterialXSourceStatusReply reply = materialx_source_status_reply(key);
+  EXPECT_EQ(reply.state, "lower_failed");
+  EXPECT_EQ(reply.error.find_first_of("\r\n"), string::npos);
   EXPECT_FALSE(reply.error.empty());
 }
 

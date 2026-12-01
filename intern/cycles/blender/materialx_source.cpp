@@ -45,34 +45,52 @@ uint32_t materialx_source_key(const blender::ID &id)
   return id.orig_id ? id.orig_id->session_uid : id.session_uid;
 }
 
+/* Remove everything a failed lowering added to the graph, links included, so
+ * no surviving node keeps a link into a node that no longer exists. Only
+ * linked sockets are unlinked: ShaderGraph::disconnect(ShaderInput *) requires
+ * a link. */
+static void roll_back_added_nodes(ShaderGraph *graph, const size_t original_node_count)
+{
+  for (size_t i = original_node_count; i < graph->nodes.size(); i++) {
+    ShaderNode *node = graph->nodes[i];
+    for (ShaderInput *input : node->inputs) {
+      if (input->link != nullptr) {
+        graph->disconnect(input);
+      }
+    }
+    for (ShaderOutput *output : node->outputs) {
+      if (!output->links.empty()) {
+        graph->disconnect(output);
+      }
+    }
+  }
+  graph->nodes.resize(original_node_count);
+}
+
 bool lower_with_containment(ShaderGraph *graph,
                             string *r_error,
                             const std::function<bool(string *)> &lowering)
 {
   const size_t original_node_count = graph ? graph->nodes.size() : 0;
+  string reason;
   try {
     return lowering(r_error);
   }
   catch (const std::exception &exception) {
-    if (graph != nullptr) {
-      /* Unlink before dropping, so no surviving node keeps a link into a
-       * node that no longer exists. */
-      for (size_t i = original_node_count; i < graph->nodes.size(); i++) {
-        ShaderNode *node = graph->nodes[i];
-        for (ShaderInput *input : node->inputs) {
-          graph->disconnect(input);
-        }
-        for (ShaderOutput *output : node->outputs) {
-          graph->disconnect(output);
-        }
-      }
-      graph->nodes.resize(original_node_count);
-    }
-    if (r_error != nullptr) {
-      *r_error = string("internal error: ") + exception.what();
-    }
-    return false;
+    reason = exception.what();
   }
+  catch (...) {
+    /* The lowering reads user-authored documents through third-party
+     * libraries; whatever they throw must not unwind through sync. */
+    reason = "unknown exception";
+  }
+  if (graph != nullptr) {
+    roll_back_added_nodes(graph, original_node_count);
+  }
+  if (r_error != nullptr) {
+    *r_error = "internal error: " + reason;
+  }
+  return false;
 }
 
 bool build_materialx_graph_from_source_registry(const blender::Material &material,

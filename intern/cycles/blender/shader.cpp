@@ -1721,11 +1721,13 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         materialx_error_shader = apply_materialx_error_shader(graph,
                                                               materialx_error_shader_enabled());
       }
-      if (materialx_error_shader) {
+      if (materialx_error_shader && b_engine != nullptr) {
         const string message = string_printf(
             "Cycles: material \"%s\" rendered as an error shader. %s",
             shader->name.c_str(),
             materialx_failure.c_str());
+        /* RE_engine_report drops the message when the engine has neither a
+         * render nor a report list. */
         RE_engine_report(b_engine, blender::RPT_WARNING, message.c_str());
       }
 #else
@@ -1754,7 +1756,9 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
       shader->set_displacement_method(get_displacement_method(b_mat));
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
       if (materialx_error_shader) {
-        /* An error pixel must not light the rest of the scene. */
+        /* Keep the error material out of direct light sampling (next-event
+         * and light tree). Indirect light still reaches neighbouring surfaces
+         * from it: the sampling method does not remove the emission. */
         shader->set_emission_sampling_method(EMISSION_SAMPLING_NONE);
       }
 #endif
