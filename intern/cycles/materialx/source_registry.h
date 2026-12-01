@@ -39,8 +39,8 @@ struct MaterialXSource {
   Graph graph;
   /**
    * Diagnostics only, never a cache key: "<root-layer identifier>|<material
-   * prim path>" for importer-fed entries, "assigned:<revision>|<material
-   * prim path>" for entries fed through the Python assignment entry.
+   * prim path>" for importer-fed entries, "assigned:usda|<material prim
+   * path>" for entries fed through the Python assignment entry.
    */
   string identity;
   /**
@@ -84,12 +84,41 @@ class SourceRegistry {
   /** Remove one entry; false when the material had none. */
   bool clear(uint32_t material_session_uid);
 
-  /** Remove every entry (test support / explicit whole-session reset). */
+  /**
+   * Register `alias_session_uid` so that lookup() resolves it to
+   * `original_session_uid`'s entry.
+   *
+   * This is the preview-localization carrier: Blender's preview pipeline
+   * localizes the Material into a separate preview Main, and the localized
+   * copy's ID header is rebuilt rather than copied -- it gets a fresh
+   * session_uid and no orig_id link back to the original -- so a direct
+   * lookup for the copy misses. The localization site registers the copy's
+   * session_uid as an alias of the original's when the copy is made (the
+   * only moment both uids are in hand) and unalias()es it when the copy is
+   * freed.
+   *
+   * An alias is a lookup indirection, never an entry: it does not select
+   * MaterialX for anything by itself, lookup() through it misses whenever
+   * the aliased ORIGINAL has no current entry, and it follows a later
+   * assign()/clear() of the original exactly like a direct lookup would.
+   * Aliases resolve in one hop and never chain. A self-alias is ignored.
+   * Re-registering an alias uid replaces its target.
+   */
+  void alias(uint32_t alias_session_uid, uint32_t original_session_uid);
+
+  /**
+   * Remove one alias; false when none was registered for that uid. Entries
+   * are never touched: the aliased original keeps its source.
+   */
+  bool unalias(uint32_t alias_session_uid);
+
+  /** Remove every entry and alias (test support / whole-session reset). */
   void clear_all();
 
  private:
   mutable thread_mutex mutex_;
   unordered_map<uint32_t, MaterialXSource> sources_;
+  unordered_map<uint32_t, uint32_t> aliases_;
   uint64_t next_revision_ = 0;
 };
 

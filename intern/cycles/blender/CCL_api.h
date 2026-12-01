@@ -54,4 +54,24 @@ bool CCL_materialx_assign_material_source(uint32_t material_session_uid,
  */
 bool CCL_materialx_clear_material_source(uint32_t material_session_uid);
 
+/**
+ * Register a session_uid alias for registry lookups. Preview localization
+ * rebuilds the ID header of its Material copy (a fresh session_uid, no
+ * orig_id link back to the original), so the preview pipeline registers the
+ * localized copy's session_uid as an alias of the original material's when
+ * the copy is made. An alias is only a lookup indirection: it misses
+ * whenever the original has no current registry entry, and it never selects
+ * MaterialX for a material by itself. Defined in builds with WITH_MATERIALX
+ * like the functions above; needs no USD.
+ */
+void CCL_materialx_alias_material_source(uint32_t alias_session_uid,
+                                         uint32_t original_session_uid);
+
+/**
+ * Drop one alias registered by CCL_materialx_alias_material_source, called
+ * when the preview copy carrying that session_uid is freed. Returns false
+ * when no alias was registered for it. Registry entries are never touched.
+ */
+bool CCL_materialx_unalias_material_source(uint32_t alias_session_uid);
+
 }  // namespace blender

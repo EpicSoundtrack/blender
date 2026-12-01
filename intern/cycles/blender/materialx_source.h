@@ -25,6 +25,11 @@ class ShaderGraph;
  * session_uid; the depsgraph instead points the copy at its original through
  * orig_id. Feeders key the registry by the ORIGINAL material's session_uid,
  * so the lookup resolves through orig_id when it is present.
+ *
+ * Material-preview LOCALIZED copies have no orig_id at all (only the
+ * depsgraph sets it); they land on the copy's fresh session_uid, which the
+ * preview pipeline registers as a registry lookup alias of the original's
+ * uid for the copy's lifetime (SourceRegistry::alias).
  */
 uint32_t materialx_source_key(const blender::ID &id);
 

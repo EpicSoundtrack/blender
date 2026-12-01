@@ -149,4 +149,15 @@ bool CCL_materialx_clear_material_source(const uint32_t material_session_uid)
   return ccl::materialx::source_registry().clear(material_session_uid);
 }
 
+void CCL_materialx_alias_material_source(const uint32_t alias_session_uid,
+                                         const uint32_t original_session_uid)
+{
+  ccl::materialx::source_registry().alias(alias_session_uid, original_session_uid);
+}
+
+bool CCL_materialx_unalias_material_source(const uint32_t alias_session_uid)
+{
+  return ccl::materialx::source_registry().unalias(alias_session_uid);
+}
+
 }  // namespace blender

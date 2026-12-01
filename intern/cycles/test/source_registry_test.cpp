@@ -214,6 +214,93 @@ TEST(materialx_source_registry, reassign_switches_the_lowered_result)
   }
 }
 
+TEST(materialx_source_registry, alias_resolves_the_original_entry_for_a_localized_copy_uid)
+{
+  materialx::SourceRegistry registry;
+  const uint64_t revision = registry.assign(
+      5u, graph_with_float_constant("Constant", 0.25f), "layer.usda|/Looks/Material");
+
+  /* The preview-localization carrier: the localized copy's fresh uid is
+   * registered as an alias of the original's, and a lookup through it hands
+   * back the SAME entry (same object, same revision) a direct lookup of the
+   * original does. */
+  registry.alias(99u, 5u);
+  const materialx::MaterialXSource *via_alias = registry.lookup(99u);
+  ASSERT_NE(via_alias, nullptr);
+  EXPECT_EQ(via_alias, registry.lookup(5u));
+  EXPECT_EQ(via_alias->revision, revision);
+
+  /* Publish-after-preview ordering: an alias registered before the original
+   * has an entry misses until the assignment lands, then resolves. */
+  registry.alias(98u, 6u);
+  EXPECT_EQ(registry.lookup(98u), nullptr);
+  registry.assign(6u, graph_with_float_constant("Late", 0.5f), "late|/M");
+  const materialx::MaterialXSource *late = registry.lookup(98u);
+  ASSERT_NE(late, nullptr);
+  EXPECT_EQ(late->graph.nodes[0].name, "Late");
+
+  /* A reassignment of the original is seen through the alias: the alias is
+   * an indirection, never a snapshot. */
+  registry.assign(5u, graph_with_float_constant("Replaced", 0.75f), "replaced|/M");
+  const materialx::MaterialXSource *replaced = registry.lookup(99u);
+  ASSERT_NE(replaced, nullptr);
+  EXPECT_EQ(replaced->graph.nodes[0].name, "Replaced");
+}
+
+TEST(materialx_source_registry, alias_never_fabricates_an_entry_and_misses_when_target_cleared)
+{
+  materialx::SourceRegistry registry;
+  registry.assign(7u, graph_with_float_constant("Target", 0.25f), "target|/M");
+  registry.assign(8u, graph_with_float_constant("Unrelated", 0.5f), "unrelated|/M");
+  registry.alias(90u, 7u);
+
+  /* Clearing the ORIGINAL makes every route to it miss -- the alias never
+   * falls back to another material's entry and never resurrects anything. */
+  EXPECT_TRUE(registry.clear(7u));
+  EXPECT_EQ(registry.lookup(7u), nullptr);
+  EXPECT_EQ(registry.lookup(90u), nullptr);
+
+  /* A later re-assignment of the original resolves through the still
+   * registered alias again. */
+  registry.assign(7u, graph_with_float_constant("Fresh", 0.75f), "fresh|/M");
+  const materialx::MaterialXSource *fresh = registry.lookup(90u);
+  ASSERT_NE(fresh, nullptr);
+  EXPECT_EQ(fresh->graph.nodes[0].name, "Fresh");
+
+  /* An alias uid that was never registered stays an ordinary miss, and a
+   * self-alias is ignored rather than stored. */
+  EXPECT_EQ(registry.lookup(91u), nullptr);
+  registry.alias(8u, 8u);
+  const materialx::MaterialXSource *unrelated = registry.lookup(8u);
+  ASSERT_NE(unrelated, nullptr);
+  EXPECT_EQ(unrelated->graph.nodes[0].name, "Unrelated");
+}
+
+TEST(materialx_source_registry, unalias_and_clear_all_drop_aliases_without_touching_entries)
+{
+  materialx::SourceRegistry registry;
+  registry.assign(12u, graph_with_float_constant("Kept", 0.25f), "kept|/M");
+  registry.alias(92u, 12u);
+  ASSERT_NE(registry.lookup(92u), nullptr);
+
+  /* unalias removes exactly the indirection: the alias uid misses again,
+   * the original keeps its entry, and a repeated unalias reports absence
+   * (the preview free path may run against an already dropped alias). */
+  EXPECT_TRUE(registry.unalias(92u));
+  EXPECT_EQ(registry.lookup(92u), nullptr);
+  ASSERT_NE(registry.lookup(12u), nullptr);
+  EXPECT_FALSE(registry.unalias(92u));
+
+  /* clear_all drops aliases with the entries: after the reset a re-assigned
+   * original does NOT resolve through a pre-reset alias. */
+  registry.alias(93u, 12u);
+  registry.clear_all();
+  EXPECT_EQ(registry.lookup(12u), nullptr);
+  registry.assign(12u, graph_with_float_constant("Second", 0.5f), "second|/M");
+  EXPECT_NE(registry.lookup(12u), nullptr);
+  EXPECT_EQ(registry.lookup(93u), nullptr);
+}
+
 TEST(materialx_source_registry, capabilities_transport_names_the_source_registry_contract)
 {
   /* The exact capability transport id the Python materialx_capabilities()

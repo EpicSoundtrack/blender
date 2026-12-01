@@ -30,9 +30,10 @@ using namespace blender;
 /* SourceRegistry session_uid semantics under the two Material copy shapes
  * Cycles actually meets: depsgraph-evaluated copies (what shader sync
  * iterates) and material-preview localized copies. These pin the measured
- * ID-header behavior the registry lookup depends on, standing in for the
- * Text-pointer localization contract of MaterialXTextDependency once the
- * ID-property authority is deleted. */
+ * ID-header behavior the registry lookup depends on -- including the
+ * localization alias that carries the original's entry to its re-uided
+ * preview copy -- standing in for the Text-pointer localization contract of
+ * MaterialXTextDependency once the ID-property authority is deleted. */
 class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
  protected:
   Main *main = nullptr;
@@ -74,17 +75,22 @@ class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
   /* Same copy shape as the depsgraph's evaluated-copy expansion (allocation
    * as in IDNode::init_copy_on_write, the in-place copy as in
    * id_copy_inplace_no_main, orig_id as in deg_tag_eval_copy_id). */
-  Material *evaluated_copy()
+  Material *evaluated_copy_of(Material *source)
   {
     ID *copy = BKE_libblock_alloc_notest(ID_MA);
     EXPECT_NE(BKE_id_copy_ex(nullptr,
-                             &material->id,
+                             &source->id,
                              &copy,
                              LIB_ID_COPY_LOCALIZE | LIB_ID_CREATE_NO_ALLOCATE |
                                  LIB_ID_COPY_SET_COPIED_ON_WRITE),
               nullptr);
-    copy->orig_id = &material->id;
+    copy->orig_id = &source->id;
     return reinterpret_cast<Material *>(copy);
+  }
+
+  Material *evaluated_copy()
+  {
+    return evaluated_copy_of(material);
   }
 
   void free_evaluated_copy(Material *copy)
@@ -130,7 +136,7 @@ TEST_F(MaterialXSourceRegistryLocalization, EvaluatedCopyResolvesEntryThroughOri
   free_evaluated_copy(copy);
 }
 
-TEST_F(MaterialXSourceRegistryLocalization, PreviewLocalizedCopyReUidsAndMissesRegistry)
+TEST_F(MaterialXSourceRegistryLocalization, PreviewLocalizedCopyMissesUntilAliasedThenResolves)
 {
   assign_constant("Constant", 0.25f);
 
@@ -143,16 +149,41 @@ TEST_F(MaterialXSourceRegistryLocalization, PreviewLocalizedCopyReUidsAndMissesR
 
   /* Measured, load-bearing for the later authority deletion: a preview
    * localized copy gets a FRESH session_uid and a null orig_id, so uid
-   * lineage does not survive this copy shape and the registry lookup
-   * misses. While both transports coexist the preview copy falls through to
-   * the ID-property authority / node-tree arm; a preview path for
-   * registry-fed materials needs its own carrier before the authority can
-   * go away. */
+   * lineage does not survive this copy shape and the bare registry lookup
+   * MISSES. This is why the localization carrier below exists; keep these
+   * assertions so a Blender-side change to either fact is caught here. */
   EXPECT_NE(copy->session_uid, material->id.session_uid);
   EXPECT_EQ(copy->orig_id, nullptr);
   EXPECT_EQ(materialx::source_registry().lookup(materialx_source_key(*copy)), nullptr);
 
-  /* The original still resolves. */
+  /* The carrier, in the exact call shape duplicate_ids uses right after
+   * making the copy: the copy's fresh uid becomes a lookup alias of the
+   * original's, and the copy now resolves the original's entry. */
+  blender::CCL_materialx_alias_material_source(copy->session_uid, material->id.session_uid);
+  const materialx::MaterialXSource *via_copy = materialx::source_registry().lookup(
+      materialx_source_key(*copy));
+  ASSERT_NE(via_copy, nullptr);
+  EXPECT_EQ(via_copy, materialx::source_registry().lookup(material->id.session_uid));
+
+  /* What preview shader sync actually iterates: a depsgraph-EVALUATED copy
+   * of the localized copy. Its orig_id points at the localized copy, so the
+   * key hop lands on the copy's fresh uid and the alias resolves it. */
+  Material *evaluated = evaluated_copy_of(reinterpret_cast<Material *>(copy));
+  ASSERT_EQ(evaluated->id.orig_id, copy);
+  const materialx::MaterialXSource *via_evaluated = materialx::source_registry().lookup(
+      materialx_source_key(evaluated->id));
+  ASSERT_NE(via_evaluated, nullptr);
+  ASSERT_EQ(via_evaluated->graph.nodes.size(), 1u);
+  EXPECT_EQ(via_evaluated->graph.nodes[0].name, "Constant");
+  free_evaluated_copy(evaluated);
+
+  /* The free seam, in the exact call shape preview_id_copy_free uses: the
+   * alias dies with the copy (idempotently), the original's entry does not. */
+  EXPECT_TRUE(blender::CCL_materialx_unalias_material_source(copy->session_uid));
+  EXPECT_EQ(materialx::source_registry().lookup(materialx_source_key(*copy)), nullptr);
+  EXPECT_FALSE(blender::CCL_materialx_unalias_material_source(copy->session_uid));
+
+  /* The original resolves directly throughout. */
   EXPECT_NE(materialx::source_registry().lookup(materialx_source_key(material->id)), nullptr);
   BKE_id_free(nullptr, copy);
 }
@@ -250,7 +281,7 @@ const char *unreadable_surface_usda =
     "    token outputs:mtlx:surface.connect = </Material/Surface.outputs:out>\n"
     "    def Shader \"Surface\"\n"
     "    {\n"
-    "        uniform token info:id = \"ND_phase32_not_a_real_nodedef\"\n"
+    "        uniform token info:id = \"ND_not_a_real_nodedef\"\n"
     "        token outputs:out\n"
     "    }\n"
     "}\n";
