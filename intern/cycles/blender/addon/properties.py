@@ -1691,6 +1691,14 @@ class CyclesPreferences(bpy.types.AddonPreferences):
         default=True,
     )
 
+    use_materialx_error_shader: BoolProperty(
+        name="MaterialX Error Shader",
+        description="Render materials whose MaterialX source cannot be lowered as bright magenta and "
+                    "report the reason, instead of silently rendering an empty shader. "
+                    "Takes effect the next time the material is synced",
+        default=False,
+    )
+
     kernel_optimization_level: EnumProperty(
         name="Kernel Optimization",
         description="Kernels can be optimized based on scene content. Optimized kernels are requested at the start of a render. "
@@ -2086,6 +2094,11 @@ class CyclesPreferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         self.draw_impl(self.layout, context)
+
+        import _cycles
+        capabilities = getattr(_cycles, "materialx_capabilities", None)
+        if callable(capabilities) and capabilities()["available"]:
+            self.layout.prop(self, "use_materialx_error_shader")
 
 
 class CyclesView3DShadingSettings(bpy.types.PropertyGroup):

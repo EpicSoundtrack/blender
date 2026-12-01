@@ -22,11 +22,19 @@
 #endif
 
 #include "scene/shader_graph.h"
+#include "scene/shader_nodes.h"
 
 #include "util/log.h"
 
+#include "BLI_listbase.hh"
+#include "BLI_utildefines.hh"
+
 #include "DNA_ID.h"
 #include "DNA_material_types.h"
+#include "DNA_userdef_types.h"
+
+#include "RNA_access.hh"
+#include "RNA_prototypes.hh"
 
 CCL_NAMESPACE_BEGIN
 
@@ -91,13 +99,49 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
     error = materialx::describe_lowering_failure(error);
     /* Fail closed: the material stays selected and renders the (empty)
      * graph instead of an unrelated node tree. One stable log line for
-     * external log consumers; the structured error-shader channel replaces
-     * this arm once it exists. */
+     * external log consumers; the caller may replace the empty result with
+     * the visible error shader (apply_materialx_error_shader). */
     LOG_ERROR << "MaterialX source could not be lowered: " << error;
     if (r_failure_reason != nullptr) {
       *r_failure_reason = error;
     }
   }
+  return true;
+}
+
+bool materialx_error_shader_enabled()
+{
+  /* The Cycles add-on preferences are found the same way the device
+   * selection finds them. */
+  for (blender::bAddon &addon : blender::U.addons) {
+    if (!STREQ(addon.module, "cycles")) {
+      continue;
+    }
+    blender::PointerRNA addon_rna_ptr = RNA_pointer_create_discrete(
+        nullptr, blender::RNA_Addon, &addon);
+    blender::PointerRNA preferences = RNA_pointer_get(&addon_rna_ptr, "preferences");
+    if (preferences.data == nullptr ||
+        RNA_struct_find_property(&preferences, "use_materialx_error_shader") == nullptr)
+    {
+      return false;
+    }
+    return RNA_boolean_get(&preferences, "use_materialx_error_shader");
+  }
+  return false;
+}
+
+bool apply_materialx_error_shader(unique_ptr<ShaderGraph> &graph, const bool enabled)
+{
+  if (!enabled) {
+    return false;
+  }
+  /* Whatever the failed lowering left behind is dropped: nothing from a
+   * half-lowered graph may leak into the error result. */
+  graph = make_unique<ShaderGraph>();
+  EmissionNode *emission = graph->create_node<EmissionNode>();
+  emission->set_color(make_float3(1.0f, 0.0f, 1.0f));
+  emission->set_strength(1.0f);
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
   return true;
 }
 

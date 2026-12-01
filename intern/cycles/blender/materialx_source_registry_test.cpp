@@ -423,6 +423,88 @@ TEST_F(MaterialXSourceRegistryLocalization, StatusReplyIsReadOnlyAndFollowsClear
   EXPECT_EQ(materialx_source_status_reply(key + 1000u).state, "assigned");
 }
 
+TEST_F(MaterialXSourceRegistryLocalization, PrefOffFailureLeavesGraphUnchanged)
+{
+  materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|unsupported");
+
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, graph.get(), &reason));
+  ASSERT_FALSE(reason.empty());
+
+  /* With the preference off the failed graph is exactly what lower() alone
+   * leaves behind, and nothing is replaced. */
+  ShaderGraph direct;
+  string direct_error;
+  EXPECT_FALSE(materialx::lower(graph_with_unsupported_nodedef(), &direct, &direct_error));
+  const ShaderGraph *const failed_graph = graph.get();
+  const size_t failed_node_count = graph->nodes.size();
+  EXPECT_FALSE(apply_materialx_error_shader(graph, false));
+  EXPECT_EQ(graph.get(), failed_graph);
+  EXPECT_EQ(graph->nodes.size(), failed_node_count);
+  EXPECT_EQ(graph->nodes.size(), direct.nodes.size());
+  for (ShaderNode *node : graph->nodes) {
+    EXPECT_EQ(dynamic_cast<EmissionNode *>(node), nullptr);
+  }
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, PrefOnFailureYieldsOneMagentaEmission)
+{
+  materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|unsupported");
+
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, graph.get(), &reason));
+  ASSERT_FALSE(reason.empty());
+
+  ASSERT_TRUE(apply_materialx_error_shader(graph, true));
+
+  /* The output node plus exactly one Emission. */
+  ASSERT_EQ(graph->nodes.size(), 2u);
+  EmissionNode *emission = nullptr;
+  for (ShaderNode *node : graph->nodes) {
+    if (auto *candidate = dynamic_cast<EmissionNode *>(node)) {
+      EXPECT_EQ(emission, nullptr);
+      emission = candidate;
+    }
+  }
+  ASSERT_NE(emission, nullptr);
+  EXPECT_EQ(emission->get_color(), make_float3(1.0f, 0.0f, 1.0f));
+  EXPECT_EQ(emission->get_strength(), 1.0f);
+
+  /* Surface only: Volume and Displacement stay unconnected. */
+  OutputNode *output = graph->output();
+  ASSERT_NE(output->input("Surface")->link, nullptr);
+  EXPECT_EQ(output->input("Surface")->link->parent, emission);
+  EXPECT_EQ(output->input("Volume")->link, nullptr);
+  EXPECT_EQ(output->input("Displacement")->link, nullptr);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, PrefOnSuccessUntouched)
+{
+  assign_constant("Passing", 0.25f);
+
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  string reason = "stale";
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, graph.get(), &reason));
+
+  /* A passing graph reports no failure reason, which is the gate in front of
+   * the error shader, so the lowered graph is never replaced. */
+  EXPECT_TRUE(reason.empty());
+  EXPECT_TRUE(lowered_value_node_present(*graph, "Passing"));
+  for (ShaderNode *node : graph->nodes) {
+    EXPECT_EQ(dynamic_cast<EmissionNode *>(node), nullptr);
+  }
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, EnabledReadsFalseWhenAddonMissing)
+{
+  /* No Cycles add-on preferences exist in the test process. */
+  EXPECT_FALSE(materialx_error_shader_enabled());
+}
+
 #if defined(WITH_USD)
 
 /* The importer feeder seam: CCL_materialx_assign_material_source and the

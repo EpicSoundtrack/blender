@@ -29,6 +29,9 @@
 #include "BKE_duplilist.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
+#  include "BKE_report.hh"
+#endif
 
 #include "NOD_shader.h"
 #include "NOD_shader_nodes_inline.hh"
@@ -39,6 +42,10 @@
 #include "DNA_light_types.h"
 #include "DNA_material_types.h"
 #include "DNA_world_types.h"
+
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
+#  include "RE_engine.h"
+#endif
 
 CCL_NAMESPACE_BEGIN
 
@@ -1705,8 +1712,22 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 #if defined(WITH_USD) && defined(WITH_MATERIALX)
       /* A material with an assigned SourceRegistry entry renders that entry's
        * graph; every other material keeps its ordinary path below. */
+      string materialx_failure;
       const bool materialx_source_selected = build_materialx_graph_from_source_registry(
-          b_mat, graph.get());
+          b_mat, graph.get(), &materialx_failure);
+      /* The preference is read only after a failed lowering. */
+      bool materialx_error_shader = false;
+      if (!materialx_failure.empty()) {
+        materialx_error_shader = apply_materialx_error_shader(graph,
+                                                              materialx_error_shader_enabled());
+      }
+      if (materialx_error_shader) {
+        const string message = string_printf(
+            "Cycles: material \"%s\" rendered as an error shader. %s",
+            shader->name.c_str(),
+            materialx_failure.c_str());
+        RE_engine_report(b_engine, blender::RPT_WARNING, message.c_str());
+      }
 #else
       const bool materialx_source_selected = false;
 #endif
@@ -1731,6 +1752,12 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
       shader->set_volume_interpolation_method(get_volume_interpolation(cmat));
       shader->set_volume_step_rate(get_float(cmat, "volume_step_rate"));
       shader->set_displacement_method(get_displacement_method(b_mat));
+#if defined(WITH_USD) && defined(WITH_MATERIALX)
+      if (materialx_error_shader) {
+        /* An error pixel must not light the rest of the scene. */
+        shader->set_emission_sampling_method(EMISSION_SAMPLING_NONE);
+      }
+#endif
 
       shader->set_graph(std::move(graph));
 

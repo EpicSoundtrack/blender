@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "util/string.h"
+#include "util/unique_ptr.h"
 #include "util/types.h"
 
 namespace blender {
@@ -63,6 +64,24 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
 bool lower_with_containment(ShaderGraph *graph,
                             string *r_error,
                             const std::function<bool(string *)> &lowering);
+
+/**
+ * Whether the Cycles add-on preference "use_materialx_error_shader" is on.
+ * Read from the user preferences each time it is asked, false when the Cycles
+ * add-on or the property is missing. Only consulted after a lowering has
+ * failed, so it costs nothing on any other path.
+ */
+bool materialx_error_shader_enabled();
+
+/**
+ * Give a material whose MaterialX source failed to lower a visible result.
+ * When `enabled` is false nothing changes and false is returned. Otherwise
+ * `graph` is replaced by a fresh graph holding exactly one constant magenta
+ * Emission (1, 0, 1) with strength 1 connected to the output's Surface
+ * socket (Blender's missing-resource convention), nothing connected to Volume
+ * or Displacement, and true is returned.
+ */
+bool apply_materialx_error_shader(unique_ptr<ShaderGraph> &graph, bool enabled);
 
 /**
  * What the Python status query reports for one material: the registry's
