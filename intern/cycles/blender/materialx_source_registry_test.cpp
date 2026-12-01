@@ -6,6 +6,7 @@
 #include <cstring>
 #include <mutex>
 #include <regex>
+#include <set>
 #include <stdexcept>
 #include <vector>
 #if defined(WITH_USD)
@@ -18,7 +19,17 @@
 #include "materialx/source_registry.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+/* The Cycles log macros (LOG, CHECK, DCHECK and their variants) replace glog's
+ * in this file, which the test headers above already pulled in; the
+ * redefinition itself is intended. */
+#if defined(_MSC_VER)
+#  pragma warning(push)
+#  pragma warning(disable : 4005)
+#endif
 #include "util/log.h"
+#if defined(_MSC_VER)
+#  pragma warning(pop)
+#endif
 #include "MEM_guardedalloc.h"
 #include "BKE_gtest_base.hh"
 #include "BKE_lib_id.hh"
@@ -119,6 +130,32 @@ class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
       }
     }
     return false;
+  }
+
+  /* No socket of a surviving node refers to a socket that is not one of the
+   * graph's own: every input link is an output of a node in the graph and every
+   * output link list holds inputs of nodes in the graph. Only pointer values
+   * are compared, nothing is dereferenced through a stale link. */
+  static void expect_links_stay_inside(ShaderGraph &graph)
+  {
+    std::set<const ShaderInput *> inputs;
+    std::set<const ShaderOutput *> outputs;
+    for (ShaderNode *node : graph.nodes) {
+      inputs.insert(node->inputs.begin(), node->inputs.end());
+      outputs.insert(node->outputs.begin(), node->outputs.end());
+    }
+    for (ShaderNode *node : graph.nodes) {
+      for (const ShaderInput *input : node->inputs) {
+        EXPECT_TRUE(input->link == nullptr || outputs.count(input->link) == 1)
+            << "input " << input->name().c_str() << " of " << node->name.c_str();
+      }
+      for (const ShaderOutput *output : node->outputs) {
+        for (const ShaderInput *consumer : output->links) {
+          EXPECT_EQ(inputs.count(consumer), 1u)
+              << "output " << output->name().c_str() << " of " << node->name.c_str();
+        }
+      }
+    }
   }
 };
 
@@ -409,6 +446,128 @@ TEST_F(MaterialXSourceRegistryLocalization, NonStandardExceptionIsContainedAndRo
   EXPECT_FALSE(lower_with_containment(&graph, nullptr, [](string *) -> bool {
     throw NotAStandardException{8};
   }));
+}
+
+TEST_F(MaterialXSourceRegistryLocalization,
+       FailureReportedByReturningFalseIsRolledBackWithoutDanglingLinks)
+{
+  ShaderGraph graph;
+  ValueNode *source_value = graph.create_node<ValueNode>();
+  EmissionNode *kept_emission = graph.create_node<EmissionNode>();
+  EmissionNode *target_emission = graph.create_node<EmissionNode>();
+  /* A link between two surviving nodes is not the lowering's and stays. */
+  graph.connect(source_value->output("Value"), kept_emission->input("Strength"));
+  const size_t node_count_before = graph.nodes.size();
+
+  string error = "stale";
+  const bool lowered = lower_with_containment(&graph, &error, [&](string *r_error) {
+    /* A lowering that connects into the output node's Surface input and into
+     * a surviving node's input, takes a surviving node's output, and then
+     * reports failure by returning false instead of throwing. */
+    EmissionNode *added = graph.create_node<EmissionNode>();
+    ValueNode *added_value = graph.create_node<ValueNode>();
+    graph.connect(added->output("Emission"), graph.output()->input("Surface"));
+    graph.connect(source_value->output("Value"), added->input("Strength"));
+    graph.connect(added_value->output("Value"), target_emission->input("Strength"));
+    EXPECT_NE(graph.output()->input("Surface")->link, nullptr);
+    EXPECT_NE(target_emission->input("Strength")->link, nullptr);
+    *r_error = "stub failure";
+    return false;
+  });
+
+  EXPECT_FALSE(lowered);
+  EXPECT_EQ(error, "stub failure");
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  EXPECT_EQ(target_emission->input("Strength")->link, nullptr);
+  EXPECT_EQ(source_value->output("Value")->links.size(), 1u);
+  EXPECT_EQ(kept_emission->input("Strength")->link, source_value->output("Value"));
+  expect_links_stay_inside(graph);
+
+  /* The graph is usable: the next lowering of a good source succeeds. */
+  ASSERT_TRUE(materialx::lower(graph_with_float_constant("After", 0.25f), &graph, &error));
+  EXPECT_TRUE(lowered_value_node_present(graph, "After"));
+  expect_links_stay_inside(graph);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization,
+       FailureWithErrorShaderPreferenceLeavesExactlyOneEmission)
+{
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ValueNode *source_value = graph->create_node<ValueNode>();
+  const size_t node_count_before = graph->nodes.size();
+
+  string error;
+  ASSERT_FALSE(lower_with_containment(graph.get(), &error, [&](string *r_error) {
+    EmissionNode *added = graph->create_node<EmissionNode>();
+    graph->connect(added->output("Emission"), graph->output()->input("Surface"));
+    graph->connect(source_value->output("Value"), added->input("Strength"));
+    *r_error = "stub failure";
+    return false;
+  }));
+  EXPECT_EQ(graph->nodes.size(), node_count_before);
+  EXPECT_EQ(graph->output()->input("Surface")->link, nullptr);
+  EXPECT_TRUE(source_value->output("Value")->links.empty());
+
+  /* The seam's next step with the preference on: the one magenta Emission and
+   * nothing else, no link left over from the failed lowering. */
+  ASSERT_TRUE(apply_materialx_error_shader(graph, true));
+  ASSERT_EQ(graph->nodes.size(), 2u);
+  EmissionNode *emission = nullptr;
+  for (ShaderNode *node : graph->nodes) {
+    if (auto *candidate = dynamic_cast<EmissionNode *>(node)) {
+      emission = candidate;
+    }
+  }
+  ASSERT_NE(emission, nullptr);
+  ASSERT_NE(graph->output()->input("Surface")->link, nullptr);
+  EXPECT_EQ(graph->output()->input("Surface")->link->parent, emission);
+  EXPECT_EQ(graph->output()->input("Volume")->link, nullptr);
+  EXPECT_EQ(graph->output()->input("Displacement")->link, nullptr);
+  for (const ShaderInput *input : emission->inputs) {
+    EXPECT_EQ(input->link, nullptr);
+  }
+  EXPECT_EQ(emission->output("Emission")->links.size(), 1u);
+  expect_links_stay_inside(*graph);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, RollbackIsNullSafeAndIdempotent)
+{
+  materialx::roll_back_lowered_nodes(nullptr, 0);
+
+  ShaderGraph graph;
+  ValueNode *source_value = graph.create_node<ValueNode>();
+  const size_t original = graph.nodes.size();
+  const auto add_linked_nodes = [&]() {
+    EmissionNode *added = graph.create_node<EmissionNode>();
+    graph.connect(added->output("Emission"), graph.output()->input("Surface"));
+    graph.connect(source_value->output("Value"), added->input("Strength"));
+  };
+
+  add_linked_nodes();
+  materialx::roll_back_lowered_nodes(&graph, original);
+  EXPECT_EQ(graph.nodes.size(), original);
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  EXPECT_TRUE(source_value->output("Value")->links.empty());
+
+  /* Again, and with a count above the current size: nothing changes and the
+   * graph never grows. */
+  materialx::roll_back_lowered_nodes(&graph, original);
+  materialx::roll_back_lowered_nodes(&graph, original + 5);
+  EXPECT_EQ(graph.nodes.size(), original);
+
+  /* A lowering that already rolled itself back before reporting failure. */
+  string error;
+  EXPECT_FALSE(lower_with_containment(&graph, &error, [&](string *r_error) {
+    add_linked_nodes();
+    materialx::roll_back_lowered_nodes(&graph, original);
+    *r_error = "self rolled back";
+    return false;
+  }));
+  EXPECT_EQ(error, "self rolled back");
+  EXPECT_EQ(graph.nodes.size(), original);
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  expect_links_stay_inside(graph);
 }
 
 TEST_F(MaterialXSourceRegistryLocalization, StatusReplyNamesEveryState)
@@ -703,7 +862,7 @@ TEST_F(MaterialXSourceRegistryLocalization, LoweringFailureMessageHasTheExactAtt
             "MaterialX source could not be lowered [material \"M\", revision 1]:   spaced: "
             "\"q\" [b]  ");
 
-  /* The old unattributed line is not what is produced any more. */
+  /* The unattributed form (no bracketed segment) is never produced. */
   EXPECT_EQ(
       format_lowering_failure_message("M", 1, "r").find("MaterialX source could not be lowered: "),
       string::npos);
@@ -757,12 +916,68 @@ TEST_F(MaterialXSourceRegistryLocalization, LoweringFailureMessageMatchesTheCons
     EXPECT_EQ(parts[3].str(), reason);
   }
 
-  /* The old plain line is still the unattributed alternative of the pattern,
-   * kept for hosts that emit it; the seam itself no longer does. */
+  /* The plain, unattributed line is also an alternative of the pattern, for
+   * hosts that emit it; the seam always emits the attributed form. */
   std::smatch plain;
-  const string old_line = "MaterialX source could not be lowered: because";
-  ASSERT_TRUE(std::regex_search(old_line, plain, consumer));
+  const string plain_line = "MaterialX source could not be lowered: because";
+  ASSERT_TRUE(std::regex_search(plain_line, plain, consumer));
   EXPECT_EQ(plain[1].str(), "because");
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, FailureReasonIsTrimmedAndSplitLikeTheConsumerPattern)
+{
+  struct ReasonCase {
+    const char *label;
+    string raw;
+    string expected;
+  };
+  const string unrecorded(materialx::unrecorded_lowering_failure_reason);
+  const std::vector<ReasonCase> cases = {
+      {"ascii", " \t why \r\n", "why"},
+      {"no-break space ends", "\xc2\xa0why\xc2\xa0", "why"},
+      {"next line ends", "\xc2\x85why\xc2\x85", "why"},
+      {"line and paragraph separator ends", "\xe2\x80\xa8why\xe2\x80\xa9", "why"},
+      {"vertical tab, form feed, separators", "\x0bwhy\x0c\x1c\x1d\x1e\x1f", "why"},
+      {"other unicode spaces",
+       "\xe1\x9a\x80\xe2\x80\x83why\xe2\x80\xaf\xe2\x81\x9f\xe3\x80\x80",
+       "why"},
+      {"line-splitting characters inside collapse",
+       "a\xe2\x80\xa8"
+       "b\xc2\x85"
+       "c\x0b\x0c"
+       "d",
+       "a b c d"},
+      {"no-break space inside is kept",
+       "a\xc2\xa0"
+       "b",
+       "a\xc2\xa0"
+       "b"},
+      {"only whitespace", "\xc2\xa0\xe2\x80\xa8\x0b \xe3\x80\x80", unrecorded},
+      {"text is kept", "caf\xc3\xa9", "caf\xc3\xa9"},
+      {"truncated sequence is kept", "x\xe2\x80", "x\xe2\x80"},
+      {"overlong form is not a space",
+       "\xe0\x82\x85"
+       "x",
+       "\xe0\x82\x85"
+       "x"},
+  };
+
+  /* std::regex's \s is the ASCII class, so the equality on the bytes below is
+   * what pins the Unicode part; the line must still match whatever the reason
+   * held and capture exactly the described reason. */
+  const std::regex consumer(lowering_line_pattern);
+  for (const ReasonCase &reason_case : cases) {
+    SCOPED_TRACE(reason_case.label);
+    const string reason = materialx::describe_lowering_failure(reason_case.raw);
+    EXPECT_EQ(reason, reason_case.expected);
+    EXPECT_EQ(materialx::describe_lowering_failure(reason), reason);
+
+    const string line = format_lowering_failure_message("M", 3, reason);
+    std::smatch match;
+    ASSERT_TRUE(std::regex_search(line, match, consumer));
+    ASSERT_EQ(match.size(), 2u);
+    EXPECT_EQ(match[1].str(), reason);
+  }
 }
 
 TEST_F(MaterialXSourceRegistryLocalization, FailedLoweringLogsTheAttributedLineOnce)
@@ -874,6 +1089,84 @@ pxr::UsdShadeMaterial usd_material_from(const char *usda, pxr::UsdStageRefPtr *r
   *r_stage = pxr::UsdStage::Open(layer);
   EXPECT_TRUE(bool(*r_stage));
   return pxr::UsdShadeMaterial((*r_stage)->GetPrimAtPath(pxr::SdfPath("/Material")));
+}
+
+/* A burley diffuse leaf under a per-channel (non-uniform) ND_multiply_bsdfC.
+ * The leaf's `weight` is the only thing varied between the two documents. */
+string burley_under_per_channel_tint_usda(const char *weight)
+{
+  return string(
+             "#usda 1.0\n"
+             "def Material \"Material\"\n"
+             "{\n"
+             "    token outputs:mtlx:surface.connect = </Material/Surface.outputs:out>\n"
+             "    def Shader \"Surface\"\n"
+             "    {\n"
+             "        uniform token info:id = \"ND_surface\"\n"
+             "        token inputs:bsdf.connect = </Material/Multiply.outputs:out>\n"
+             "        token outputs:out\n"
+             "    }\n"
+             "    def Shader \"Multiply\"\n"
+             "    {\n"
+             "        uniform token info:id = \"ND_multiply_bsdfC\"\n"
+             "        token inputs:in1.connect = </Material/Leaf.outputs:out>\n"
+             "        color3f inputs:in2 = (0.2, 0.5, 0.9)\n"
+             "        token outputs:out\n"
+             "    }\n"
+             "    def Shader \"Leaf\"\n"
+             "    {\n"
+             "        uniform token info:id = \"ND_burley_diffuse_bsdf\"\n"
+             "        color3f inputs:color = (0.5, 0.6, 0.7)\n"
+             "        float inputs:roughness = 0.4\n"
+             "        float inputs:weight = ") +
+         weight +
+         "\n"
+         "        token outputs:out\n"
+         "    }\n"
+         "}\n";
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, SourceFailingAfterTheConnectPassLeavesNoDanglingLinks)
+{
+  const uint32_t key = material->id.session_uid;
+  string phase;
+  string error;
+  uint64_t revision = 0;
+
+  /* Control: with a unit weight the same document lowers. */
+  ASSERT_TRUE(assign_materialx_source_from_usda(
+      key, burley_under_per_channel_tint_usda("1"), "/Material", &phase, &error, &revision))
+      << error;
+  {
+    ShaderGraph lowered;
+    string reason;
+    ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &lowered, &reason));
+    EXPECT_TRUE(reason.empty()) << reason;
+    EXPECT_NE(lowered.output()->input("Surface")->link, nullptr);
+  }
+
+  /* A weighted leaf passes validate() and the node-creation and connection
+   * passes, which connect the closure into the output node's Surface input,
+   * and is refused only by the per-channel post-pass. */
+  ASSERT_TRUE(assign_materialx_source_from_usda(
+      key, burley_under_per_channel_tint_usda("0.5"), "/Material", &phase, &error, &revision))
+      << error;
+  ShaderGraph graph;
+  const size_t node_count_before = graph.nodes.size();
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  EXPECT_NE(reason.find("unweighted diffuse leaf"), string::npos) << reason;
+
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  EXPECT_EQ(graph.output()->input("Volume")->link, nullptr);
+  EXPECT_EQ(graph.output()->input("Displacement")->link, nullptr);
+  expect_links_stay_inside(graph);
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::LowerFailed);
+  EXPECT_EQ(status.error, reason);
 }
 
 TEST_F(MaterialXSourceRegistryLocalization, CclAssignMaterialSourceFeedsRegistry)

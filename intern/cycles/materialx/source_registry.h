@@ -87,8 +87,10 @@ const char *lowering_state_name(LoweringStatus::State state);
  * Turn a raw failure reason into the single non-empty line every consumer
  * (log scrapers, the status record, UI reports) can rely on: an empty or
  * whitespace-only reason becomes `unrecorded_lowering_failure_reason`, runs of
- * CR/LF collapse to one space, and surrounding whitespace is trimmed.
- * Idempotent.
+ * line-splitting characters (CR, LF, VT, FF, FS, GS, RS, U+0085, U+2028,
+ * U+2029) collapse to one space, and surrounding whitespace is trimmed, in the
+ * sense of a Python or regex `\s` (so NBSP and the other Unicode spaces
+ * included). Idempotent.
  */
 string describe_lowering_failure(const string &raw);
 

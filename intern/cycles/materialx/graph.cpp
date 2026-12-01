@@ -2860,7 +2860,7 @@ static bool lower_nodes(const Graph &source, ShaderGraph *graph, string *error_m
 
   const size_t original_node_count = graph->nodes.size();
   const auto rollback = [&]() {
-    graph->nodes.resize(original_node_count);
+    roll_back_lowered_nodes(graph, original_node_count);
     return false;
   };
 

@@ -853,6 +853,30 @@ void register_core_normalmap_nodedefs(NodeDefRegistry &registry)
   }
 }
 
+void roll_back_lowered_nodes(ShaderGraph *graph, const size_t original_node_count)
+{
+  if (graph == nullptr || graph->nodes.size() <= original_node_count) {
+    return;
+  }
+  /* Only linked sockets are unlinked: ShaderGraph::disconnect(ShaderInput *)
+   * requires a link. Every unlink happens before the first node is destroyed,
+   * so no pointer into a destroyed node survives. */
+  for (size_t i = original_node_count; i < graph->nodes.size(); i++) {
+    ShaderNode *node = graph->nodes[i];
+    for (ShaderInput *input : node->inputs) {
+      if (input->link != nullptr) {
+        graph->disconnect(input);
+      }
+    }
+    for (ShaderOutput *output : node->outputs) {
+      if (!output->links.empty()) {
+        graph->disconnect(output);
+      }
+    }
+  }
+  graph->nodes.resize(original_node_count);
+}
+
 }  // namespace materialx
 
 CCL_NAMESPACE_END

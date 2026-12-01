@@ -47,28 +47,6 @@ uint32_t materialx_source_key(const blender::ID &id)
   return id.orig_id ? id.orig_id->session_uid : id.session_uid;
 }
 
-/* Remove everything a failed lowering added to the graph, links included, so
- * no surviving node keeps a link into a node that no longer exists. Only
- * linked sockets are unlinked: ShaderGraph::disconnect(ShaderInput *) requires
- * a link. */
-static void roll_back_added_nodes(ShaderGraph *graph, const size_t original_node_count)
-{
-  for (size_t i = original_node_count; i < graph->nodes.size(); i++) {
-    ShaderNode *node = graph->nodes[i];
-    for (ShaderInput *input : node->inputs) {
-      if (input->link != nullptr) {
-        graph->disconnect(input);
-      }
-    }
-    for (ShaderOutput *output : node->outputs) {
-      if (!output->links.empty()) {
-        graph->disconnect(output);
-      }
-    }
-  }
-  graph->nodes.resize(original_node_count);
-}
-
 string format_lowering_failure_message(const string &material_name,
                                        const uint64_t revision,
                                        const string &reason)
@@ -117,22 +95,30 @@ bool lower_with_containment(ShaderGraph *graph,
                             const std::function<bool(string *)> &lowering)
 {
   const size_t original_node_count = graph ? graph->nodes.size() : 0;
+  bool lowered = false;
+  bool threw = false;
   string reason;
   try {
-    return lowering(r_error);
+    lowered = lowering(r_error);
   }
   catch (const std::exception &exception) {
+    threw = true;
     reason = exception.what();
   }
   catch (...) {
     /* The lowering reads user-authored documents through third-party
      * libraries; whatever they throw must not unwind through sync. */
+    threw = true;
     reason = "unknown exception";
   }
-  if (graph != nullptr) {
-    roll_back_added_nodes(graph, original_node_count);
+  if (lowered) {
+    return true;
   }
-  if (r_error != nullptr) {
+  /* A failure, reported or thrown, leaves the graph as it was before the
+   * lowering: whatever the step added, links into surviving nodes included, is
+   * removed. Idempotent against a lowering that already rolled itself back. */
+  materialx::roll_back_lowered_nodes(graph, original_node_count);
+  if (threw && r_error != nullptr) {
     *r_error = "internal error: " + reason;
   }
   return false;

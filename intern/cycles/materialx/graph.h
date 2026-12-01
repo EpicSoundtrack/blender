@@ -205,6 +205,16 @@ inline constexpr char unrecorded_lowering_failure_reason[] =
  * `unrecorded_lowering_failure_reason`. */
 bool lower(const Graph &source, ShaderGraph *graph, string *error_message = nullptr);
 
+/* Restore `graph` to its state before a lowering that started with
+ * `original_node_count` nodes: every node past that count is unlinked from
+ * every other node (the links INTO surviving nodes, such as the output node's
+ * Surface input, included) and then removed, so no surviving node keeps a
+ * link to a node that no longer exists. Nothing happens for a null graph or
+ * when the graph has no node past the count, so calling it again, or after a
+ * lowering that already rolled itself back, is harmless. lower() applies it to
+ * its own failures. */
+void roll_back_lowered_nodes(ShaderGraph *graph, size_t original_node_count);
+
 }  // namespace materialx
 
 CCL_NAMESPACE_END

@@ -12,36 +12,84 @@ namespace materialx {
 
 namespace {
 
-bool is_reason_space(const char c)
+/* One whitespace character at s[i], as a Python or regex `\s` over text sees
+ * it, so a reason trimmed here is exactly what such a consumer captures:
+ * ASCII space, tab, the C0 line breaks and separators (LF, VT, FF, CR,
+ * FS..US) and U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F,
+ * U+205F and U+3000 in UTF-8. `splits_lines` marks the characters that also
+ * split lines (LF, VT, FF, CR, FS, GS, RS, NEL, LS, PS). */
+struct ReasonSpace {
+  size_t length = 0;
+  bool splits_lines = false;
+};
+
+ReasonSpace reason_space_at(const string &s, const size_t i)
 {
-  return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+  const auto byte = [&](const size_t k) { return k < s.size() ? uint32_t(uint8_t(s[k])) : 0u; };
+  const uint32_t lead = byte(i);
+  if (lead < 0x80) {
+    const bool space = lead == ' ' || (lead >= 0x09 && lead <= 0x0d) ||
+                       (lead >= 0x1c && lead <= 0x1f);
+    return {space ? size_t(1) : size_t(0), (lead >= 0x0a && lead <= 0x0d) ||
+                                               (lead >= 0x1c && lead <= 0x1e)};
+  }
+  const size_t length = lead >= 0xe0 && lead <= 0xef ? 3 : (lead >= 0xc2 && lead <= 0xdf ? 2 : 0);
+  if (length == 0) {
+    return {};
+  }
+  uint32_t cp = lead & (length == 2 ? 0x1f : 0x0f);
+  for (size_t k = 1; k < length; k++) {
+    if ((byte(i + k) & 0xc0) != 0x80) {
+      return {};
+    }
+    cp = (cp << 6) | (byte(i + k) & 0x3f);
+  }
+  const bool splits = cp == 0x85 || cp == 0x2028 || cp == 0x2029;
+  const bool space = splits || cp == 0xa0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200a) ||
+                     cp == 0x202f || cp == 0x205f || cp == 0x3000;
+  /* A three-byte form below U+0800 is overlong, not text. */
+  if (!space || (length == 3 && cp < 0x800)) {
+    return {};
+  }
+  return {length, splits};
 }
 
-/* The reason with CR/LF runs collapsed to one space and surrounding
- * whitespace removed; empty when nothing but whitespace was given. */
+/* The reason with every run of line-splitting characters collapsed to one
+ * space and surrounding whitespace removed; empty when nothing but whitespace
+ * was given. */
 string single_line_reason(const string &raw)
 {
   string line;
   line.reserve(raw.size());
   bool pending_break = false;
-  for (const char c : raw) {
-    if (c == '\r' || c == '\n') {
+  for (size_t i = 0; i < raw.size();) {
+    const ReasonSpace space = reason_space_at(raw, i);
+    if (space.splits_lines) {
       pending_break = true;
+      i += space.length;
       continue;
     }
     if (pending_break) {
       line += ' ';
       pending_break = false;
     }
-    line += c;
+    const size_t length = space.length != 0 ? space.length : 1;
+    line.append(raw, i, length);
+    i += length;
   }
   size_t first = 0;
-  while (first < line.size() && is_reason_space(line[first])) {
-    first++;
+  while (first < line.size() && reason_space_at(line, first).length != 0) {
+    first += reason_space_at(line, first).length;
   }
   size_t last = line.size();
-  while (last > first && is_reason_space(line[last - 1])) {
-    last--;
+  for (bool trimmed = true; trimmed && last > first;) {
+    trimmed = false;
+    for (size_t length = 1; length <= 3 && length <= last - first && !trimmed; length++) {
+      if (reason_space_at(line, last - length).length == length) {
+        last -= length;
+        trimmed = true;
+      }
+    }
   }
   return line.substr(first, last - first);
 }

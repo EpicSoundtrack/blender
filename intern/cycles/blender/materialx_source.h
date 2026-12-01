@@ -75,10 +75,12 @@ string format_lowering_failure_message(const string &material_name,
 /**
  * Run a lowering step so that an exception escaping it becomes a failure:
  * the step's reason is replaced by "internal error: <what>" ("internal error:
- * unknown exception" when the thrown object is not a std::exception), and
- * everything it added to `graph` is removed again, links included. The sync
- * seam's exception boundary; exposed so the containment itself can be
- * exercised.
+ * unknown exception" when the thrown object is not a std::exception).
+ * Whenever the step fails, thrown or reported by returning false, everything
+ * it added to `graph` is removed again, links into nodes that were already
+ * there included (materialx::roll_back_lowered_nodes), so the graph is as it
+ * was before the step. The sync seam's failure boundary; exposed so the
+ * containment itself can be exercised.
  */
 bool lower_with_containment(ShaderGraph *graph,
                             string *r_error,
