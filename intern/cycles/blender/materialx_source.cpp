@@ -47,7 +47,7 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
     /* Fail closed: the material stays selected and renders the (empty)
      * graph instead of an unrelated node tree. One stable log line for
      * external log consumers; the structured error-shader channel replaces
-     * this arm in a later phase. */
+     * this arm once it exists. */
     LOG_ERROR << "MaterialX source could not be lowered: " << error;
   }
   return true;

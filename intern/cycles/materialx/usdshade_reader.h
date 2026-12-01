@@ -37,18 +37,20 @@ bool read_usdshade_graph(const pxr::UsdShadeMaterial &material,
  *
  * Resolve one or more manifest-bound output ports -- each an exact node
  * path, NodeDef identifier, output name, and declared float/color3/vector2/
- * vector3 type -- from an authenticated USDShade material into the shared
- * graph IR. No NodeDef allowlist is applied at ingress: any NodeDef
- * reachable from the authored material terminal in the exact given render
- * context ("" for the universal/preview context, or a named context such as
- * "mtlx") is admissible as long as its selected output authenticates
- * exactly against the manifest. This is the one typed output resolver that
+ * vector3 type -- from a USDShade material into the shared graph IR. No
+ * NodeDef allowlist is applied at ingress: any NodeDef reachable from the
+ * authored material terminal in the exact given render context ("" for the
+ * universal/preview context, or a named context such as "mtlx") is
+ * admissible as long as its selected output matches the manifest exactly.
+ * The reader checks the manifest against the authored material (path,
+ * NodeDef, output, type, context, reachability); it does no byte or digest
+ * verification of the USDA source. This is the one typed output resolver that
  * replaces separately invoking the four duplicated float/color3/vector2/
  * vector3 readers.
  *
  * All selected outputs are resolved against the same immutable graph and
  * aggregated, in order, into `graph`/`results`. If any selected output
- * fails to authenticate or resolve -- wrong digest/path/NodeDef/output/
+ * fails to match the manifest or resolve -- wrong path/NodeDef/output/
  * type/context, an unreachable output, or an invalid multi-output
  * selection -- `graph` and `results` are left unmodified and the call fails
  * closed; no partial multi-output receipt is produced.

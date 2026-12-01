@@ -4,7 +4,7 @@
 
 /* Exact SDK-validated canonical fixtures from the public external .mtlx planner.
  * Each fixture was independently rejected by actual companion preflight before
- * this proposed fix. SHA256 is asserted by the test, without rewriting types. */
+ * this proposed fix. The sha256 member is retained as data only; no test asserts it. */
 namespace materialx_vector3_fixtures {
 struct Fixture {
   const char *name;

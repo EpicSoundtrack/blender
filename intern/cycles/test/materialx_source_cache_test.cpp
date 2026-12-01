@@ -25,17 +25,21 @@ namespace {
 
 /* The sync-cost regression canary for the source-registry cache. The dual
  * transport window measured a per-sync digest+parse+read+lower loop against
- * these loops in one binary; the retained Phase 3.2 F4 evidence pins that
- * headline number. The canary keeps:
+ * these loops in one binary; that earlier headline number is not re-measured
+ * here. The canary keeps:
  *
  *   loop B -- the registry's per-sync cost: lower alone, over the Graph
  *             parsed once at assignment.
  *   loop C -- the assignment cost paid once per import/publish: parse + read
  *             into a fresh Graph.
  *
- * If parse work ever creeps back into the per-sync path, median(B) climbs
- * toward median(C) and the assertion below trips. Non-rendering; medians and
- * p90s are reported through RecordProperty and stdout for the retained log.
+ * Loop B calls materialx::lower() directly; it does not go through the real
+ * sync path (build_materialx_graph_from_source_registry). The assertion below
+ * therefore guards the per-sync lowering cost against the per-assignment parse
+ * cost (loop C): it trips if lower() ever costs more than the parse+read it
+ * spares each sync. It does NOT detect parse work creeping back into the real
+ * sync path. Non-rendering; medians and p90s are reported through
+ * RecordProperty and stdout for the retained log.
  */
 
 constexpr int iterations = 100;

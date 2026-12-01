@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: Apache-2.0 */
 #pragma once
 
-/* Exact public-canonical SDK fixtures; SHA256 checks bind every byte in the tests. */
+/* Exact public-canonical SDK fixtures. The sha256 member is retained as data only; no test
+ * asserts it. */
 namespace materialx_standard_surface_scalar_fixtures {
 struct Fixture {
   const char *name;
