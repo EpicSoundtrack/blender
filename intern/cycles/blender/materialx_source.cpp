@@ -26,6 +26,8 @@
 
 #include "util/log.h"
 
+#include "BKE_lib_id.hh"
+
 #include "BLI_listbase.hh"
 #include "BLI_utildefines.hh"
 
@@ -65,6 +67,49 @@ static void roll_back_added_nodes(ShaderGraph *graph, const size_t original_node
     }
   }
   graph->nodes.resize(original_node_count);
+}
+
+string format_lowering_failure_message(const string &material_name,
+                                       const uint64_t revision,
+                                       const string &reason)
+{
+  /* The name sits between quotes on a line that consumers match with a lazy
+   * "up to the first quote, comma, revision" segment, so it may contain
+   * neither a quote (a name spelling out that terminator would end the
+   * segment early) nor anything that splits the line. Quotes become
+   * apostrophes; every line-splitting character becomes a space: the C0
+   * controls (CR and LF included), DEL, and the UTF-8 forms of NEL (U+0085),
+   * LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029). */
+  string name;
+  name.reserve(material_name.size());
+  for (size_t i = 0; i < material_name.size(); i++) {
+    const unsigned char c = static_cast<unsigned char>(material_name[i]);
+    if (c == '"') {
+      name += '\'';
+    }
+    else if (c < 0x20 || c == 0x7f) {
+      name += ' ';
+    }
+    else if (c == 0xc2 && i + 1 < material_name.size() &&
+             static_cast<unsigned char>(material_name[i + 1]) == 0x85)
+    {
+      name += ' ';
+      i += 1;
+    }
+    else if (c == 0xe2 && i + 2 < material_name.size() &&
+             static_cast<unsigned char>(material_name[i + 1]) == 0x80 &&
+             (static_cast<unsigned char>(material_name[i + 2]) == 0xa8 ||
+              static_cast<unsigned char>(material_name[i + 2]) == 0xa9))
+    {
+      name += ' ';
+      i += 2;
+    }
+    else {
+      name += static_cast<char>(c);
+    }
+  }
+  return "MaterialX source could not be lowered [material \"" + name +
+         "\", revision " + std::to_string(revision) + "]: " + reason;
 }
 
 bool lower_with_containment(ShaderGraph *graph,
@@ -117,9 +162,10 @@ bool build_materialx_graph_from_source_registry(const blender::Material &materia
     error = materialx::describe_lowering_failure(error);
     /* Fail closed: the material stays selected and renders the (empty)
      * graph instead of an unrelated node tree. One stable log line for
-     * external log consumers; the caller may replace the empty result with
-     * the visible error shader (apply_materialx_error_shader). */
-    LOG_ERROR << "MaterialX source could not be lowered: " << error;
+     * external log consumers, naming the material and the entry revision
+     * that failed; the caller may replace the empty result with the visible
+     * error shader (apply_materialx_error_shader). */
+    LOG_ERROR << format_lowering_failure_message(BKE_id_name(material.id), revision, error);
     if (r_failure_reason != nullptr) {
       *r_failure_reason = error;
     }

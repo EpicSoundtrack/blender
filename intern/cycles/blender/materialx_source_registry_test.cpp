@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #include "testing/testing.h"
+#include <cstring>
+#include <mutex>
+#include <regex>
 #include <stdexcept>
+#include <vector>
 #if defined(WITH_USD)
 #  include <pxr/usd/sdf/layer.h>
 #  include <pxr/usd/usd/stage.h>
@@ -14,6 +18,7 @@
 #include "materialx/source_registry.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "util/log.h"
 #include "MEM_guardedalloc.h"
 #include "BKE_gtest_base.hh"
 #include "BKE_lib_id.hh"
@@ -573,6 +578,264 @@ TEST_F(MaterialXSourceRegistryLocalization, EnabledReadsFalseWhenAddonMissing)
 {
   /* No Cycles add-on preferences exist in the test process. */
   EXPECT_FALSE(materialx_error_shader_enabled());
+}
+
+/* The failure log line. The pattern is the one a log scraper uses to read the
+ * reason out of either form of the line: one capture group, the reason; the
+ * bracketed attribution never enters it. */
+const char *const lowering_line_pattern =
+    R"re(MaterialX source could not be lowered(?: \[material "[^\r\n]*?", revision \d+\])?:\s*(.+?)\s*$)re";
+/* The attributed form alone, with the name and the revision captured. */
+const char *const attributed_line_pattern =
+    R"re(^MaterialX source could not be lowered \[material "([^\r\n]*?)", revision (\d+)\]: (.*)$)re";
+
+struct NameCase {
+  const char *label;
+  string name;
+  string expected_name;
+};
+
+std::vector<NameCase> lowering_name_cases()
+{
+  return {
+      {"plain", "Wood", "Wood"},
+      {"spaces", "Brushed Steel 02", "Brushed Steel 02"},
+      {"brackets and colons", "a]: b [c:d]", "a]: b [c:d]"},
+      {"quotes", "say \"hi\"", "say 'hi'"},
+      {"only a quote", "\"", "'"},
+      {"terminator lookalike", "x\", revision 9]: y", "x', revision 9]: y"},
+      {"terminator lookalike twice",
+       "\", revision 1]: \", revision 2]: ",
+       "', revision 1]: ', revision 2]: "},
+      {"line breaks", "a\r\nb\nc\rd", "a  b c d"},
+      {"tab and delete", "a\tb\x7f"
+                         "c",
+       "a b c"},
+      {"nul", string("a\0b", 3), "a b"},
+      {"line break then terminator", "x\n\", revision 3]: y", "x ', revision 3]: y"},
+      {"unicode kept",
+       "caf"
+       "\xc3\xa9"
+       " "
+       "\xe6\x97\xa5"
+       "\xe6\x9c\xac",
+       "caf"
+       "\xc3\xa9"
+       " "
+       "\xe6\x97\xa5"
+       "\xe6\x9c\xac"},
+      {"unicode line separators",
+       "a"
+       "\xc2\x85"
+       "b"
+       "\xe2\x80\xa8"
+       "c"
+       "\xe2\x80\xa9"
+       "d",
+       "a b c d"},
+      {"look-alike code points kept",
+       "\xe2\x80\xa7"
+       "\xc2\xa0"
+       "\xc2\x86"
+       "\xe2\x80\xb0",
+       "\xe2\x80\xa7"
+       "\xc2\xa0"
+       "\xc2\x86"
+       "\xe2\x80\xb0"},
+      {"truncated sequence kept", "x\xe2\x80", "x\xe2\x80"},
+      {"empty", "", ""},
+  };
+}
+
+/* Replaces the Cycles log sink for its lifetime and records every message.
+ * The sink is a plain function pointer, so the records live in statics. */
+class ScopedLogCapture {
+ public:
+  ScopedLogCapture()
+  {
+    messages().clear();
+    log_init([](const LogLevel level,
+                const char * /*file_line*/,
+                const char * /*func*/,
+                const char *msg) {
+      std::lock_guard<std::mutex> lock(mutex());
+      messages().push_back(string(log_level_to_string(level)) + "|" + msg);
+    });
+  }
+  ~ScopedLogCapture()
+  {
+    log_init(nullptr);
+  }
+
+  /* Each entry is "<LEVEL>|<message>". */
+  static std::vector<string> &messages()
+  {
+    static std::vector<string> storage;
+    return storage;
+  }
+
+ private:
+  static std::mutex &mutex()
+  {
+    static std::mutex storage;
+    return storage;
+  }
+};
+
+TEST_F(MaterialXSourceRegistryLocalization, LoweringFailureMessageHasTheExactAttributedForm)
+{
+  EXPECT_EQ(
+      format_lowering_failure_message("Wood", 7, "MaterialX node 'n' (ND_x) rejected by validate()"),
+      "MaterialX source could not be lowered [material \"Wood\", revision 7]: "
+      "MaterialX node 'n' (ND_x) rejected by validate()");
+
+  /* The revision is plain decimal over the whole uint64 range. */
+  EXPECT_EQ(format_lowering_failure_message("M", 0, "r"),
+            "MaterialX source could not be lowered [material \"M\", revision 0]: r");
+  EXPECT_EQ(format_lowering_failure_message("M", 4294967296ull, "r"),
+            "MaterialX source could not be lowered [material \"M\", revision 4294967296]: r");
+  EXPECT_EQ(format_lowering_failure_message("M", 18446744073709551615ull, "r"),
+            "MaterialX source could not be lowered [material \"M\", revision "
+            "18446744073709551615]: r");
+
+  /* The reason is copied verbatim, nothing is trimmed or quoted. */
+  EXPECT_EQ(format_lowering_failure_message("M", 1, "  spaced: \"q\" [b]  "),
+            "MaterialX source could not be lowered [material \"M\", revision 1]:   spaced: "
+            "\"q\" [b]  ");
+
+  /* The old unattributed line is not what is produced any more. */
+  EXPECT_EQ(
+      format_lowering_failure_message("M", 1, "r").find("MaterialX source could not be lowered: "),
+      string::npos);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, LoweringFailureMessageSanitizesTheName)
+{
+  for (const NameCase &name_case : lowering_name_cases()) {
+    SCOPED_TRACE(name_case.label);
+    EXPECT_EQ(format_lowering_failure_message(name_case.name, 12, "why"),
+              "MaterialX source could not be lowered [material \"" + name_case.expected_name +
+                  "\", revision 12]: why");
+  }
+
+  /* Very long names are kept whole: no truncation, no change. */
+  const string long_name(100000, 'n');
+  const string long_line = format_lowering_failure_message(long_name, 5, "why");
+  EXPECT_EQ(long_line,
+            "MaterialX source could not be lowered [material \"" + long_name +
+                "\", revision 5]: why");
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, LoweringFailureMessageMatchesTheConsumerPattern)
+{
+  const std::regex consumer(lowering_line_pattern);
+  const std::regex attributed(attributed_line_pattern);
+
+  std::vector<NameCase> cases = lowering_name_cases();
+  cases.push_back({"long", string(400, 'n'), string(400, 'n')});
+  for (const NameCase &name_case : cases) {
+    SCOPED_TRACE(name_case.label);
+    const string reason = "MaterialX node 'a' (ND_b) rejected by validate()";
+    const string line = format_lowering_failure_message(name_case.name, 12, reason);
+
+    /* One line, no matter what the name held. */
+    EXPECT_EQ(line.find_first_of("\r\n"), string::npos);
+    EXPECT_EQ(line.find('\0'), string::npos);
+
+    /* The consumer's one capture group is exactly the reason. */
+    std::smatch match;
+    ASSERT_TRUE(std::regex_search(line, match, consumer));
+    ASSERT_EQ(match.size(), 2u);
+    EXPECT_EQ(match[1].str(), reason);
+
+    /* And the bracketed segment ends at the real terminator: the name and
+     * the revision come back as written. */
+    std::smatch parts;
+    ASSERT_TRUE(std::regex_match(line, parts, attributed));
+    EXPECT_EQ(parts[1].str(), name_case.expected_name);
+    EXPECT_EQ(parts[2].str(), "12");
+    EXPECT_EQ(parts[3].str(), reason);
+  }
+
+  /* The old plain line is still the unattributed alternative of the pattern,
+   * kept for hosts that emit it; the seam itself no longer does. */
+  std::smatch plain;
+  const string old_line = "MaterialX source could not be lowered: because";
+  ASSERT_TRUE(std::regex_search(old_line, plain, consumer));
+  EXPECT_EQ(plain[1].str(), "because");
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, FailedLoweringLogsTheAttributedLineOnce)
+{
+  const uint64_t revision = materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|unsupported");
+
+  ScopedLogCapture capture;
+  ShaderGraph graph;
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  ASSERT_FALSE(reason.empty());
+
+  /* Exactly one line, at error level, in the attributed form, carrying the
+   * same reason the caller and the status record hold. */
+  ASSERT_EQ(ScopedLogCapture::messages().size(), 1u);
+  EXPECT_EQ(ScopedLogCapture::messages()[0],
+            "ERROR|MaterialX source could not be lowered [material \"Source\", revision " +
+                std::to_string(revision) + "]: " + reason);
+  EXPECT_EQ(ScopedLogCapture::messages()[0].find("MaterialX source could not be lowered: "),
+            string::npos);
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(materialx::source_registry().status(material->id.session_uid, &status));
+  EXPECT_EQ(status.error, reason);
+  EXPECT_EQ(status.revision, revision);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, FailedLoweringLogNamesTheMaterialAndTheCurrentRevision)
+{
+  /* A hostile name, written straight into the ID: the seam sanitizes it. */
+  const char hostile[] = "bad\"name\n\", revision 9]: x";
+  ASSERT_LT(sizeof(hostile), sizeof(material->id.name) - 2);
+  std::memcpy(material->id.name + 2, hostile, sizeof(hostile));
+
+  materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|first");
+  const uint64_t second = materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|second");
+
+  /* A depsgraph-evaluated copy keeps the name and resolves the entry. */
+  Material *copy = evaluated_copy();
+  ScopedLogCapture capture;
+  ShaderGraph graph;
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*copy, &graph, &reason));
+  free_evaluated_copy(copy);
+
+  ASSERT_EQ(ScopedLogCapture::messages().size(), 1u);
+  const string &line = ScopedLogCapture::messages()[0];
+  EXPECT_EQ(line,
+            "ERROR|MaterialX source could not be lowered [material \"bad'name ', revision 9]: "
+            "x\", revision " +
+                std::to_string(second) + "]: " + reason);
+  EXPECT_EQ(line.find_first_of("\r\n"), string::npos);
+
+  std::smatch match;
+  ASSERT_TRUE(std::regex_search(line, match, std::regex(lowering_line_pattern)));
+  EXPECT_EQ(match[1].str(), reason);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, SuccessfulLoweringLogsNoFailureLine)
+{
+  assign_constant("Passing", 0.5f);
+
+  ScopedLogCapture capture;
+  ShaderGraph graph;
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  EXPECT_TRUE(reason.empty());
+  for (const string &message : ScopedLogCapture::messages()) {
+    EXPECT_EQ(message.find("could not be lowered"), string::npos);
+  }
 }
 
 #if defined(WITH_USD)

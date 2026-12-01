@@ -41,9 +41,9 @@ uint32_t materialx_source_key(const blender::ID &id);
  *
  * Returns false only when the material has no registry entry (the caller
  * falls through to its other material sources). Once an entry exists the
- * material is selected: a lowering failure logs one stable line
- * ("MaterialX source could not be lowered: ...") and leaves the graph empty
- * rather than letting an unrelated node tree replace the assigned source.
+ * material is selected: a lowering failure logs one stable line, as built by
+ * format_lowering_failure_message(), and leaves the graph empty rather than
+ * letting an unrelated node tree replace the assigned source.
  *
  * Every lowering outcome is recorded in the registry's status for the
  * material (SourceRegistry::record_lowering), and an exception escaping the
@@ -54,6 +54,23 @@ uint32_t materialx_source_key(const blender::ID &id);
 bool build_materialx_graph_from_source_registry(const blender::Material &material,
                                                 ShaderGraph *graph,
                                                 string *r_failure_reason = nullptr);
+
+/**
+ * The single-line log message for a failed lowering:
+ *
+ *   MaterialX source could not be lowered [material "<name>", revision <n>]: <reason>
+ *
+ * `revision` is printed in decimal and `reason` verbatim (callers pass the
+ * single-line output of describe_lowering_failure). In `material_name` every
+ * double quote becomes an apostrophe and every line-splitting character (C0
+ * controls including CR and LF, DEL, U+0085, U+2028, U+2029) becomes a space,
+ * so the first `", revision <digits>]:` on the line is always the real
+ * terminator of the bracketed segment, whatever the name contains. Everything
+ * else, including brackets, colons, spaces and non-ASCII text, is kept.
+ */
+string format_lowering_failure_message(const string &material_name,
+                                       uint64_t revision,
+                                       const string &reason);
 
 /**
  * Run a lowering step so that an exception escaping it becomes a failure:
