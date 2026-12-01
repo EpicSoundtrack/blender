@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #include "testing/testing.h"
+#include <stdexcept>
 #if defined(WITH_USD)
 #  include <pxr/usd/sdf/layer.h>
 #  include <pxr/usd/usd/stage.h>
@@ -55,6 +56,17 @@ class MaterialXSourceRegistryLocalization : public bke::BlenderGTestBase {
     constant.inputs["in"] = value;
     constant.outputs["out"] = materialx::Type::Float;
     source.nodes.push_back(std::move(constant));
+    return source;
+  }
+
+  materialx::Graph graph_with_unsupported_nodedef()
+  {
+    materialx::Graph source;
+    materialx::Node node;
+    node.name = "Unsupported";
+    node.nodedef = "ND_not_a_registered_nodedef";
+    node.outputs["out"] = materialx::Type::Float;
+    source.nodes.push_back(std::move(node));
     return source;
   }
 
@@ -227,6 +239,118 @@ TEST_F(MaterialXSourceRegistryLocalization, RegistryMembershipSelectsAndClearDes
   EXPECT_FALSE(lowered_value_node_present(fallthrough_graph, "RegistryConstant"));
 }
 
+TEST_F(MaterialXSourceRegistryLocalization, FailingSourceRecordsLowerFailedWithReason)
+{
+  const uint32_t key = material->id.session_uid;
+  const uint64_t revision = materialx::source_registry().assign(
+      key, graph_with_unsupported_nodedef(), "test|unsupported");
+
+  ShaderGraph graph;
+  const size_t node_count_before = graph.nodes.size();
+  string reason = "stale";
+  /* The material stays selected: true is returned even though lowering failed. */
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  EXPECT_FALSE(reason.empty());
+  EXPECT_NE(reason, "stale");
+  EXPECT_EQ(reason.find('\n'), string::npos);
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::LowerFailed);
+  EXPECT_EQ(status.phase, "lower");
+  EXPECT_EQ(status.error, reason);
+  EXPECT_EQ(status.revision, revision);
+
+  /* The recording changes nothing the graph shows: the destination graph is
+   * exactly what lower() alone leaves behind. */
+  ShaderGraph direct;
+  string direct_error;
+  EXPECT_FALSE(materialx::lower(graph_with_unsupported_nodedef(), &direct, &direct_error));
+  EXPECT_EQ(graph.nodes.size(), direct.nodes.size());
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  EXPECT_EQ(materialx::describe_lowering_failure(direct_error), reason);
+
+  /* Every further sync of the same failing revision records again. */
+  ShaderGraph again;
+  string again_reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &again, &again_reason));
+  EXPECT_EQ(again_reason, reason);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, SuccessRecordsLowered)
+{
+  const uint64_t revision = assign_constant("Recorded", 0.25f);
+
+  ShaderGraph graph;
+  string reason = "stale";
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  EXPECT_TRUE(reason.empty());
+  EXPECT_TRUE(lowered_value_node_present(graph, "Recorded"));
+
+  materialx::LoweringStatus status;
+  ASSERT_TRUE(materialx::source_registry().status(material->id.session_uid, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Lowered);
+  EXPECT_EQ(status.phase, "lower");
+  EXPECT_TRUE(status.error.empty());
+  EXPECT_EQ(status.revision, revision);
+
+  /* A sync of the depsgraph-evaluated copy records on the original. */
+  materialx::source_registry().assign(
+      material->id.session_uid, graph_with_unsupported_nodedef(), "test|replaced");
+  Material *copy = evaluated_copy();
+  ShaderGraph copy_graph;
+  string copy_reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*copy, &copy_graph, &copy_reason));
+  EXPECT_FALSE(copy_reason.empty());
+  ASSERT_TRUE(materialx::source_registry().status(material->id.session_uid, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::LowerFailed);
+  free_evaluated_copy(copy);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, UnassignedMaterialReturnsFalseAndRecordsNothing)
+{
+  ShaderGraph graph;
+  string reason = "stale";
+  EXPECT_FALSE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  EXPECT_TRUE(reason.empty());
+
+  materialx::LoweringStatus status;
+  EXPECT_FALSE(materialx::source_registry().status(material->id.session_uid, &status));
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, ThrowingLoweringIsContainedAndRolledBack)
+{
+  ShaderGraph graph;
+  EmissionNode *kept = graph.create_node<EmissionNode>();
+  const size_t node_count_before = graph.nodes.size();
+
+  string error;
+  const bool lowered = lower_with_containment(&graph, &error, [&](string *) {
+    EmissionNode *added = graph.create_node<EmissionNode>();
+    graph.connect(added->output("Emission"), graph.output()->input("Surface"));
+    graph.connect(kept->output("Emission"), added->input("Color"));
+    throw std::out_of_range("table lookup failed");
+    return true;
+  });
+
+  EXPECT_FALSE(lowered);
+  EXPECT_EQ(error, "internal error: table lookup failed");
+  EXPECT_EQ(graph.nodes.size(), node_count_before);
+  /* No surviving node keeps a link into a removed one. */
+  EXPECT_EQ(graph.output()->input("Surface")->link, nullptr);
+  EXPECT_TRUE(kept->output("Emission")->links.empty());
+
+  /* A lowering that does not throw passes through untouched. */
+  string passthrough_error = "unchanged";
+  EXPECT_TRUE(lower_with_containment(&graph, &passthrough_error, [](string *) { return true; }));
+  EXPECT_EQ(passthrough_error, "unchanged");
+  EXPECT_FALSE(lower_with_containment(&graph, &passthrough_error, [](string *r_error) {
+    *r_error = "plain failure";
+    return false;
+  }));
+  EXPECT_EQ(passthrough_error, "plain failure");
+}
+
 #if defined(WITH_USD)
 
 /* The importer feeder seam: CCL_materialx_assign_material_source and the
@@ -349,6 +473,83 @@ TEST_F(MaterialXSourceRegistryLocalization, AssignSourceFromUsdaReportsPhases)
   const materialx::MaterialXSource *source = materialx::source_registry().lookup(key);
   ASSERT_NE(source, nullptr);
   EXPECT_EQ(source->revision, revision);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, RefusedAssignmentsAreRecordedWhenNoEntryExists)
+{
+  const uint32_t key = material->id.session_uid;
+  materialx::LoweringStatus status;
+
+  /* The importer feeder: an unreadable material records the reader's reason. */
+  pxr::UsdStageRefPtr stage;
+  const pxr::UsdShadeMaterial usd_material = usd_material_from(unreadable_surface_usda, &stage);
+  ASSERT_TRUE(bool(usd_material));
+  std::string error;
+  ASSERT_FALSE(blender::CCL_materialx_assign_material_source(key, &usd_material, &error));
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Refused);
+  EXPECT_EQ(status.phase, "read");
+  EXPECT_EQ(status.error, string(error.c_str()));
+  EXPECT_EQ(status.revision, 0u);
+
+  /* The importer feeder: no material at all. */
+  materialx::source_registry().clear_all();
+  ASSERT_FALSE(blender::CCL_materialx_assign_material_source(key, nullptr, &error));
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Refused);
+  EXPECT_EQ(status.phase, "parse");
+  EXPECT_FALSE(status.error.empty());
+
+  /* The Python feeder's core records its own phase and text. */
+  materialx::source_registry().clear_all();
+  string phase;
+  string python_error;
+  uint64_t revision = 0;
+  ASSERT_FALSE(assign_materialx_source_from_usda(
+      key, "not a usda document", "/Material", &phase, &python_error, &revision));
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Refused);
+  EXPECT_EQ(status.phase, "parse");
+  EXPECT_EQ(status.error, python_error);
+
+  /* A later successful assignment replaces the refusal. */
+  ASSERT_TRUE(assign_materialx_source_from_usda(
+      key, mtlx_surface_usda, "/Material", &phase, &python_error, &revision));
+  ASSERT_TRUE(materialx::source_registry().status(key, &status));
+  EXPECT_EQ(status.state, materialx::LoweringStatus::State::Assigned);
+  EXPECT_EQ(status.revision, revision);
+}
+
+TEST_F(MaterialXSourceRegistryLocalization, RefusedReassignLeavesPreviousEntryAndStatus)
+{
+  const uint32_t key = material->id.session_uid;
+  string phase;
+  string error;
+  uint64_t revision = 0;
+  ASSERT_TRUE(assign_materialx_source_from_usda(
+      key, mtlx_surface_usda, "/Material", &phase, &error, &revision));
+
+  ShaderGraph graph;
+  string reason;
+  ASSERT_TRUE(build_materialx_graph_from_source_registry(*material, &graph, &reason));
+  materialx::LoweringStatus before;
+  ASSERT_TRUE(materialx::source_registry().status(key, &before));
+
+  uint64_t refused_revision = 0;
+  ASSERT_FALSE(assign_materialx_source_from_usda(
+      key, unreadable_surface_usda, "/Material", &phase, &error, &refused_revision));
+  EXPECT_EQ(phase, "read");
+
+  /* The previous entry and its status survive the refusal unchanged. */
+  const materialx::MaterialXSource *source = materialx::source_registry().lookup(key);
+  ASSERT_NE(source, nullptr);
+  EXPECT_EQ(source->revision, revision);
+  materialx::LoweringStatus after;
+  ASSERT_TRUE(materialx::source_registry().status(key, &after));
+  EXPECT_EQ(after.state, before.state);
+  EXPECT_EQ(after.phase, before.phase);
+  EXPECT_EQ(after.error, before.error);
+  EXPECT_EQ(after.revision, revision);
 }
 
 #endif /* WITH_USD */

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "util/string.h"
 #include "util/types.h"
 
@@ -41,9 +43,26 @@ uint32_t materialx_source_key(const blender::ID &id);
  * material is selected: a lowering failure logs one stable line
  * ("MaterialX source could not be lowered: ...") and leaves the graph empty
  * rather than letting an unrelated node tree replace the assigned source.
+ *
+ * Every lowering outcome is recorded in the registry's status for the
+ * material (SourceRegistry::record_lowering), and an exception escaping the
+ * lowering is contained as a failure whose reason starts with "internal
+ * error: ". When `r_failure_reason` is given it is cleared on entry and holds
+ * the single-line, non-empty failure reason when the lowering failed.
  */
 bool build_materialx_graph_from_source_registry(const blender::Material &material,
-                                                ShaderGraph *graph);
+                                                ShaderGraph *graph,
+                                                string *r_failure_reason = nullptr);
+
+/**
+ * Run a lowering step so that an exception escaping it becomes a failure:
+ * the step's reason is replaced by "internal error: <what>", and everything
+ * it added to `graph` is removed again, links included. The sync seam's
+ * exception boundary; exposed so the containment itself can be exercised.
+ */
+bool lower_with_containment(ShaderGraph *graph,
+                            string *r_error,
+                            const std::function<bool(string *)> &lowering);
 
 /**
  * Remove the material's SourceRegistry entry, deselecting MaterialX for it:

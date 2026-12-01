@@ -4,6 +4,8 @@
 
 #include "blender/materialx_source.h"
 
+#include <exception>
+
 #include "blender/CCL_api.h"
 
 #if defined(WITH_USD)
@@ -19,6 +21,8 @@
 #  include "materialx/usdshade_reader.h"
 #endif
 
+#include "scene/shader_graph.h"
+
 #include "util/log.h"
 
 #include "DNA_ID.h"
@@ -33,22 +37,66 @@ uint32_t materialx_source_key(const blender::ID &id)
   return id.orig_id ? id.orig_id->session_uid : id.session_uid;
 }
 
-bool build_materialx_graph_from_source_registry(const blender::Material &material,
-                                                ShaderGraph *graph)
+bool lower_with_containment(ShaderGraph *graph,
+                            string *r_error,
+                            const std::function<bool(string *)> &lowering)
 {
-  const materialx::MaterialXSource *source = materialx::source_registry().lookup(
-      materialx_source_key(material.id));
+  const size_t original_node_count = graph ? graph->nodes.size() : 0;
+  try {
+    return lowering(r_error);
+  }
+  catch (const std::exception &exception) {
+    if (graph != nullptr) {
+      /* Unlink before dropping, so no surviving node keeps a link into a
+       * node that no longer exists. */
+      for (size_t i = original_node_count; i < graph->nodes.size(); i++) {
+        ShaderNode *node = graph->nodes[i];
+        for (ShaderInput *input : node->inputs) {
+          graph->disconnect(input);
+        }
+        for (ShaderOutput *output : node->outputs) {
+          graph->disconnect(output);
+        }
+      }
+      graph->nodes.resize(original_node_count);
+    }
+    if (r_error != nullptr) {
+      *r_error = string("internal error: ") + exception.what();
+    }
+    return false;
+  }
+}
+
+bool build_materialx_graph_from_source_registry(const blender::Material &material,
+                                                ShaderGraph *graph,
+                                                string *r_failure_reason)
+{
+  if (r_failure_reason != nullptr) {
+    r_failure_reason->clear();
+  }
+
+  const uint32_t key = materialx_source_key(material.id);
+  const materialx::MaterialXSource *source = materialx::source_registry().lookup(key);
   if (source == nullptr) {
     return false;
   }
+  const uint64_t revision = source->revision;
 
   string error;
-  if (!materialx::lower(source->graph, graph, &error)) {
+  const bool lowered = lower_with_containment(graph, &error, [&](string *r_error) {
+    return materialx::lower(source->graph, graph, r_error);
+  });
+  materialx::source_registry().record_lowering(key, revision, lowered, error);
+  if (!lowered) {
+    error = materialx::describe_lowering_failure(error);
     /* Fail closed: the material stays selected and renders the (empty)
      * graph instead of an unrelated node tree. One stable log line for
      * external log consumers; the structured error-shader channel replaces
      * this arm once it exists. */
     LOG_ERROR << "MaterialX source could not be lowered: " << error;
+    if (r_failure_reason != nullptr) {
+      *r_failure_reason = error;
+    }
   }
   return true;
 }
@@ -59,12 +107,12 @@ bool clear_materialx_source(const uint32_t material_session_uid)
 }
 
 #if defined(WITH_USD)
-bool assign_materialx_source_from_usda(const uint32_t material_session_uid,
-                                       const string &usda,
-                                       const string &material_path,
-                                       string *r_phase,
-                                       string *r_error,
-                                       uint64_t *r_revision)
+static bool assign_from_usda(const uint32_t material_session_uid,
+                             const string &usda,
+                             const string &material_path,
+                             string *r_phase,
+                             string *r_error,
+                             uint64_t *r_revision)
 {
   *r_phase = "parse";
   *r_error = "";
@@ -104,6 +152,23 @@ bool assign_materialx_source_from_usda(const uint32_t material_session_uid,
       material_session_uid, std::move(source), "assigned:usda|" + material_path);
   return true;
 }
+
+bool assign_materialx_source_from_usda(const uint32_t material_session_uid,
+                                       const string &usda,
+                                       const string &material_path,
+                                       string *r_phase,
+                                       string *r_error,
+                                       uint64_t *r_revision)
+{
+  const bool assigned = assign_from_usda(
+      material_session_uid, usda, material_path, r_phase, r_error, r_revision);
+  if (!assigned) {
+    /* Recorded only when the material has no entry; a refused re-assignment
+     * keeps the previous entry and its status. */
+    materialx::source_registry().record_refusal(material_session_uid, *r_phase, *r_error);
+  }
+  return assigned;
+}
 #endif
 
 CCL_NAMESPACE_END
@@ -120,8 +185,10 @@ bool CCL_materialx_assign_material_source(const uint32_t material_session_uid,
   const pxr::UsdShadeMaterial *material = static_cast<const pxr::UsdShadeMaterial *>(
       usd_shade_material);
   if (material == nullptr || !*material) {
+    const ccl::string reason = "MaterialX source assignment requires a valid UsdShadeMaterial";
+    ccl::materialx::source_registry().record_refusal(material_session_uid, "parse", reason);
     if (r_error) {
-      *r_error = "MaterialX source assignment requires a valid UsdShadeMaterial";
+      *r_error = std::string(reason.c_str());
     }
     return false;
   }
@@ -129,6 +196,7 @@ bool CCL_materialx_assign_material_source(const uint32_t material_session_uid,
   ccl::materialx::Graph source;
   ccl::string error;
   if (!ccl::materialx::read_usdshade_graph(*material, &source, &error)) {
+    ccl::materialx::source_registry().record_refusal(material_session_uid, "read", error);
     if (r_error) {
       *r_error = std::string(error.c_str());
     }
