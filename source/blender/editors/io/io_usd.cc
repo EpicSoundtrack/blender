@@ -963,6 +963,7 @@ static wmOperatorStatus wm_usd_import_exec(bContext *C, wmOperator *op)
   params.import_render = RNA_boolean_get(op->ptr, "import_render");
 
   params.import_usd_preview = RNA_boolean_get(op->ptr, "import_usd_preview");
+  params.import_materialx_native = RNA_boolean_get(op->ptr, "import_materialx_native");
   params.set_material_blend = RNA_boolean_get(op->ptr, "set_material_blend");
   params.mtl_purpose = MtlPurpose(RNA_enum_get(op->ptr, "mtl_purpose"));
   params.mtl_name_collision_mode = MtlNameCollisionMode(
@@ -1070,6 +1071,7 @@ static void wm_usd_import_draw(bContext *C, wmOperator *op)
 
     col.prop(ptr, "import_all_materials", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "import_usd_preview", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "import_materialx_native", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.enabled_set(RNA_boolean_get(ptr, "import_materials"));
 
     ui::Layout &row = col.row(true);
@@ -1220,6 +1222,14 @@ void WM_OT_usd_import(wmOperatorType *ot)
                   true,
                   "Import USD Preview",
                   "Convert UsdPreviewSurface shaders to Principled BSDF shader networks");
+
+  RNA_def_boolean(ot->srna,
+                  "import_materialx_native",
+                  false,
+                  "Import MaterialX Source",
+                  "Also hand materials with a connected MaterialX surface output to the native "
+                  "Cycles MaterialX source registry, when available. The imported USD Preview "
+                  "Surface node tree is still created");
 
   RNA_def_boolean(ot->srna,
                   "set_material_blend",
