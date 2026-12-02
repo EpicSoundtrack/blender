@@ -122,12 +122,19 @@ CASES = (
             uniform token info:id = "ND_luminance_color3"
             color3f inputs:in.connect = </Looks/SourceMaterial/Input.outputs:out>
             color3f inputs:lumacoeffs = (0.2126, 0.7152, 0.0722)
-            float outputs:out
+            color3f outputs:out
+        }
+        def Shader "One"
+        {
+            uniform token info:id = "ND_constant_color3"
+            color3f inputs:value = (1.0, 1.0, 1.0)
+            color3f outputs:out
         }
         def Shader "Result"
         {
-            uniform token info:id = "ND_convert_float_color3"
-            float inputs:in.connect = </Looks/SourceMaterial/Luminance.outputs:out>
+            uniform token info:id = "ND_multiply_color3"
+            color3f inputs:in1.connect = </Looks/SourceMaterial/Luminance.outputs:out>
+            color3f inputs:in2.connect = </Looks/SourceMaterial/One.outputs:out>
             color3f outputs:out
         }'''),
         lambda pixel: min(pixel) > 0.05 and max(pixel) - min(pixel) < 0.05,
