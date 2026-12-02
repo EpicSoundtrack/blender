@@ -14,7 +14,6 @@ set(INC
 set(LIB
   cycles_kernel
   cycles_integrator
-  cycles_materialx
   cycles_scene
   cycles_session
   cycles_bvh
@@ -32,35 +31,7 @@ set(SRC
   integrator_render_scheduler_test.cpp
   integrator_tile_test.cpp
   kernel_camera_projection_test.cpp
-  lower_color_test.cpp
-  lower_color_transform_test.cpp
-  lower_conditionals_test.cpp
-  lower_conditionals_predicate_test.cpp
-  lower_geometric_test.cpp
-  lower_color4_test.cpp
-  lower_color4_adapters_test.cpp
-  lower_color4_composite_test.cpp
-  lower_combine_separate_test.cpp
-  lower_compositing_test.cpp
-  lower_convolution_test.cpp
-  lower_closures_test.cpp
-  lower_noise_test.cpp
-  lower_ramps_test.cpp
-  lower_random_test.cpp
-  lower_shapes2d_test.cpp
-  lower_shading_util_test.cpp
-  lower_surface_test.cpp
-  lower_switch_test.cpp
-  lower_textures_test.cpp
-  lower_textures_misc_test.cpp
-  lower_triplanar_test.cpp
-  lower_math_test.cpp
-  lower_vector_test.cpp
-  materialx_graph_test.cpp
-  materialx_principled_kernel_test.cpp
-  nodedef_registry_test.cpp
   render_graph_finalize_test.cpp
-  source_registry_test.cpp
   util_aligned_malloc_test.cpp
   util_boundbox_test.cpp
   util_cache_limiter_test.cpp
@@ -80,6 +51,42 @@ set(SRC
   util_transform_test.cpp
   util_types_base_test.cpp
 )
+
+# The Cycles MaterialX lowering library (intern/cycles/materialx) exists only in
+# builds with WITH_MATERIALX; its unit tests are built under the same condition.
+if(WITH_MATERIALX)
+  list(PREPEND LIB cycles_materialx)
+  list(APPEND SRC
+    lower_color_test.cpp
+    lower_color_transform_test.cpp
+    lower_conditionals_test.cpp
+    lower_conditionals_predicate_test.cpp
+    lower_geometric_test.cpp
+    lower_color4_test.cpp
+    lower_color4_adapters_test.cpp
+    lower_color4_composite_test.cpp
+    lower_combine_separate_test.cpp
+    lower_compositing_test.cpp
+    lower_convolution_test.cpp
+    lower_closures_test.cpp
+    lower_noise_test.cpp
+    lower_ramps_test.cpp
+    lower_random_test.cpp
+    lower_shapes2d_test.cpp
+    lower_shading_util_test.cpp
+    lower_surface_test.cpp
+    lower_switch_test.cpp
+    lower_textures_test.cpp
+    lower_textures_misc_test.cpp
+    lower_triplanar_test.cpp
+    lower_math_test.cpp
+    lower_vector_test.cpp
+    materialx_graph_test.cpp
+    materialx_principled_kernel_test.cpp
+    nodedef_registry_test.cpp
+    source_registry_test.cpp
+  )
+endif()
 
 # USDShade is the authoritative serialized representation for the experimental
 # MaterialX/Cycles path.  Keep this test out of builds that do not carry both

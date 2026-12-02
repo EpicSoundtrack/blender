@@ -14,9 +14,9 @@
 #include "session/denoising.h"
 #include "session/merge.h"
 
-#include "materialx/source_registry.h"
 #ifdef WITH_MATERIALX
 #  include "blender/materialx_source.h"
+#  include "materialx/source_registry.h"
 #endif
 
 #include "util/colorspace.h"
@@ -890,15 +890,20 @@ static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*a
 #if defined(WITH_MATERIALX) && defined(WITH_USD)
   PyObject *available = Py_True;
   PyObject *native_compilation_flag = Py_True;
+  const char *transport = materialx::source_registry_transport;
   const char *reason = "";
 #elif defined(WITH_MATERIALX)
   PyObject *available = Py_False;
   PyObject *native_compilation_flag = Py_True;
+  const char *transport = materialx::source_registry_transport;
   const char *reason =
       "Cycles was built without WITH_USD; native MaterialX source rendering is unavailable.";
 #else
+  /* No SourceRegistry is compiled into this build, so there is no transport
+   * to name; the reply keeps its shape with a placeholder id. */
   PyObject *available = Py_False;
   PyObject *native_compilation_flag = Py_False;
+  const char *transport = "none";
   const char *reason =
       "Cycles was built without WITH_MATERIALX; native MaterialX source rendering is "
       "unavailable.";
@@ -911,7 +916,7 @@ static PyObject *materialx_capabilities_func(PyObject * /*self*/, PyObject * /*a
                        "available",
                        available,
                        "transport",
-                       materialx::source_registry_transport,
+                       transport,
                        "api_version",
                        1,
                        "reason",
