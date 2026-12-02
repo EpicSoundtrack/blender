@@ -151,7 +151,7 @@ class CYCLES_OT_merge_images(Operator):
 classes = (
     CYCLES_OT_use_shading_nodes,
     CYCLES_OT_denoise_animation,
-    CYCLES_OT_merge_images,
+    CYCLES_OT_merge_images
 )
 
 
