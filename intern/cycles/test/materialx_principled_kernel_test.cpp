@@ -1096,8 +1096,8 @@ TEST_F(materialx_principled_kernel, glass_anisotropic_oblique_rotated_tir_sample
                        << " alpha=" << axes.x << "," << axes.y << " rotation=" << angle);
           /* Upstream anisotropic glass stores wo as float3 and re-derives the half vector from
            * it, so at an aspect ratio of 8.1e5 (alpha 1e-6 x 0.81) the sampled and evaluated
-           * values disagree by up to 9.4e2 times max(1, evaluated), measured over the 890 failing
-           * assertions of this loop. Only finite, positive pdfs are asserted there. */
+           * values disagree by up to 9.4e2 times max(1, evaluated) in this loop. There only finite,
+           * positive pdfs and a finite, non-negative evaluated spectrum are asserted. */
           const bool extreme_aspect = axes.x < 1e-4f;
           for (const float3 wi : {normalize(make_float3(.3f, .2f, 1.0f)),
                                   normalize(make_float3(.95f, .1f, .2f))}) {
@@ -1149,6 +1149,10 @@ TEST_F(materialx_principled_kernel, glass_anisotropic_oblique_rotated_tir_sample
               if (!extreme_aspect) {
                 EXPECT_NEAR(sample_pdf, eval_pdf, 3e-4f * std::max(1.0f, eval_pdf));
                 EXPECT_NEAR(sampled.x, evaluated.x, 3e-4f * std::max(1.0f, evaluated.x));
+              }
+              else {
+                EXPECT_TRUE(std::isfinite(evaluated.x));
+                EXPECT_GE(evaluated.x, 0.0f);
               }
               EXPECT_FLOAT_EQ(roughness.x, axes.x);
               EXPECT_FLOAT_EQ(roughness.y, axes.y);

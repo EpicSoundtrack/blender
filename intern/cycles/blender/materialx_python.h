@@ -6,6 +6,8 @@
 
 #include <Python.h>
 
+#include "util/types.h"
+
 /* Python entry points of the `_cycles` module for the native MaterialX source
  * registry. They are compiled in every build: without WITH_MATERIALX the
  * capability query reports the feature as unavailable and the other calls

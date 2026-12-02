@@ -1071,8 +1071,11 @@ static void wm_usd_import_draw(bContext *C, wmOperator *op)
 
     col.prop(ptr, "import_all_materials", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "import_usd_preview", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col.prop(ptr, "import_materialx_native", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.enabled_set(RNA_boolean_get(ptr, "import_materials"));
+
+    ui::Layout &native_row = col.row(true);
+    native_row.prop(ptr, "import_materialx_native", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    native_row.enabled_set(RNA_boolean_get(ptr, "import_usd_preview"));
 
     ui::Layout &row = col.row(true);
     row.prop(ptr, "set_material_blend", UI_ITEM_NONE, std::nullopt, ICON_NONE);
