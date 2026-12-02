@@ -29,6 +29,7 @@ set(SRC
   pointcloud.cpp
   curves.cpp
   logging.cpp
+  materialx_python.cpp
   python.cpp
   session.cpp
   shader.cpp
@@ -44,6 +45,7 @@ set(SRC
   id_map.h
   image.h
   light_linking.h
+  materialx_python.h
   object_cull.h
   output_driver.h
   sync.h
